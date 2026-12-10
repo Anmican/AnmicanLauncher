@@ -16,6 +16,8 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
+import java.io.File
+import java.util.Base64
 import java.util.Properties
 
 class ReleaseSigningPlugin : Plugin<Project> {
@@ -25,18 +27,35 @@ class ReleaseSigningPlugin : Plugin<Project> {
             providers.fileContents(signingFile).asText.orNull?.reader()?.use { load(it) }
         }
 
-        fun signingValue(key: String) = signing.getProperty(key)?.takeIf { it.isNotBlank() }
+        fun envValue(name: String) =
+            providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
 
-        val store = signingValue("storeFile")?.let { file(it) }
-        val releaseStorePassword = signingValue("storePassword")
-        val alias = signingValue("keyAlias")
-        val releaseKeyPassword = signingValue("keyPassword") ?: releaseStorePassword
-        val releaseStoreType = signingValue("storeType")
+        fun propValue(key: String) = signing.getProperty(key)?.takeIf { it.isNotBlank() }
+
+        val keystoreBase64 = envValue("KEYSTORE_BASE64")
+        val decodedKeystore: File? = keystoreBase64?.let { encoded ->
+            val target = layout.buildDirectory.file("release-signing/keystore.p12").get().asFile
+            target.parentFile.mkdirs()
+            target.writeBytes(Base64.getMimeDecoder().decode(encoded.trim()))
+            target
+        }
+
+        val store: File? = decodedKeystore
+            ?: envValue("KEYSTORE_FILE")?.let { file(it) }
+            ?: propValue("storeFile")?.let { file(it) }
+        val releaseStorePassword = envValue("KEYSTORE_STORE_PASSWORD") ?: propValue("storePassword")
+        val alias = envValue("KEYSTORE_KEY_ALIAS") ?: propValue("keyAlias")
+        val releaseKeyPassword = envValue("KEYSTORE_KEY_PASSWORD")
+            ?: propValue("keyPassword")
+            ?: releaseStorePassword
+        val releaseStoreType = envValue("KEYSTORE_STORE_TYPE")
+            ?: propValue("storeType")
+            ?: if (decodedKeystore != null) "PKCS12" else null
         val signingError = when {
             store == null || releaseStorePassword == null || alias == null ->
-                "Release signing requires storeFile, storePassword and keyAlias in keystore.properties."
+                "Release signing requires KEYSTORE_BASE64 (or KEYSTORE_FILE), KEYSTORE_STORE_PASSWORD, and KEYSTORE_KEY_ALIAS environment variables, or keystore.properties."
 
-            !store.isFile -> "The Release signing keystore in keystore.properties does not exist."
+            !store.isFile -> "The Release signing keystore does not exist: ${store.absolutePath}"
             else -> null
         }
         val requireReleaseSigning =

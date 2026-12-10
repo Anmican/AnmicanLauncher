@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Draft Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache downloaded components
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: components-${{ runner.os }}-${{ hashFiles('**/build.gradle.kts', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            components-${{ runner.os }}-
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest :build-logic:test
+
+      - name: Build Release distribution
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+          KEYSTORE_STORE_TYPE: ${{ secrets.KEYSTORE_STORE_TYPE }}
+        run: ./gradlew :distRelease
+
+      - name: Generate SHA-256 checksums
+        run: |
+          (cd dist/release && sha256sum *) > dist/SHA256SUMS.txt
+          if [ -d dist/common ] && [ -n "$(ls -A dist/common)" ]; then
+            (cd dist/common && sha256sum *) >> dist/SHA256SUMS.txt
+          fi
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload Release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: anmican-release-${{ github.ref_name }}
+          path: |
+            dist/release/
+            dist/common/
+            dist/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Create Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          name: ${{ github.ref_name }}
+          files: |
+            dist/release/*
+            dist/common/*
+            dist/SHA256SUMS.txt
