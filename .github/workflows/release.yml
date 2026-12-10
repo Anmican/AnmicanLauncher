@@ -17,6 +17,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Verify release tag version
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 -c '
+          import os, re
+          tag = os.environ["RELEASE_TAG"]
+          m = re.fullmatch(r"v([^-]+)(?:-.+)?", tag)
+          assert m, f"Tag {tag!r} must match v<version> or v<version>-<suffix>"
+          tag_version = m.group(1)
+          gradle_text = open("app/build.gradle.kts", encoding="utf-8").read()
+          gm = re.search(r"versionName\s*=\s*\"([^\"]+)\"", gradle_text)
+          assert gm, "versionName not found in app/build.gradle.kts"
+          app_version = gm.group(1)
+          assert tag_version == app_version, f"Tag version {tag_version!r} does not match app/build.gradle.kts versionName {app_version!r}"
+          print(f"Verified release tag {tag} matches versionName {app_version}")
+          '
+
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
