@@ -1,0 +1,147 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.account
+
+import kotlinx.coroutines.flow.first
+import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.anmican.launcher.settings.Settings
+
+internal object AccountManager {
+    private lateinit var app: Application
+    private val microsoftCredentials by lazy { MicrosoftCredentials(app) }
+    private val microsoftAuth by lazy { MicrosoftAuth() }
+    private val lock = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var signIn: Job? = null
+
+    enum class Operation { Idle, Saving, SigningIn, Verifying }
+    private val status = MutableStateFlow(Operation.Idle)
+    val operation = status.asStateFlow()
+    val catalog: Flow<AccountCatalog> = Settings.data.map { it.account }.distinctUntilChanged()
+
+    fun initialize(application: Application) {
+        app = application
+        if (Application.getProcessName() == application.applicationInfo.processName) {
+            scope.launch {
+                try {
+                    retryPendingDeletes()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w("AccountManager", "账号凭据清理未完成，下次启动重试", error)
+                }
+            }
+        }
+    }
+
+    private suspend fun update(change: (AccountCatalog) -> AccountCatalog) {
+        Settings.updateData { it.copy(account = change(it.account)) }
+    }
+
+    private suspend fun edit(action: suspend () -> Unit) = lock.withLock {
+        status.value = Operation.Saving
+        try {
+            action()
+        } finally {
+            signIn = null
+            status.value = Operation.Idle
+        }
+    }
+
+    suspend fun select(id: String) = edit { update { it.select(id) } }
+
+    suspend fun saveOffline(id: String?, name: String) = edit {
+        update { it.saveOffline(id, name) }
+    }
+
+    suspend fun remove(id: String) = edit {
+        // Commit the removal and cleanup marker together before touching credentials.
+        update { it.remove(id) }
+        cleanCredentials(id)
+    }
+
+    private suspend fun retryPendingDeletes() = lock.withLock {
+        for (id in Settings.data.first().account.pendingCredentialDeletes) cleanCredentials(id)
+    }
+
+    private suspend fun cleanCredentials(id: String) {
+        val catalog = Settings.data.first().account
+        if (id !in catalog.pendingCredentialDeletes) return
+        if (catalog.entries.none { it.id == id }) microsoftCredentials.remove(id)
+        update { it.copy(pendingCredentialDeletes = it.pendingCredentialDeletes - id) }
+    }
+
+    fun signInMicrosoft(expectedId: String?, onError: (Exception) -> Unit) {
+        scope.launch {
+            try {
+                authorize(expectedId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onError(error)
+            }
+        }
+    }
+
+    private suspend fun authorize(expectedId: String?) = edit {
+        signIn = currentCoroutineContext().job
+        status.value = Operation.SigningIn
+        val tokens = MicrosoftOAuthFlow.authorize(app, microsoftAuth) {
+            status.value = Operation.Verifying
+        }
+        val session = microsoftAuth.minecraft(tokens.accessToken)
+        check(expectedId == null || session.account.id == expectedId) { "请使用原先绑定的 Microsoft 账号重新登录" }
+        val refresh = checkNotNull(tokens.refreshToken) { "Microsoft 未提供续期凭据，请重新登录" }
+        status.value = Operation.Saving
+        withContext(NonCancellable) {
+            val id = session.account.id
+            // A failed first login must also leave a recoverable cleanup marker.
+            update { catalog ->
+                if (catalog.entries.any { it.id == id }) catalog
+                else catalog.copy(pendingCredentialDeletes = catalog.pendingCredentialDeletes + id)
+            }
+            microsoftCredentials.write(id, refresh)
+            update { it.saveMicrosoft(session.account) }
+        }
+    }
+
+    fun cancelSignIn() {
+        if (status.value == Operation.SigningIn || status.value == Operation.Verifying) signIn?.cancel()
+    }
+
+    suspend fun refresh(account: LauncherAccount) = lock.withLock {
+        check(Settings.data.first().account.entries.any { it.id == account.id }) { "此账号已移除" }
+        val refresh = checkNotNull(microsoftCredentials.read(account.id)) {
+            "Microsoft 登录凭据不可用，请在账号管理中重新登录"
+        }
+        val tokens = microsoftAuth.refresh(refresh)
+        tokens.refreshToken?.let { microsoftCredentials.write(account.id, it) }
+        microsoftAuth.minecraft(tokens.accessToken).also { session ->
+            check(session.account.id == account.id) { "Minecraft 玩家身份不匹配，请重新登录" }
+            if (session.account != account) {
+                update { it.saveMicrosoft(session.account) }
+            }
+        }
+    }
+}

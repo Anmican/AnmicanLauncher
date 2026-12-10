@@ -1,0 +1,532 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.ui.settings
+
+import android.app.Application
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.anmican.launcher.R
+import org.anmican.launcher.download.DownloadSource
+import org.anmican.launcher.components.jre.JreComponentManager
+import org.anmican.launcher.components.layout.ControlLayoutManager
+import org.anmican.launcher.settings.Settings
+import org.anmican.launcher.settings.SettingsData
+import org.anmican.launcher.ui.LauncherViewModel
+import org.anmican.launcher.ui.PageHeader
+import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.version.GameDirectory
+import org.anmican.launcher.components.vulkan.VulkanComponentManager
+
+internal enum class SettingsCategory(val title: String) {
+    Game("全局游戏设置"), Controls("控制布局"), Java("Java 运行时"), Vulkan("Vulkan 驱动"),
+    Natives("游戏原生库"), Settings("启动器设置"), About("关于")
+}
+
+@Composable
+internal fun SettingsPage(
+    initial: SettingsCategory,
+    vm: LauncherViewModel,
+    storageAccess: Boolean,
+    onStoragePermission: () -> Unit,
+    calibrate: () -> Unit,
+) {
+    var category by rememberSaveable(initial) { mutableStateOf(initial) }
+    val state = rememberSaveableStateHolder()
+    val colors = MaterialTheme.colorScheme
+    val app = LocalContext.current.applicationContext as Application
+    val jreState by remember(app) { JreComponentManager.get(app) }.state.collectAsState()
+    val vulkanState by remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
+    val layoutManager = remember(app) { ControlLayoutManager.get(app) }
+    val layoutState by layoutManager.state.collectAsState()
+    val importJre = rememberJreImporter(vm, jreState.busy)
+    val importVulkan = rememberVulkanImporter(vm)
+    val importControlLayout = rememberControlLayoutImporter(layoutManager)
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (category == SettingsCategory.Java || category == SettingsCategory.Vulkan || category == SettingsCategory.Controls) {
+            val busy = when (category) {
+                SettingsCategory.Java -> jreState.busy
+                SettingsCategory.Vulkan -> vulkanState.busy
+                SettingsCategory.Controls -> layoutState.busy
+                else -> false
+            }
+            val loaded = when (category) {
+                SettingsCategory.Java -> jreState.loaded
+                SettingsCategory.Vulkan -> vulkanState.loaded
+                SettingsCategory.Controls -> layoutState.loaded
+                else -> true
+            }
+            val onImport = when (category) {
+                SettingsCategory.Java -> importJre
+                SettingsCategory.Vulkan -> importVulkan
+                SettingsCategory.Controls -> importControlLayout
+                else -> ({})
+            }
+            val onRefresh = when (category) {
+                SettingsCategory.Java -> vm::refreshJre
+                SettingsCategory.Vulkan -> vm::refreshVulkan
+                SettingsCategory.Controls -> layoutManager::refresh
+                else -> ({})
+            }
+            PageHeader(true, 104) { roomy ->
+                if (roomy) {
+                    FilledTonalButton(onClick = onImport, enabled = loaded && !busy) {
+                        Icon(painterResource(R.drawable.ic_import), null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("导入")
+                    }
+                } else {
+                    FilledTonalIconButton(onClick = onImport, enabled = loaded && !busy) {
+                        Icon(painterResource(R.drawable.ic_import), "导入")
+                    }
+                }
+                IconButton(onClick = onRefresh, enabled = !busy) {
+                    Icon(painterResource(R.drawable.ic_refresh), "刷新文件状态")
+                }
+            }
+        } else {
+            Spacer(Modifier.height(48.dp))
+        }
+
+        BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val wide = maxWidth >= 570.dp * scale
+            if (wide) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(
+                        Modifier
+                            .width(156.dp * scale)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SettingsCategory.entries.forEach { item ->
+                            val selected = category == item
+                            val container by animateColorAsState(
+                                if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+                                tween(160),
+                                label = "settingsTabContainer",
+                            )
+                            val content by animateColorAsState(
+                                if (selected) colors.onPrimaryContainer else colors.onSurface,
+                                tween(160),
+                                label = "settingsTabContent",
+                            )
+                            Surface(
+                                selected = selected,
+                                onClick = { category = item },
+                                shape = MaterialTheme.shapes.medium,
+                                color = container,
+                                contentColor = content,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Text(
+                                        item.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        SettingsCategoryBody(
+                            state,
+                            category,
+                            vm,
+                            layoutManager,
+                            storageAccess,
+                            onStoragePermission,
+                            calibrate
+                        )
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SettingsCategory.entries.forEach { item ->
+                            FilterChip(
+                                selected = category == item,
+                                onClick = { category = item },
+                                label = { Text(item.title) },
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        SettingsCategoryBody(
+                            state,
+                            category,
+                            vm,
+                            layoutManager,
+                            storageAccess,
+                            onStoragePermission,
+                            calibrate
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryBody(
+    state: SaveableStateHolder,
+    category: SettingsCategory,
+    vm: LauncherViewModel,
+    layoutManager: ControlLayoutManager,
+    storageAccess: Boolean,
+    onStoragePermission: () -> Unit,
+    calibrate: () -> Unit,
+) {
+    state.SaveableStateProvider(category) {
+        when (category) {
+            SettingsCategory.Game -> DefaultGameSettingsPage(calibrate)
+            SettingsCategory.Controls -> ControlLayoutManagementPage(layoutManager)
+            SettingsCategory.Java -> JreManagementPage(vm)
+            SettingsCategory.Vulkan -> VulkanManagementPage(vm)
+            SettingsCategory.Natives -> NativePackagesPage()
+            SettingsCategory.Settings -> DownloadSourceSettings()
+            SettingsCategory.About -> DirectorySettings(storageAccess, onStoragePermission)
+        }
+    }
+}
+
+@Composable
+private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val saved = loadedSettings() ?: return@Column
+        val scope = LocalLifecycleOwner.current.lifecycleScope
+        val root = LocalContext.current.getExternalFilesDir(null)?.toPath()
+        val current = saved.version.gameDirectory.orEmpty()
+        var path by rememberSaveable(current) { mutableStateOf(current) }
+        val error = if (root == null) "应用外部存储不可用" else runCatching {
+            GameDirectory.layout(root, path.trim())
+        }.exceptionOrNull()?.message
+
+        Panel {
+            Text("实例目录", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = path,
+                onValueChange = { path = it },
+                singleLine = true,
+                label = { Text("实例目录（留空使用应用专属目录）") },
+                supportingText = { Text(error ?: "默认位置：$root/versions") },
+                isError = error != null,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    if (path != current) TextButton(enabled = error == null, onClick = {
+                        val directory = path.trim().ifEmpty { null }
+                        scope.launch {
+                            Settings.updateData {
+                                it.copy(
+                                    version = it.version.copy(
+                                        gameDirectory = directory,
+                                        selectedInstanceId = null
+                                    )
+                                )
+                            }
+                        }
+                    }) { Text("保存") }
+                },
+            )
+            Text(
+                "自定义路径直接存放实例，切换不会移动文件。依赖库与资源始终保存在应用目录。卸载会删除默认目录内的存档。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!storageAccess) {
+                Surface(
+                    onClick = onStoragePermission,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "自定义实例目录",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "授予所有文件访问权限",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+        }
+        Panel {
+            Text(
+                stringResource(R.string.about_launcher),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                stringResource(R.string.minecraft_disclaimer),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun LanguageSettings() {
+    Panel {
+        val scope = LocalLifecycleOwner.current.lifecycleScope
+        val saved = loadedSettings() ?: return@Panel
+        var draft by rememberSaveable { mutableStateOf<String?>(null) }
+        Text("自动填写游戏选项", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "安装或修复时只追加 options.txt 中缺失的选项。已有空值也会保留，关闭开关后不写入对应选项。",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("游戏语言", Modifier.weight(1f))
+            Switch(saved.version.autoFillLanguage, { enabled ->
+                scope.launch {
+                    Settings.updateData {
+                        it.copy(
+                            version = it.version.copy(
+                                autoFillLanguage = enabled
+                            )
+                        )
+                    }
+                }
+            })
+        }
+        if (saved.version.autoFillLanguage) {
+            val valid = runCatching {
+                org.anmican.launcher.version.GameOptions.language(
+                    draft ?: saved.version.defaultGameLanguage
+                )
+            }.isSuccess
+            OutlinedTextField(
+                value = draft ?: saved.version.defaultGameLanguage,
+                onValueChange = { draft = it },
+                trailingIcon = {
+                    draft?.let { language ->
+                        TextButton(enabled = valid, onClick = {
+                            scope.launch {
+                                Settings.updateData {
+                                    it.copy(
+                                        version = it.version.copy(
+                                            defaultGameLanguage = language
+                                        )
+                                    )
+                                }
+                            }
+                            draft = null
+                        }) { Text("保存") }
+                    }
+                },
+                label = { Text("游戏语言代码") },
+                supportingText = { Text(if (valid) "例如 zh_cn，留空时不写入语言" else "仅支持字母、数字和下划线") },
+                singleLine = true,
+                isError = !valid,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("启用全屏", Modifier.weight(1f))
+            Switch(saved.version.autoFillFullscreen, { enabled ->
+                scope.launch {
+                    Settings.updateData {
+                        it.copy(
+                            version = it.version.copy(
+                                autoFillFullscreen = enabled
+                            )
+                        )
+                    }
+                }
+            })
+        }
+    }
+}
+
+@Composable
+private fun loadedSettings(): SettingsData? {
+    val saved by Settings.data.collectAsStateWithLifecycle(initialValue = null)
+    if (saved == null) Text("正在加载设置…")
+    return saved
+}
+
+@Composable
+internal fun DownloadSourceSettings() {
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    val state = loadedSettings() ?: return
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Panel {
+            Text("下载源设置", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "使用默认会保留原始下载链接。修改后在下一批需要下载的文件上生效；版本列表不会自动刷新。",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val entries: List<Triple<String, DownloadSource, (DownloadSource) -> Unit>> = listOf(
+                Triple(
+                    "游戏本体",
+                    state.download.game
+                ) { source ->
+                    scope.launch {
+                        Settings.updateData {
+                            it.copy(
+                                download = it.download.copy(
+                                    game = source
+                                )
+                            )
+                        }
+                    }
+                },
+                Triple(
+                    "Fabric",
+                    state.download.fabric
+                ) { source ->
+                    scope.launch {
+                        Settings.updateData {
+                            it.copy(
+                                download = it.download.copy(
+                                    fabric = source
+                                )
+                            )
+                        }
+                    }
+                },
+                Triple(
+                    "NeoForge",
+                    state.download.neoForge
+                ) { source ->
+                    scope.launch {
+                        Settings.updateData {
+                            it.copy(
+                                download = it.download.copy(
+                                    neoForge = source
+                                )
+                            )
+                        }
+                    }
+                },
+            )
+            entries.forEach { (title, selected, change) ->
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        title,
+                        Modifier
+                            .weight(1f)
+                            .widthIn(min = 96.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DownloadSource.entries.forEach { source ->
+                            FilterChip(
+                                selected = selected == source,
+                                onClick = { change(source) },
+                                label = { Text(source.label) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        LanguageSettings()
+        Spacer(Modifier.height(4.dp))
+    }
+}

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  - Copyright (c) 2026 Anmican
+  -
+  - This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  -->
+
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1254 1254" role="img" aria-labelledby="title desc">
+  <title id="title">Anmican Summit</title>
+  <desc id="desc">Single mountain peak suggesting A. Two editable curved paths. No bitmap, font, filter or external dependency.</desc>
+  <defs>
+    <linearGradient id="background-gradient" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1254" y2="1254">
+      <stop offset="0" stop-color="#0B55F5" />
+      <stop offset="1" stop-color="#074DF3" />
+    </linearGradient>
+    <linearGradient id="left-gradient" gradientUnits="userSpaceOnUse" x1="0" y1="190" x2="0" y2="974">
+      <stop offset="0" stop-color="#E1F2FF" />
+      <stop offset="1" stop-color="#DAEDFF" />
+    </linearGradient>
+    <linearGradient id="right-gradient" gradientUnits="userSpaceOnUse" x1="0" y1="249" x2="0" y2="974">
+      <stop offset="0" stop-color="#91C2FA" />
+      <stop offset="1" stop-color="#89BFF9" />
+    </linearGradient>
+  </defs>
+  <g id="background"><rect width="1254" height="1254" fill="url(#background-gradient)" /></g>
+  <g id="mountain-mark" transform="translate(627 627) scale(1 1) translate(-627 -627)">
+    <path id="right-mountain-face" fill="url(#right-gradient)" d="M 716 249 L 848 606 C 851 615 857 619 868 619 L 895 619 C 910 619 919 631 924 646 L 1021 931 C 1029 953 1014 974 990 974 L 772 974 L 623 561 Z" />
+    <path id="left-mountain-face" fill="url(#left-gradient)" d="M 588 190 L 665 190 C 684 190 698 202 705 222 L 716 249 L 623 561 L 474 974 L 263 974 C 239 974 221 955 229 930 L 370 516 C 375 502 386 493 400 493 L 429 493 C 439 493 447 487 451 477 L 550 217 C 557 200 571 190 588 190 Z" />
+  </g>
+</svg>

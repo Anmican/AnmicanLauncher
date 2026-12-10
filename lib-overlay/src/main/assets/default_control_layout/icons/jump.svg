@@ -1,0 +1,10 @@
+<!--
+  - Copyright (c) 2026 Anmican
+  -
+  - This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  -->
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <path d="M12 5.5L18 12.5H14.2V16.5H9.8V12.5H6Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" />
+  <path d="M7.5 19.5H16.5" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+</svg>

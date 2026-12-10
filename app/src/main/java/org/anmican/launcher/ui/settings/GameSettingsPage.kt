@@ -1,0 +1,680 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.ui.settings
+
+import org.anmican.launcher.version.metadata.VersionRuleContext
+import android.content.Context
+import android.os.Build
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
+import org.anmican.launcher.game.BackKeyMode
+import org.anmican.launcher.game.DisplayTuning
+import org.anmican.launcher.game.GameBackPolicy
+import org.anmican.launcher.game.GameSettingsData
+import org.anmican.launcher.game.GarbageCollector
+import org.anmican.launcher.game.InstanceGameSettingsData
+import org.anmican.launcher.game.launch.JvmArguments
+import org.anmican.launcher.game.launch.JvmMemory
+import org.anmican.launcher.game.MemoryPolicy
+import org.anmican.launcher.game.PreTouchPolicy
+import org.anmican.launcher.game.effectiveRenderScale
+import org.anmican.launcher.settings.GameSettings
+import org.anmican.launcher.settings.InstanceSettings
+import org.anmican.launcher.settings.RuntimeGameSettings
+import org.anmican.launcher.settings.Settings
+import org.anmican.launcher.settings.sidePadding
+import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.utils.DeviceMemory
+import org.anmican.launcher.utils.SidePadding
+import org.anmican.launcher.version.GameDirectory
+import org.anmican.launcher.version.GameInstance
+import kotlin.math.roundToInt
+
+private data class MemoryPreview(
+    val memory: DeviceMemory.Ram?,
+    val budget: JvmMemory.HeapBudget?,
+    val recommendation: Result<Int>,
+)
+
+private suspend fun previewMemory(context: Context, instance: GameInstance?): MemoryPreview =
+    withContext(Dispatchers.IO) {
+        val memory = runCatching { DeviceMemory.readRam(context) }
+        val budget =
+            memory.mapCatching { JvmMemory.heapBudget(it, DeviceMemory.readSwapFreeMb()) }
+        val recommendation = budget.mapCatching {
+            val version = instance?.requireVersion()
+            val minimum = if (version == null) JvmMemory.FALLBACK_XMX_MB else
+                JvmMemory.minimumXmxMb(
+                    version.resolveJvmArguments(
+                        VersionRuleContext.ANDROID_ARM64_GAME,
+                        mutableListOf()
+                    )
+                )
+            JvmMemory.recommend(minOf(it.totalMb, memory.getOrThrow().totalMb), minimum)
+        }
+        MemoryPreview(memory.getOrNull(), budget.getOrNull(), recommendation)
+    }
+
+@Composable
+internal fun DefaultGameSettingsPage(calibrate: () -> Unit) {
+    val defaults = remember { Settings.data.map { it.game }.distinctUntilChanged() }
+    val state = defaults.collectAsStateWithLifecycle(initialValue = null).value
+    if (state == null) {
+        Text("正在加载设置…")
+        return
+    }
+    GameSettingsPage(state, calibrate = calibrate)
+}
+
+private data class InstanceEditor(
+    val instance: GameInstance,
+    val local: InstanceSettings,
+    val overrides: InstanceGameSettingsData,
+    val effective: GameSettingsData,
+)
+
+@Composable
+internal fun InstanceSettingsPage(versionId: String) {
+    val app = LocalContext.current.applicationContext
+    val pages = remember(versionId) {
+        flow {
+            val root = GameDirectory.resolve(app, Settings.data.first().version.gameDirectory)
+            val instance = root.manager().get(versionId)
+            val local = InstanceSettings.get(instance.directory)
+            val overrides = local.data.map { it.game }.distinctUntilChanged()
+            val defaults = Settings.data.map { it.game }.distinctUntilChanged()
+            emitAll(combine(overrides, defaults) { raw, global ->
+                InstanceEditor(instance, local, raw, GameSettings.resolve(raw, global))
+            })
+        }.flowOn(Dispatchers.IO).map { Result.success(it) }.catch { error ->
+            if (error !is IllegalArgumentException && error !is IllegalStateException) throw error
+            emit(Result.failure(error))
+        }
+    }
+    val result by pages.collectAsStateWithLifecycle(initialValue = null)
+    val page = result?.getOrNull()
+    if (page == null) {
+        androidx.compose.foundation.layout.Box(Modifier.padding(top = 54.dp)) {
+            SettingsUnavailable(
+                result?.exceptionOrNull()
+            )
+        }
+        return
+    }
+    GameSettingsPage(page.effective, versionId, page)
+}
+
+@Composable
+private fun SettingsUnavailable(error: Throwable?) {
+    Text(error?.let { "读取游戏设置失败：${it.message}" } ?: "正在加载设置…")
+}
+
+@Composable
+private fun GameSettingsPage(
+    state: GameSettingsData,
+    versionId: String? = null,
+    page: InstanceEditor? = null,
+    calibrate: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    val local = page?.local
+    val overrides = page?.overrides
+    val fallbackMemory = overrides != null && overrides.memory == null
+    val fallbackGc = overrides != null && overrides.garbageCollector == null
+    val fallbackPreTouch = overrides != null && overrides.preTouch == null
+    var preview by remember(versionId) { mutableStateOf<MemoryPreview?>(null) }
+    LaunchedEffect(page?.instance) { preview = previewMemory(context, page?.instance) }
+    val scroll = rememberScrollState()
+    val fallbackLabel = "使用全局设置"
+    val fields: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        if (calibrate != null) {
+            Panel {
+                Text("画面与输入", style = MaterialTheme.typography.titleMedium)
+                GlobalDisplaySettings(state, calibrate)
+            }
+        }
+        Panel {
+            Text("JVM 最大堆", style = MaterialTheme.typography.titleMedium)
+            val memory = (state.memory as? MemoryPolicy.Fixed)?.mib
+            if (local != null) FallbackChip(
+                fallbackLabel,
+                memory?.let { "$it MiB" } ?: "自动推荐",
+                fallbackMemory) {
+                scope.launch { local.updateData { it.copy(game = it.game.copy(memory = null)) } }
+            }
+            MemorySetting(memory, fallbackMemory, preview) { value ->
+                val policy = value?.let { MemoryPolicy.Fixed(it) } ?: MemoryPolicy.Auto
+                scope.launch {
+                    if (local != null) local.updateData { it.copy(game = it.game.copy(memory = policy)) }
+                    else Settings.updateData { it.copy(game = it.game.copy(memory = policy)) }
+                }
+            }
+        }
+        Panel {
+            Text("高级 JVM 设置", style = MaterialTheme.typography.titleMedium)
+            Text("AlwaysPreTouch", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "开启后，JVM 会提前触碰已申请的堆内存页，启动时会更早占用物理内存。",
+                style = MaterialTheme.typography.bodySmall
+            )
+            val preTouchLabel = when (state.preTouch.enabled) {
+                true -> "开启"
+                false -> "关闭"
+                null -> "跟随版本"
+            }
+            if (local != null) FallbackChip(fallbackLabel, preTouchLabel, fallbackPreTouch) {
+                scope.launch { local.updateData { it.copy(game = it.game.copy(preTouch = null)) } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    null to "跟随版本",
+                    true to "开启",
+                    false to "关闭"
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = !fallbackPreTouch && state.preTouch.enabled == value,
+                        onClick = {
+                            val policy = PreTouchPolicy.entries.first { it.enabled == value }
+                            scope.launch {
+                                if (local != null) local.updateData {
+                                    it.copy(
+                                        game = it.game.copy(
+                                            preTouch = policy
+                                        )
+                                    )
+                                }
+                                else Settings.updateData { it.copy(game = it.game.copy(preTouch = policy)) }
+                            }
+                        },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+        Panel {
+            Text(stringResource(R.string.game_gc_title), style = MaterialTheme.typography.titleMedium)
+            if (local != null) FallbackChip(
+                fallbackLabel,
+                stringResource(state.garbageCollector.labelRes()),
+                fallbackGc
+            ) {
+                scope.launch { local.updateData { it.copy(game = it.game.copy(garbageCollector = null)) } }
+            }
+            Column(Modifier.selectableGroup()) {
+                GarbageCollector.entries.forEach { collector ->
+                    val selected = !fallbackGc && state.garbageCollector == collector
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(
+                                selected = selected, role = Role.RadioButton,
+                                onClick = {
+                                    scope.launch {
+                                        if (local != null) local.updateData {
+                                            it.copy(
+                                                game = it.game.copy(
+                                                    garbageCollector = collector
+                                                )
+                                            )
+                                        }
+                                        else Settings.updateData {
+                                            it.copy(
+                                                game = it.game.copy(
+                                                    garbageCollector = collector
+                                                )
+                                            )
+                                        }
+                                    }
+                                }),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Text(
+                            stringResource(
+                                R.string.game_gc_option,
+                                stringResource(collector.labelRes()),
+                                stringResource(collector.descriptionRes()),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        if (local != null && overrides != null) {
+            Panel {
+                Text("自定义 JVM 参数", style = MaterialTheme.typography.titleMedium)
+                CustomJvmArgsSetting(saved = overrides.customJvmArgs.orEmpty()) { value ->
+                    scope.launch {
+                        local.updateData { it.copy(game = it.game.copy(customJvmArgs = value)) }
+                    }
+                }
+            }
+            TextButton(
+                enabled = overrides != InstanceGameSettingsData(),
+                onClick = { scope.launch { local.updateData { it.copy(game = InstanceGameSettingsData()) } } }) {
+                Text(
+                    "重置所有版本设置"
+                )
+            }
+        }
+    }
+    if (versionId == null) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(12.dp), content = fields
+        )
+    } else {
+        org.anmican.launcher.ui.InstancePage("启动设置", versionId, scroll, summary = {
+            Panel { Text(versionId, style = MaterialTheme.typography.titleMedium) }
+        }, content = fields)
+    }
+}
+
+@StringRes
+private fun GarbageCollector.labelRes(): Int = when (this) {
+    GarbageCollector.VERSION -> R.string.game_gc_version
+    GarbageCollector.G1GC -> R.string.game_gc_g1
+    GarbageCollector.ZGC -> R.string.game_gc_zgc
+}
+
+@StringRes
+private fun GarbageCollector.descriptionRes(): Int = when (this) {
+    GarbageCollector.VERSION -> R.string.game_gc_version_description
+    GarbageCollector.G1GC -> R.string.game_gc_g1_description
+    GarbageCollector.ZGC -> R.string.game_gc_zgc_description
+}
+
+@Composable
+private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit) {
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    val runtimeSettings by RuntimeGameSettings.data.collectAsStateWithLifecycle(initialValue = null)
+    val sidePadding = state.sidePadding
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("游戏内自动弹出软键盘", Modifier.weight(1f))
+        androidx.compose.material3.Switch(state.autoShowKeyboard, { enabled ->
+            scope.launch { Settings.updateData { it.copy(game = it.game.copy(autoShowKeyboard = enabled)) } }
+        })
+    }
+    Spacer(Modifier.height(4.dp))
+    StepSlider(
+        label = "渲染分辨率比例",
+        saved = state.effectiveRenderScale,
+        range = DisplayTuning.renderScaleRange,
+        step = DisplayTuning.RENDER_SCALE_STEP,
+        format = { "${(it * 100).roundToInt()}%" },
+        description = "降低游戏内部渲染分辨率以提升帧率，画面仍会铺满窗口（下次启动游戏生效）。",
+    ) { value ->
+        val rounded = (value * 100).roundToInt() / 100f
+        scope.launch { Settings.updateData { it.copy(game = it.game.copy(renderScale = rounded)) } }
+    }
+    val padding = (sidePadding as? SidePadding.Fixed)?.let { "${it.px} px" } ?: "自动"
+    TextButton(onClick = calibrate) { Text("游戏画面左右留白 · $padding") }
+    if (sidePadding is SidePadding.Fixed) {
+        TextButton(onClick = {
+            scope.launch {
+                Settings.updateData {
+                    it.copy(
+                        game = it.game.copy(
+                            sidePaddingPx = null
+                        )
+                    )
+                }
+            }
+        }) { Text("恢复自动留白") }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text("游戏内返回键映射（ESC）", style = MaterialTheme.typography.titleSmall)
+    Text(
+        when {
+            Build.VERSION.SDK_INT >= GameBackPolicy.API_CALLBACK_DEFAULT_ON ->
+                "Android 16+ 默认使用新版返回回调，通常保持自动即可。"
+
+            Build.VERSION.SDK_INT >= GameBackPolicy.API_CALLBACK_INTRODUCED ->
+                "Android 13–15 建议保持自动并在首次进世界时测试，或直接手动指定。"
+
+            else -> "当前系统使用传统返回键拦截。"
+        },
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple(BackKeyMode.Auto, "自动", true),
+            Triple(
+                BackKeyMode.Callback,
+                "新版回调",
+                Build.VERSION.SDK_INT >= GameBackPolicy.API_CALLBACK_INTRODUCED
+            ),
+            Triple(BackKeyMode.Legacy, "传统返回键", true),
+        ).forEach { (mode, label, supported) ->
+            FilterChip(
+                selected = runtimeSettings?.backKeyMode == mode,
+                enabled = supported && runtimeSettings != null,
+                onClick = {
+                    scope.launch { RuntimeGameSettings.updateData { it.copy(backKeyMode = mode) } }
+                },
+                label = { Text(label) },
+            )
+        }
+    }
+}
+
+/** Slider that previews locally while dragging and only persists on release. */
+@Composable
+private fun StepSlider(
+    label: String,
+    saved: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    format: (Float) -> String,
+    description: String,
+    onSave: (Float) -> Unit,
+) {
+    val intervals = ((range.endInclusive - range.start) / step).roundToInt()
+    fun snap(raw: Float) = (range.start + ((raw - range.start) / step).roundToInt() * step)
+        .coerceIn(range)
+
+    var value by remember(saved) { mutableFloatStateOf(saved) }
+    val sliderState = remember(range, intervals) {
+        SliderState(value = saved, trackRange = range, steps = (intervals - 1).coerceAtLeast(0))
+    }
+    sliderState.value = value
+    Text("$label · ${format(value)}")
+    Slider(
+        state = sliderState,
+        onValueChange = { value = snap(it) },
+        onValueChangeFinished = { if (value != saved) onSave(value) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(description, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
+    var draft by rememberSaveable(saved) { mutableStateOf(saved) }
+    val normalized = draft.trim()
+    val parsed = remember(draft) { runCatching { JvmArguments.parseCustomArgs(draft) } }
+    val error = parsed.exceptionOrNull()?.message
+    val count = parsed.getOrNull()?.size ?: 0
+    val modified = normalized != saved
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            minLines = 2,
+            maxLines = 6,
+            placeholder = { Text("例如 -Dfoo=bar -XX:+UnlockExperimentalVMOptions") },
+            isError = error != null,
+            supportingText = {
+                Text(
+                    error ?: if (count > 0) {
+                        "已解析 $count 项参数。按空格或换行分隔，支持引号；堆内存参数（-Xms/-Xmx）由上方最大堆设置管理。"
+                    } else {
+                        "按空格或换行分隔，支持引号；堆内存参数（-Xms/-Xmx）由上方最大堆设置管理。"
+                    }
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(
+                enabled = modified && error == null,
+                onClick = {
+                    draft = normalized
+                    onSave(normalized.ifEmpty { null })
+                },
+            ) {
+                Text("保存")
+            }
+            if (draft.isNotEmpty() || saved.isNotEmpty()) {
+                TextButton(
+                    onClick = {
+                        draft = ""
+                        if (saved.isNotEmpty()) onSave(null)
+                    },
+                ) {
+                    Text("清空")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FallbackChip(label: String, value: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(if (selected) "$label · $value" else label) })
+}
+
+@Composable
+private fun MemorySetting(
+    savedXmx: Int?, usingGlobal: Boolean, preview: MemoryPreview?,
+    onChange: (Int?) -> Unit
+) {
+    val minManualXmx = JvmMemory.MANUAL_MINIMUM_MB
+    val recommendation = preview?.recommendation
+    val recommended = recommendation?.getOrNull()
+    val memory = preview?.memory
+    val maxManualXmx =
+        memory?.let { JvmMemory.manualLimitMb(it.totalMb, it.lowMemoryThresholdMb) } ?: 0
+    val normalizedXmx = savedXmx?.let { JvmMemory.normalizeManual(it, maxManualXmx) }
+    var jvmXmx by rememberSaveable(normalizedXmx, maxManualXmx) {
+        mutableIntStateOf(
+            normalizedXmx ?: 0
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !usingGlobal && savedXmx == null, onClick = { onChange(null) },
+                label = { Text("自动推荐") }
+            )
+            FilterChip(
+                selected = !usingGlobal && savedXmx != null,
+                onClick = {
+                    if (usingGlobal || savedXmx == null) {
+                        onChange(normalizedXmx ?: minOf(JvmMemory.DEFAULT_MAXIMUM_MB, maxManualXmx))
+                    }
+                },
+                label = { Text("手动") }, enabled = maxManualXmx >= minManualXmx
+            )
+        }
+        if (savedXmx == null) {
+            val message = if (recommended == null) {
+                recommendation?.exceptionOrNull()?.message ?: "正在计算堆内存上限…"
+            } else {
+                "按当前可用内存估算：$recommended MiB。实际最大堆在启动时计算。"
+            }
+            Text(message, style = MaterialTheme.typography.bodySmall)
+        } else if (normalizedXmx == null) {
+            Text(
+                if (preview == null) "正在计算堆内存上限…" else "无法获取可用的手动堆内存范围。",
+                style = MaterialTheme.typography.bodySmall
+            )
+        } else {
+            Text("最大堆：$jvmXmx MiB")
+            if (maxManualXmx > minManualXmx) {
+                val sliderState = remember(maxManualXmx) {
+                    SliderState(
+                        value = jvmXmx.toFloat(),
+                        trackRange = minManualXmx.toFloat()..maxManualXmx.toFloat(),
+                        steps = (maxManualXmx - minManualXmx) / JvmMemory.MANUAL_STEP_MB - 1,
+                    )
+                }
+                sliderState.value = jvmXmx.toFloat()
+                Slider(
+                    state = sliderState,
+                    onValueChange = {
+                        jvmXmx =
+                            checkNotNull(JvmMemory.normalizeManual(it.roundToInt(), maxManualXmx))
+                    },
+                    onValueChangeFinished = {
+                        if (jvmXmx != normalizedXmx) onChange(jvmXmx)
+                        jvmXmx = normalizedXmx ?: 0
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("$minManualXmx MiB", style = MaterialTheme.typography.bodySmall)
+                    Text("$maxManualXmx MiB", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text(
+                "初始堆沿用版本设置，最大堆须至少达到该值。",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        val budget = preview?.budget
+        if (memory != null && budget != null) {
+            val gameMb = if (savedXmx == null) recommended else normalizedXmx?.let { jvmXmx }
+            MemoryUsageBar(memory, budget, gameMb)
+        }
+    }
+}
+
+@Composable
+private fun MemoryUsageBar(memory: DeviceMemory.Ram, budget: JvmMemory.HeapBudget, gameMb: Int?) {
+    val used = memory.totalMb - memory.availableMb
+    val threshold = memory.lowMemoryThresholdMb.coerceAtMost(memory.availableMb)
+    val game = (gameMb ?: 0).coerceAtMost(budget.totalMb)
+    val remaining = memory.availableMb - threshold + budget.swapMb - game
+    val colors = MaterialTheme.colorScheme
+    val usedColor = colors.primary
+    val thresholdColor = colors.tertiary
+    val gameColor = colors.primary.copy(alpha = 0.48f)
+    val segments = listOf(
+        used to usedColor,
+        threshold to thresholdColor,
+        game to gameColor,
+        remaining to colors.surfaceContainerHighest,
+    )
+    val labels = listOf(
+        Triple("已使用", "$used MiB", usedColor),
+        Triple("低内存阈值", "${memory.lowMemoryThresholdMb} MiB", thresholdColor),
+        Triple("游戏最大堆", gameMb?.let { "$it MiB" } ?: "—", gameColor),
+    )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val swap = if (budget.swapMb > 0) " · 计入 Swap ${budget.swapMb} MiB" else ""
+            Text(
+                "物理内存 ${memory.totalMb} MiB$swap",
+                style = MaterialTheme.typography.labelMedium
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(colors.surfaceContainerHighest)
+            ) {
+                segments.forEach { (amount, color) ->
+                    if (amount > 0) {
+                        Spacer(
+                            Modifier
+                                .weight(amount.toFloat())
+                                .fillMaxHeight()
+                                .background(color)
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                labels.forEach { (label, value, color) ->
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            Modifier
+                                .padding(top = 3.dp)
+                                .size(8.dp)
+                                .background(color, RoundedCornerShape(2.dp))
+                        )
+                        Column {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                            Text(value, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            if (gameMb != null && gameMb > game) {
+                Text(
+                    "游戏最大堆超出当前可用预算 ${gameMb - game} MiB。",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+

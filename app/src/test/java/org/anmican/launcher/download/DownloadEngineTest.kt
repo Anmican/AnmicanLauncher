@@ -1,0 +1,276 @@
+package org.anmican.launcher.download
+
+import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
+import mockwebserver3.MockWebServer
+import okio.Buffer
+import okio.BufferedSink
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.createTempDirectory
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class DownloadEngineTest {
+    private val payload = ByteArray(300_000) { (it % 251).toByte() }
+    private val hash = ExpectedHash.sha1(Sha1.hex(payload))
+    private val root = createTempDirectory("anmican-download-test")
+    private val serverDelegate = lazy { MockWebServer().apply { start() } }
+    private val server by serverDelegate
+
+    @AfterTest
+    fun tearDown() {
+        if (serverDelegate.isInitialized()) server.close()
+        root.toFile().deleteRecursively()
+    }
+
+    private fun item(name: String, route: String = "ok") =
+        DownloadItem(server.url("/$route").toString(), root.resolve(name), hash, payload.size.toLong())
+
+    private fun payloadResponse(offset: Int = 0): MockResponse.Builder {
+        val response = MockResponse.Builder().body(Buffer().write(payload, offset, payload.size - offset))
+        if (offset > 0) {
+            response.code(206).addHeader("Content-Range", "bytes $offset-${payload.lastIndex}/${payload.size}")
+        }
+        return response
+    }
+
+    private fun enqueuePartialResponse(byteCount: Int, release: CountDownLatch) {
+        val body = object : MockResponseBody {
+            override val contentLength = payload.size.toLong()
+
+            override fun writeTo(sink: BufferedSink) {
+                sink.write(payload, 0, byteCount)
+                sink.flush()
+                release.await(10, TimeUnit.SECONDS)
+            }
+        }
+        server.enqueue(MockResponse.Builder().body(body).build())
+    }
+
+    @Test
+    fun verifyOnlyDoesNotFetchOrWrite() = runBlocking {
+        val valid = item("valid")
+        val corrupt = item("corrupt")
+        val missing = item("nested/missing")
+        val unknown = item("unknown").copy(expectedHash = null, expectedSize = null)
+        Files.write(valid.destination, payload)
+        Files.write(corrupt.destination, payload.reversedArray())
+        Files.write(unknown.destination, payload)
+        val partial = root.resolve("corrupt.part")
+        Files.write(partial, byteArrayOf(1))
+        val handle = DownloadEngine(attempts = 1).submit(DownloadTask(listOf(valid, corrupt, missing, unknown)))
+        assertEquals(DownloadState.Created, handle.progress.value.state)
+        assertEquals(0, handle.progress.value.done)
+        handle.start(DownloadMode.VerifyOnly)
+        val result = withTimeout(5000) { handle.awaitResult() }
+        assertEquals(
+            listOf(DownloadItemStatus.Verified, DownloadItemStatus.Invalid, DownloadItemStatus.Missing, DownloadItemStatus.Unverifiable),
+            result.items.map { it.status },
+        )
+        assertEquals(0, server.requestCount)
+        assertEquals(0L, result.networkBytes)
+        assertEquals(0L, handle.progress.value.bytesPerSecond)
+        assertEquals(4, handle.progress.value.done)
+        assertFalse(Files.exists(missing.destination.parent))
+        assertContentEquals(payload.reversedArray(), Files.readAllBytes(corrupt.destination))
+        assertContentEquals(byteArrayOf(1), Files.readAllBytes(partial))
+    }
+
+    @Test
+    fun completePartialIsCommittedWithoutNetworkTraffic() = runBlocking {
+        Files.write(root.resolve("complete.part"), payload)
+        val handle = DownloadEngine(attempts = 1).submit(DownloadTask(listOf(item("complete"))))
+        handle.start()
+        assertTrue(withTimeout(5000) { handle.awaitResult() }.ok)
+        assertEquals(0, server.requestCount)
+        assertEquals(0L, handle.progress.value.networkBytes)
+        assertFalse(Files.exists(root.resolve("complete.part")))
+    }
+
+    @Test
+    fun failuresPreserveDestinationAndDoNotStopOtherFiles() = runBlocking {
+        server.enqueue(payloadResponse().build())
+        server.enqueue(MockResponse.Builder().code(404).build())
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/ok").build())
+        server.enqueue(payloadResponse().build())
+        val wrongHash = item("wrong").copy(expectedHash = ExpectedHash.sha1("0".repeat(40)))
+        val original = byteArrayOf(1, 2, 3)
+        Files.write(wrongHash.destination, original)
+        val redirected = item("redirected", "redirect")
+        val logs = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val handle = DownloadEngine(attempts = 1).submit(
+            DownloadTask(listOf(wrongHash, item("missing", "fail"), redirected), parallelism = 1), log = { logs += it },
+        )
+        handle.start()
+        val result = withTimeout(5000) { handle.awaitResult() }
+        assertEquals(listOf(DownloadItemStatus.Failed, DownloadItemStatus.Failed, DownloadItemStatus.Downloaded), result.items.map { it.status })
+        assertFalse(result.ok)
+        assertContentEquals(original, Files.readAllBytes(wrongHash.destination))
+        assertFalse(Files.exists(root.resolve("wrong.part")))
+        assertContentEquals(payload, Files.readAllBytes(redirected.destination))
+        assertTrue(logs.any { "302 → ${server.url("/").host}" in it })
+    }
+
+    @Test
+    fun pauseReleasesSlotAndResumeUsesRangeOnTheSameHandle() = runBlocking {
+        val offset = payload.size / 2
+        val firstPart = root.resolve("paused.part")
+        val release = CountDownLatch(1)
+        enqueuePartialResponse(offset, release)
+        server.enqueue(payloadResponse().build())
+        server.enqueue(payloadResponse(offset).build())
+        val engine = DownloadEngine(parallelism = 1, attempts = 1)
+        val paused = engine.submit(DownloadTask(listOf(item("paused", "pause"))))
+        try {
+            paused.start()
+            withTimeout(5000) {
+                while (!Files.exists(firstPart) || Files.size(firstPart) < offset) delay(10)
+            }
+            paused.pause()
+            assertEquals(DownloadState.Paused, paused.progress.value.state)
+            assertEquals(0L, paused.progress.value.bytesPerSecond)
+            val other = engine.submit(DownloadTask(listOf(item("other"))))
+            other.start()
+            assertTrue(withTimeout(5000) { other.awaitResult() }.ok)
+            assertFalse(Files.exists(root.resolve("paused")))
+            paused.resume()
+            val result = withTimeout(5000) { paused.awaitResult() }
+            assertTrue(result.ok)
+            assertEquals("/pause", server.takeRequest().url.encodedPath)
+            assertEquals("/ok", server.takeRequest().url.encodedPath)
+            assertEquals("bytes=$offset-", server.takeRequest().headers["Range"])
+            assertEquals(payload.size.toLong(), result.networkBytes)
+            assertContentEquals(payload, Files.readAllBytes(root.resolve("paused")))
+        } finally {
+            release.countDown()
+            paused.cancel()
+        }
+    }
+
+    @Test
+    fun cancelStopsActiveRequestAndSkipsRemainingFiles() = runBlocking {
+        val release = CountDownLatch(1)
+        enqueuePartialResponse(1, release)
+        val engine = DownloadEngine()
+        val handle = engine.submit(DownloadTask(listOf(item("active", "blocked"), item("queued")), parallelism = 1))
+        try {
+            handle.start()
+            withTimeout(5000) {
+                val part = root.resolve("active.part")
+                while (!Files.exists(part) || Files.size(part) == 0L) delay(10)
+            }
+            handle.cancel()
+            val result = withTimeout(5000) { handle.awaitResult() }
+            assertTrue(result.cancelled)
+            assertEquals(List(2) { DownloadItemStatus.Cancelled }, result.items.map { it.status })
+            assertEquals(DownloadState.Cancelled, handle.progress.value.state)
+            assertEquals(1, server.requestCount)
+            assertFalse(Files.exists(root.resolve("active")))
+        } finally {
+            release.countDown()
+            handle.cancel()
+        }
+    }
+
+    @Test
+    fun ignoredRangeRestartsFromTheBeginning() = runBlocking {
+        server.enqueue(payloadResponse().build())
+        val item = item("restart")
+        Files.write(root.resolve("restart.part"), payload.copyOf(1000))
+        val handle = DownloadEngine(attempts = 1).submit(DownloadTask(listOf(item)))
+        handle.start()
+        assertTrue(withTimeout(5000) { handle.awaitResult() }.ok)
+        assertEquals(payload.size.toLong(), handle.progress.value.networkBytes)
+        assertContentEquals(payload, Files.readAllBytes(item.destination))
+    }
+
+    @Test
+    fun handlesSharingADestinationOnlyFetchItOnce() = runBlocking {
+        server.enqueue(payloadResponse().build())
+        val engine = DownloadEngine(parallelism = 2, attempts = 1)
+        val task = DownloadTask(listOf(item("shared")))
+        val first = engine.submit(task)
+        val second = engine.submit(task)
+        first.start()
+        second.start()
+        val results = withTimeout(5000) { listOf(first.awaitResult(), second.awaitResult()) }
+        assertTrue(results.all { it.ok })
+        assertEquals(1, results.sumOf { it.reusedCount })
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun mismatchedRangeRestartsWithoutAppendingWrongBytes() = runBlocking {
+        val item = item("range", "wrong-range")
+        Files.write(root.resolve("range.part"), payload.copyOf(1000))
+        server.enqueue(payloadResponse(999).build())
+        server.enqueue(payloadResponse().build())
+        val handle = DownloadEngine(attempts = 2).submit(DownloadTask(listOf(item)))
+        handle.start()
+        assertTrue(withTimeout(5000) { handle.awaitResult() }.ok)
+        assertEquals(2, server.requestCount)
+        assertEquals(payload.size.toLong(), handle.progress.value.networkBytes)
+        assertContentEquals(payload, Files.readAllBytes(item.destination))
+    }
+
+    @Test fun `engine checks every item before selecting source and downloading missing files`() = runBlocking {
+        lateinit var handle: DownloadHandle
+        val urls = mutableListOf<String>()
+        val bytes = "correct".toByteArray()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            assertEquals(DownloadPhase.Downloading, handle.progress.value.phase)
+            assertTrue(handle.checks.all { it != null })
+            urls += chain.request().url.toString()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(bytes.toResponseBody()).build()
+        }.build()
+        var sources = DownloadSources(DownloadSource.DEFAULT, DownloadSource.DEFAULT, DownloadSource.DEFAULT)
+        val engine = DownloadEngine(client, attempts = 1, sourceSettings = {
+            assertTrue(handle.checks.all { it != null })
+            sources
+        })
+        val cached = root.resolve("cached.jar")
+        Files.write(cached, bytes)
+        val items = listOf("cached", "missing").map { name -> DownloadItem(
+            "https://libraries.minecraft.net/$name.jar", root.resolve("$name.jar"),
+            ExpectedHash.sha1(Sha1.hex(bytes)), bytes.size.toLong()) }
+        handle = engine.submit(DownloadTask(items))
+        sources = sources.copy(game = DownloadSource.BMCLAPI)
+        handle.start()
+        val result = handle.awaitResult()
+        assertTrue(result.ok)
+        assertEquals(1, result.reusedCount)
+        assertEquals(bytes.size.toLong(), result.networkBytes)
+        assertContentEquals(bytes, Files.readAllBytes(items[1].destination))
+        assertEquals(listOf("https://bmclapi2.bangbang93.com/maven/missing.jar"), urls)
+        assertEquals(items[1].url, result.items[1].item.url)
+    }
+    @Test fun `verification speed resets before network transfer`() {
+        var clock = 0L
+        val tracker = ProgressTracker(DownloadTask(listOf(DownloadItem("https://test.invalid/a", root.resolve("a"), expectedSize = 1000))), { clock })
+        tracker.running()
+        tracker.verificationBytes.addAndGet(2000)
+        clock = 1000
+        val verifying = tracker.snapshot(DownloadState.Running)
+        assertEquals(2000L, verifying.bytesPerSecond)
+        assertEquals(0L, verifying.networkBytes)
+        tracker.downloading(listOf(0))
+        assertEquals(0L, tracker.snapshot(DownloadState.Running).bytesPerSecond)
+        tracker.networkBytes.addAndGet(100)
+        clock = 2000
+        assertEquals(100L, tracker.snapshot(DownloadState.Running).bytesPerSecond)
+    }
+}

@@ -1,0 +1,394 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.anmican.launcher.R
+import org.anmican.launcher.tasks.TaskSnapshot
+import org.anmican.launcher.tasks.TaskState
+import org.anmican.launcher.ui.theme.success
+import org.anmican.launcher.utils.ScreenEdges
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+@Composable
+internal fun LauncherScaffold(
+    windowInsets: android.view.WindowInsets?,
+    page: LauncherPages,
+    tasks: List<TaskSnapshot>,
+    title: String,
+    canGoBack: Boolean,
+    showTasks: Boolean,
+    onNavigate: (LauncherPages) -> Unit,
+    onBack: () -> Unit,
+    onTasks: () -> Unit,
+    onCloseTasks: () -> Unit,
+    taskContent: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val margins = with(density) {
+        val padding = ScreenEdges.launcherPaddingPx(
+            insets = windowInsets,
+            baseHorizontalPx = 12.dp.roundToPx(),
+            baseVerticalPx = 8.dp.roundToPx(),
+        )
+        Modifier.absolutePadding(
+            left = padding.left.toDp(),
+            right = padding.right.toDp(),
+            top = padding.top.toDp(),
+            bottom = padding.bottom.toDp(),
+        )
+    }
+    Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .then(margins)
+                .then(if (showTasks) Modifier.clearAndSetSemantics {} else Modifier)) {
+            val labels = maxWidth >= 400.dp && density.fontScale <= 1.35f
+            val extra = if (labels) 6.dp + 44.dp * density.fontScale else 0.dp
+            CompositionLocalProvider(LocalMenuWidth provides (208.dp + extra)) {
+                Box(Modifier.fillMaxSize()) { content() }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (canGoBack) IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), "返回")
+                }
+                Box(Modifier.weight(1f)) {
+                    if (title.isNotEmpty()) Crossfade(title, label = "page title") {
+                        Text(
+                            it, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                FloatingControl("后台任务", onTasks) { TaskStatusIcon(tasks) }
+                Spacer(Modifier.width(8.dp))
+                FloatingMenu(page, labels, onNavigate)
+            }
+        }
+        var dragPx by remember { mutableFloatStateOf(0f) }
+        var drawerWidth by remember { mutableIntStateOf(1) }
+        var rebound by remember { mutableStateOf<Job?>(null) }
+        LaunchedEffect(showTasks) {
+            rebound?.cancel()
+            if (showTasks) dragPx = 0f
+        }
+        AnimatedVisibility(showTasks, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = (1f - dragPx / drawerWidth).coerceIn(0f, 1f)
+                    }
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .4f))
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClickLabel = "关闭任务"
+                    ) {
+                        onCloseTasks()
+                    })
+        }
+        AnimatedVisibility(
+            showTasks,
+            Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterRight),
+            enter = slideInHorizontally { it },
+            exit = slideOutHorizontally { it }) {
+            val scope = rememberCoroutineScope()
+            Surface(
+                Modifier
+                    .then(margins)
+                    .width(360.dp)
+                    .fillMaxHeight()
+                    .onSizeChanged { drawerWidth = it.width.coerceAtLeast(1) }
+                    .graphicsLayer { translationX = dragPx }
+                    .draggable(
+                        state = rememberDraggableState { delta ->
+                            dragPx = (dragPx + delta).coerceIn(0f, drawerWidth.toFloat())
+                        },
+                        orientation = Orientation.Horizontal,
+                        enabled = showTasks,
+                        onDragStarted = { rebound?.cancel() },
+                        onDragStopped = { velocity ->
+                            if (dismissTasks(dragPx / drawerWidth, velocity / density.density)) {
+                                onCloseTasks()
+                            } else {
+                                rebound = scope.launch {
+                                    animate(
+                                        dragPx,
+                                        0f,
+                                        animationSpec = tween(180)
+                                    ) { value, _ -> dragPx = value }
+                                }
+                            }
+                        }
+                    )
+                    .semantics { paneTitle = "后台任务" },
+                shape = MaterialTheme.shapes.extraLarge
+            ) {
+                Box(Modifier.padding(16.dp)) { taskContent() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingControl(label: String, click: () -> Unit, icon: @Composable () -> Unit) {
+    Surface(
+        onClick = click, shape = CircleShape,
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { contentDescription = label }) {
+        Box(contentAlignment = Alignment.Center) { icon() }
+    }
+}
+
+internal fun dismissTasks(fraction: Float, velocityDp: Float): Boolean =
+    fraction > 0f && velocityDp > -650f && (fraction >= .33f || velocityDp >= 650f)
+
+// Each tab keeps a 48dp base. The extra label space moves between adjacent tabs.
+internal fun labelShare(position: Float, index: Int): Float =
+    (1f - abs(position - index)).coerceIn(0f, 1f)
+
+internal fun slidePosition(origin: Float, deltaInTabs: Float): Float =
+    (origin + deltaInTabs).coerceIn(0f, LauncherPages.entries.lastIndex.toFloat())
+
+@Composable
+private fun FloatingMenu(
+    current: LauncherPages,
+    labels: Boolean,
+    navigate: (LauncherPages) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val pages = LauncherPages.entries
+    val base = 48.dp
+    val extra = if (labels) 6.dp + 44.dp * LocalDensity.current.fontScale else 0.dp
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val select by rememberUpdatedState(navigate)
+    val selected by rememberUpdatedState(current)
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val animated by animateFloatAsState(
+        dragging ?: current.ordinal.toFloat(),
+        animationSpec = if (dragging != null) snap() else tween(180), label = "tab position"
+    )
+    val position = dragging ?: animated
+    Surface(shape = CircleShape) {
+        Box(
+            Modifier
+                .width(base * pages.size + extra)
+                .height(base)
+                .selectableGroup()
+                .pointerInput(extra, rtl) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val start = if (rtl) size.width - down.position.x else down.position.x
+                        val step = base.toPx()
+                        val initial = animated
+                        var edge = 0f
+                        val touched = pages.firstOrNull {
+                            edge += step + extra.toPx() * labelShare(initial, it.ordinal)
+                            start < edge
+                        } ?: pages.last()
+                        val first =
+                            awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                                ?: return@awaitEachGesture
+                        var last = selected
+                        fun move(x: Float) {
+                            val delta = (x - down.position.x) * if (rtl) -1f else 1f
+                            val next = slidePosition(touched.ordinal.toFloat(), delta / step)
+                            dragging = next
+                            val target = pages[next.roundToInt()]
+                            if (target != last) {
+                                last = target
+                                select(target)
+                            }
+                        }
+                        try {
+                            move(first.position.x)
+                            horizontalDrag(first.id) { change ->
+                                change.consume()
+                                move(change.position.x)
+                            }
+                        } finally {
+                            dragging = null
+                        }
+                    }
+                }) {
+            Box(
+                Modifier
+                    .offset(x = base * position)
+                    .width(base + extra)
+                    .fillMaxHeight()
+                    .background(colors.primaryContainer, CircleShape)
+            )
+            Row {
+                pages.forEach { page ->
+                    val share = labelShare(position, page.ordinal)
+                    val tint = androidx.compose.ui.graphics.lerp(
+                        colors.onSurfaceVariant,
+                        colors.onPrimaryContainer,
+                        share
+                    )
+                    Row(
+                        Modifier
+                            .width(base + extra * share)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(
+                                page == current,
+                                role = Role.Tab,
+                                onClick = { navigate(page) }),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painterResource(page.icon),
+                            page.title,
+                            Modifier.size(22.dp),
+                            tint = tint
+                        )
+                        if (labels && share > 0f) {
+                            Box(
+                                Modifier
+                                    .width(extra * share)
+                                    .graphicsLayer { clip = true; alpha = share }
+                                    .clearAndSetSemantics {}, contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    page.title,
+                                    Modifier
+                                        .wrapContentWidth(unbounded = true)
+                                        .padding(start = 6.dp),
+                                    color = tint,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TaskStatusIcon(tasks: List<TaskSnapshot>) {
+    val active = tasks.filterNot { it.finished }
+    val running = active.filter { it.state is TaskState.Running || it.state is TaskState.Cancelling }
+    val count = active.size.takeIf { it > 0 } ?: tasks.size
+    BadgedBox(badge = { if (count > 1) Badge { Text(count.toString()) } }) {
+        val failed = tasks.any { it.state is TaskState.Failed }
+        if (running.isNotEmpty()) {
+            val fraction = when (val state = running.singleOrNull()?.state) {
+                is TaskState.Running -> state.fraction
+                is TaskState.Cancelling -> state.fraction
+                else -> null
+            }
+            if (fraction != null) CircularProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.dp
+            )
+            else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        } else if (active.isNotEmpty()) Icon(
+            painterResource(R.drawable.ic_list_alt),
+            "有任务待确认"
+        ) else if (failed) Icon(
+            painterResource(R.drawable.ic_warning),
+            "任务失败",
+            tint = MaterialTheme.colorScheme.error
+        )
+        else if (tasks.any { it.state is TaskState.Succeeded })
+            Icon(
+                painterResource(R.drawable.ic_check),
+                "任务完成",
+                tint = MaterialTheme.colorScheme.success
+            )
+        else Icon(painterResource(R.drawable.ic_list_alt), contentDescription = null)
+    }
+}

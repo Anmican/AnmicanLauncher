@@ -1,0 +1,9 @@
+local.properties
+.gradle
+.DS_Store
+.cache
+.cxx
+.kotlin
+/build
+/dist/
+/keystore.properties

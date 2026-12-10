@@ -1,0 +1,19 @@
+<!--
+  ~ Copyright (c) 2026 Anmican
+  ~
+  ~ This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  -->
+
+<resources>
+    <string name="app_name">Anmican Launcher</string>
+    <string name="about_launcher">关于 Anmican Launcher</string>
+    <string name="game_gc_title">垃圾回收（GC）</string>
+    <string name="game_gc_option">%1$s：%2$s</string>
+    <string name="game_gc_version">跟随版本</string>
+    <string name="game_gc_version_description">沿用版本提供的 GC 参数</string>
+    <string name="game_gc_g1">G1GC</string>
+    <string name="game_gc_g1_description">通常更省内存</string>
+    <string name="game_gc_zgc">ZGC</string>
+    <string name="game_gc_zgc_description">回收引起的卡顿更少</string>
+    <string name="minecraft_disclaimer">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.\n非 Minecraft 官方产品。未经 Mojang 或 Microsoft 认可，与两者没有关联。</string>
+</resources>

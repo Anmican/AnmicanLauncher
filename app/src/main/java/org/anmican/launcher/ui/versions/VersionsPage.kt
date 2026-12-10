@@ -1,0 +1,402 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.ui.versions
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
+import org.anmican.launcher.settings.InstanceSettings
+import org.anmican.launcher.ui.LauncherUiState
+import org.anmican.launcher.ui.LauncherViewModel
+import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.ui.UiSection
+import org.anmican.launcher.ui.home.subtitle
+import org.anmican.launcher.version.GameInstance
+import org.anmican.launcher.version.InstalledInstance
+
+@Composable
+internal fun ManageVersionPage(
+    state: LauncherUiState,
+    vm: LauncherViewModel,
+    versionId: String,
+    installationVm: VersionInstallViewModel,
+    onSettings: (String) -> Unit,
+    onOpenTasks: () -> Unit,
+    onDeleted: () -> Unit,
+) {
+    val installation by installationVm.state.collectAsState()
+    var managedName by rememberSaveable(versionId) { mutableStateOf(versionId) }
+    VersionManagementPage(
+        state, vm, managedName, installation, installationVm::cancelInstall, onOpenTasks,
+        onSettings = { onSettings(managedName) },
+        onRenamed = { managedName = it },
+        onDeleted = onDeleted,
+    )
+}
+
+// Reserve room for controls and padding, then scale the title space with the font.
+internal fun versionColumns(widthDp: Float, fontScale: Float): Int =
+    if (widthDp >= 2 * (104 + 208 * fontScale.coerceAtLeast(1f)) + 10) 2 else 1
+
+@Composable
+internal fun VersionsPage(
+    state: LauncherUiState, vm: LauncherViewModel,
+    onInstall: () -> Unit, onManage: (String) -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        org.anmican.launcher.ui.PageHeader(true, 104) { roomy ->
+            val enabled = !state.busy && !state.scanningInstalled
+            if (roomy) Button(onClick = onInstall, enabled = enabled) { Text("安装版本") }
+            else FilledTonalIconButton(onClick = onInstall, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_add), "安装版本")
+            }
+            IconButton(onClick = vm::refreshInstalledVersions, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_refresh), "刷新本地版本")
+            }
+            if (roomy) Text(
+                "${state.installedVersions.size} 个版本",
+                maxLines = 1,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (state.scanningInstalled) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (state.installedVersions.isEmpty()) {
+            UiSection("还没有游戏版本", "安装第一个 Minecraft 版本，然后返回首页启动游戏。") {
+                Text(
+                    "支持原版、Fabric 和 NeoForge，每个版本独立保存存档与模组。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            val columns = versionColumns(
+                maxWidth.value,
+                androidx.compose.ui.platform.LocalDensity.current.fontScale
+            )
+            LazyVerticalGrid(
+                GridCells.Fixed(columns), Modifier.selectableGroup(),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(state.installedVersions, key = { it.id }) { version ->
+                    val selected = state.launchVersionId == version.id
+                    val colors = MaterialTheme.colorScheme
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .selectable(
+                                selected, role = Role.RadioButton,
+                                enabled = !state.busy && version.launchable
+                            ) { vm.selectInstalled(version.id) }) {
+                        Column(
+                            Modifier.padding(
+                                start = 16.dp,
+                                end = 12.dp,
+                                top = 6.dp,
+                                bottom = 14.dp
+                            )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                VersionIcon(
+                                    version.loaderName
+                                        ?: if (version.launchable) null else "unknown", 32.dp
+                                )
+                                Text(
+                                    version.id,
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                if (selected) Icon(
+                                    painterResource(R.drawable.ic_check), "当前启动",
+                                    Modifier.size(18.dp), tint = colors.primary
+                                )
+                                IconButton(
+                                    onClick = { onManage(version.id) },
+                                    enabled = !state.busy
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_tune), "管理 ${version.id}")
+                                }
+                            }
+                            Text(
+                                version.subtitle(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant
+                            )
+                            version.configurationError?.let {
+                                Text(
+                                    it,
+                                    color = colors.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VersionManagementPage(
+    state: LauncherUiState,
+    vm: LauncherViewModel,
+    name: String,
+    installation: VersionInstallUiState,
+    onCancel: () -> Unit,
+    onOpenTasks: () -> Unit,
+    onSettings: () -> Unit,
+    onRenamed: (String) -> Unit,
+    onDeleted: () -> Unit
+) {
+    val version = state.installedVersions.firstOrNull { it.id == name }
+    var showRename by rememberSaveable(name) { mutableStateOf(false) }
+    var showDelete by rememberSaveable(name) { mutableStateOf(false) }
+    var editedName by rememberSaveable(name) { mutableStateOf(name) }
+    val nameError = GameInstance.validateName(editedName)?.message()
+        ?: INSTANCE_NAME_OCCUPIED_MESSAGE.takeIf {
+            editedName != name && state.versionDirectory.isNameOccupied(
+                editedName
+            )
+        }
+    val operating = installation.activeInstance?.equals(name, ignoreCase = true) == true
+    val canModify = !state.busy && !operating && !state.scanningInstalled && version != null
+    org.anmican.launcher.ui.InstancePage("管理版本", name, rememberScrollState(), summary = {
+        org.anmican.launcher.ui.Panel {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                VersionIcon(version?.loaderName, 36.dp)
+                Column {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    version?.let {
+                        Text(
+                            it.subtitle(),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(
+                    version?.directory?.toString().orEmpty(),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }) {
+        if (version != null) {
+            key(version.directory) {
+                VanillaUpdateSetting(version, canModify) { vm.setAutoCheckVanillaUpdates(version, it) }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            ManageAction(
+                "启动设置",
+                R.drawable.ic_tune,
+                canModify,
+                first = true,
+                click = onSettings
+            )
+            ManageAction("打开版本文件夹", R.drawable.ic_folder, !state.busy && version != null) {
+                version?.let { vm.openVersionFolder(it.directory) }
+            }
+            ManageAction(
+                "修复此版本", R.drawable.ic_refresh,
+                !state.busy && !installation.versionBusy && version?.minecraftVersion != null
+            ) { vm.repairVersion(name) }
+            ManageAction("重命名", R.drawable.ic_edit, canModify, last = true) {
+                editedName = name
+                showRename = true
+            }
+        }
+        if (installation.lastOperationInstance == name) VersionInstallStatus(
+            installation,
+            onCancel,
+            onOpenTasks
+        )
+        ManageAction(
+            "删除版本",
+            R.drawable.ic_delete,
+            canModify,
+            first = true,
+            last = true,
+            danger = true
+        ) { showDelete = true }
+    }
+    if (showRename) {
+        AlertDialog(
+            onDismissRequest = { showRename = false }, title = { Text("重命名版本") },
+            text = {
+                OutlinedTextField(
+                    value = editedName, onValueChange = { editedName = it },
+                    label = { Text("版本名称") }, singleLine = true, enabled = canModify,
+                    isError = nameError != null,
+                    supportingText = { Text(nameError ?: "名称与版本文件夹保持一致") })
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = canModify && editedName != name && nameError == null,
+                    onClick = {
+                        vm.renameVersion(name, editedName) { renamed ->
+                            showRename = false; onRenamed(renamed)
+                        }
+                    }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showRename = false }) { Text("取消") } })
+    }
+    if (showDelete) {
+        AlertDialog(
+            onDismissRequest = { showDelete = false }, title = { Text("删除版本？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("将永久删除“$name”及其存档、模组、配置和截图，无法恢复。")
+                    Text(
+                        version?.directory?.toString().orEmpty(),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = canModify,
+                    onClick = {
+                        showDelete = false
+                        vm.deleteVersion(name, onDeleted)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { showDelete = false }) { Text("取消") } })
+    }
+}
+
+@Composable
+private fun VanillaUpdateSetting(
+    instance: InstalledInstance,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val setting by produceState<Result<Boolean>?>(null, instance.directory) {
+        try {
+            val store = withContext(Dispatchers.IO) { InstanceSettings.get(instance.directory) }
+            store.data.collect { value = Result.success(it.autoCheckVanillaUpdates) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            value = Result.failure(error)
+        }
+    }
+    val checked = setting?.getOrNull()
+    val label = "自动检查原版更新"
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Switch(
+                checked = checked == true,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled && checked != null,
+                modifier = Modifier.semantics { contentDescription = label },
+            )
+        }
+        if (setting?.isFailure == true) {
+            Text(
+                "无法读取实例设置",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManageAction(
+    label: String, icon: Int, enabled: Boolean, first: Boolean = false,
+    last: Boolean = false, danger: Boolean = false, click: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val top = if (first) 20.dp else 6.dp
+    val bottom = if (last) 20.dp else 6.dp
+    Surface(
+        onClick = click, enabled = enabled, shape = RoundedCornerShape(top, top, bottom, bottom),
+        color = colors.surfaceContainerLow,
+        contentColor = if (!enabled) colors.outline else if (danger) colors.error else colors.onSurface
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(painterResource(icon), null)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Icon(painterResource(R.drawable.ic_next), null)
+        }
+    }
+}

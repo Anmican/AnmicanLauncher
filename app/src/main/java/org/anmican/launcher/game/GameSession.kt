@@ -1,0 +1,147 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.game
+
+import org.anmican.launcher.game.launch.GameRequest
+import org.anmican.launcher.game.launch.JvmArguments
+import org.anmican.launcher.game.launch.JvmMemory
+import org.anmican.launcher.game.launch.LaunchPlan
+import org.anmican.launcher.game.launch.LaunchPlanBuilder
+import org.anmican.launcher.game.launch.ResolvedGameVersion
+import org.anmican.launcher.utils.WindowSize
+import android.content.Context
+import android.util.Log
+import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.components.vulkan.VulkanDriverStorage
+import org.anmican.launcher.jre.JreImage
+import org.anmican.launcher.jre.JvmLaunchRequest
+import org.anmican.launcher.jre.JvmLauncher
+import org.anmican.launcher.utils.DeviceMemory
+import org.anmican.launcher.version.GameInstance
+import org.anmican.launcher.version.GameOptions
+import org.anmican.launcher.version.metadata.VersionJson
+import org.anmican.launcher.version.InstanceManager
+import org.anmican.launcher.components.natives.RuntimeNativePackages
+import org.anmican.launcher.components.natives.runtimeNativePackages
+import org.anmican.launcher.game.utils.NativeLibraries
+import org.anmican.vulkan.VulkanDriver
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** 一次游戏会话的生命周期：从组件准备、JVM 运行到 Activity 销毁的清理都由它持有。 */
+internal class GameSession(
+    private val context: Context,
+    val gameSettings: GameSettingsData,
+) {
+
+    private val leases = mutableListOf<AutoCloseable>()
+    private lateinit var version: VersionJson
+    private lateinit var instance: GameInstance
+    private lateinit var jre: JreImage
+    private lateinit var vulkanDriver: VulkanDriver
+    private lateinit var nativeRuntime: GameNativeRuntime
+    private lateinit var natives: RuntimeNativePackages.Selection
+
+    /** SDL loads its libraries on the Activity thread before creating the surface. */
+    fun prepareLaunch(request: GameRequest) {
+        if (::nativeRuntime.isInitialized) return
+        val app = context.applicationContext as AnmicanApplication
+        try {
+            instance = InstanceManager(Path.of(request.gameRoot), Path.of(request.versionsRoot)).get(request.instanceId)
+            version = instance.requireVersion()
+            val javaVersion = version.javaVersion?.majorVersion ?: 25
+            val components = request.components
+            val packages = context.runtimeNativePackages()
+            natives = packages.select(version, components.nativePackageIds)
+            natives.all.forEach { leases += packages.acquireForLaunch(it) }
+            jre = app.jreStorage.image(components.jreId)
+            leases += app.jreStorage.acquireForLaunch(jre, javaVersion)
+            leases += VulkanDriverStorage(context.noBackupFilesDir).acquireUse(components.driverId)
+            vulkanDriver = components.driverSource.resolveDriver(context, components.driverId)
+            nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
+        } catch (error: Throwable) {
+            close()
+            throw error
+        }
+    }
+
+    fun run(buildPlan: () -> LaunchPlan) {
+        try {
+            runGame(buildPlan())
+        } catch (error: Exception) {
+            Log.e(TAG, "启动失败", error)
+        }
+    }
+
+    private fun runGame(plan: LaunchPlan) {
+        Log.i(TAG, "[game] 版本 ${plan.instanceId}，主类 ${plan.mainClass}，" +
+            "JVM 参数 ${plan.jvmArgs.size} 项，游戏参数 ${plan.gameArgs.size} 项，classpath ${plan.classpath.size} 项")
+        val tmpDir = Files.createDirectories(context.cacheDir.toPath().resolve("jvm-tmp"))
+        val driverName = (vulkanDriver as? VulkanDriver.Custom)?.path ?: "系统"
+
+        try {
+            nativeRuntime.installVulkanDriver(context, vulkanDriver)
+        } catch (error: Exception) {
+            Log.e(TAG, "[vulkan] 驱动接入游戏命名空间失败，驱动=$driverName", error)
+            Log.e(TAG, "[game] JVM 启动前失败：-7")
+            return
+        }
+        Log.i(TAG, "[vulkan] 已接入 Vulkan 驱动，驱动=$driverName")
+
+        val arguments = plan.argv()
+        Log.i(TAG, "[launch] 命令行 ${arguments.size} 项，主类 ${plan.mainClass}")
+        Log.i(TAG, "[launch] Minecraft 图形后端：vulkan（官方 --graphicsBackend 参数）")
+        plan.jvmArgs.filter {
+            it.startsWith("-Dorg.lwjgl.") || it.startsWith("-Djna.") ||
+                it.startsWith("-Xms") || it.startsWith("-Xmx") ||
+                (it.startsWith("-XX:+Use") && it.endsWith("GC")) || JvmArguments.isAlwaysPreTouch(it)
+        }.forEach { Log.i(TAG, "[launch] $it") }
+
+        val exitCode = JvmLauncher.launch(jre, JvmLaunchRequest(
+            workingDirectory = Path.of(plan.workingDir),
+            temporaryDirectory = tmpDir,
+            argv = arguments,
+            linkerNamespace = nativeRuntime.linkerNamespace.handle,
+        ))
+        if (exitCode == 0) Log.i(TAG, "[game] 正常退出")
+        else Log.e(TAG, "[game] 异常退出：$exitCode")
+    }
+
+    fun buildLaunchPlan(request: GameRequest, windowSize: WindowSize): LaunchPlan {
+        val extractionDirectory = Files.createDirectories(context.cacheDir.toPath().resolve("game-natives"))
+        val files = ResolvedGameVersion.forInstance(instance, extractionDirectory, version)
+        files.requireClasspathFiles()
+        val heap = JvmMemory.resolve(gameSettings.memory, DeviceMemory.readRam(context)) {
+            DeviceMemory.readSwapFreeMb()
+        }
+        val runtime = JvmArguments.forAndroid(
+            natives,
+            extractionDirectory,
+            NativeLibraries.directPath(context, "libanmican_sdl_input.so"),
+        )
+        val plan = LaunchPlanBuilder.build(files, windowSize, request, heap, runtime)
+        plan.notes.filter { it.contains("没有取值来源") }.forEach { Log.w(TAG, "[plan] $it") }
+        return plan
+    }
+
+    fun readHudOptions(): GameOptions.HudOptions =
+        if (::instance.isInitialized) GameOptions.readHudOptions(instance.directory)
+        else GameOptions.HudOptions()
+
+    fun readActionKeyBindings(): GameOptions.ActionKeyBindings =
+        if (::instance.isInitialized) GameOptions.readActionKeyBindings(instance.directory)
+        else GameOptions.ActionKeyBindings()
+
+    fun close() {
+        leases.asReversed().forEach { it.close() }
+        leases.clear()
+    }
+
+    private companion object {
+        const val TAG = "AnmicanLauncher/Game"
+    }
+}

@@ -1,0 +1,180 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.game.launch
+
+import org.anmican.launcher.components.natives.RuntimeNativeLibraries
+import org.anmican.launcher.components.natives.RuntimeNativePackages
+import org.anmican.launcher.game.GameSettingsData
+import org.anmican.launcher.game.GarbageCollector
+import java.nio.file.Path
+
+object JvmArguments {
+
+    private const val PRE_TOUCH_ON = "-XX:+AlwaysPreTouch"
+    private const val PRE_TOUCH_OFF = "-XX:-AlwaysPreTouch"
+    private val GC_OPTION = Regex(
+        """-XX:[+-]?(?:Use\w+GC|ZGenerational|G1\w+|Z[A-Z]\w*|(?:Max|Min)(?:GCPauseMillis|HeapFreeRatio)|SoftMaxHeapSize)(?:=.*)?""",
+    )
+
+    internal fun build(
+        versionArgs: List<String>,
+        androidArgs: List<String>,
+        customArgs: List<String>,
+        settings: GameSettingsData,
+        heap: JvmMemory.Heap,
+        nativesDir: String,
+        classpath: String,
+        modulePath: String?,
+        addModules: String?,
+        notes: MutableList<String>,
+    ): List<String> {
+        val versionWithPaths = withLaunchPaths(versionArgs, nativesDir, classpath, modulePath, addModules, notes)
+        val merged = versionWithPaths + androidArgs + JvmMemory.withoutHeapOptions(customArgs)
+        val withGc = withGarbageCollector(merged, settings.garbageCollector)
+        val withPreTouch = withAlwaysPreTouch(withGc, settings.preTouch.enabled)
+        return JvmMemory.withHeapSizes(withPreTouch, heap)
+    }
+
+    fun isAlwaysPreTouch(option: String): Boolean =
+        option == PRE_TOUCH_ON || option == PRE_TOUCH_OFF
+
+    private fun withGarbageCollector(args: List<String>, collector: GarbageCollector): List<String> {
+        val option = when (collector) {
+            GarbageCollector.VERSION -> return args
+            GarbageCollector.G1GC -> "-XX:+UseG1GC"
+            GarbageCollector.ZGC -> "-XX:+UseZGC"
+        }
+        return args.filterNot(GC_OPTION::matches) + option
+    }
+
+    private fun withAlwaysPreTouch(args: List<String>, enabled: Boolean?): List<String> {
+        if (enabled == null) return args
+        val option = if (enabled) PRE_TOUCH_ON else PRE_TOUCH_OFF
+        return args.filterNot(::isAlwaysPreTouch) + option
+    }
+
+    private fun withLaunchPaths(
+        arguments: List<String>,
+        nativesDir: String,
+        classpath: String,
+        modulePath: String?,
+        addModules: String?,
+        notes: MutableList<String>,
+    ): List<String> = buildList {
+        addAll(arguments)
+        if (arguments.none { it.contains("-Djava.library.path=") }) {
+            add("-Djava.library.path=$nativesDir")
+            notes += "version json 没有给 -Djava.library.path，已按 $nativesDir 补上"
+        }
+        if (arguments.none { it == "-cp" || it.startsWith("-cp=") || it == "-classpath" }) {
+            add("-cp")
+            add(classpath)
+            notes += "version json 没有给 -cp，已按 classpath 补上"
+        }
+        if (modulePath != null) {
+            add("--module-path")
+            add(modulePath)
+            addModules?.let {
+                add("--add-modules")
+                add(it)
+            }
+            notes += "以模块路径启动：--module-path $modulePath" +
+                    (addModules?.let { " --add-modules $it" } ?: "")
+        }
+    }
+
+    internal fun forAndroid(
+        selection: RuntimeNativePackages.Selection,
+        extractionDirectory: Path,
+        sdlInputPath: String,
+    ): List<String> = buildList {
+        // ZGC enables NUMA ergonomically; Android blocks get_mempolicy with SIGSYS.
+        add("-XX:-UseNUMA")
+        // HotSpot identifies as Linux; never extract the glibc JNI binary from the game JAR.
+        add("-Djna.nosys=true")
+        add("-Djna.noclasspath=true")
+        selection.jna?.let { add("-Djna.boot.library.path=${it.directory}") }
+        if (selection.lwjglDirectories.isNotEmpty()) {
+            add("-Dorg.lwjgl.librarypath=${selection.lwjglDirectories.joinToString(":")}")
+        }
+        add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
+        add("-Dorg.lwjgl.egl.libname=libEGL.so")
+        add("-Dorg.lwjgl.system.allocator=system")
+        for ([artifact, property] in RuntimeNativeLibraries.lwjglProperties) {
+            if (artifact in selection.requirements) {
+                add("-Dorg.lwjgl.$property.libname=${selection.libraryPath(artifact)}")
+            }
+        }
+        add("-Dorg.lwjgl.sdl.libname=$sdlInputPath")
+        add("-Dorg.lwjgl.system.SharedLibraryExtractPath=$extractionDirectory")
+    }
+
+    /**
+     * Parses a user-supplied JVM argument string into individual arguments.
+     * Supports whitespace/newline separation, single/double quotes, and backslash escapes.
+     */
+    fun parseCustomArgs(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        require('\u0000' !in raw) { "自定义 JVM 参数不能包含空字符" }
+
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var quote: Char? = null
+        var hasToken = false
+        var i = 0
+
+        while (i < raw.length) {
+            val ch = raw[i]
+            when (quote) {
+                '\'' -> {
+                    if (ch == '\'') quote = null else current.append(ch)
+                }
+                '"' -> {
+                    if (ch == '"') {
+                        quote = null
+                    } else if (ch == '\\' && i + 1 < raw.length && (raw[i + 1] == '"' || raw[i + 1] == '\\')) {
+                        i++
+                        current.append(raw[i])
+                    } else {
+                        current.append(ch)
+                    }
+                }
+                null -> {
+                    when {
+                        ch.isWhitespace() -> {
+                            if (hasToken) {
+                                result += current.toString()
+                                current.clear()
+                                hasToken = false
+                            }
+                        }
+                        ch == '\'' || ch == '"' -> {
+                            quote = ch
+                            hasToken = true
+                        }
+                        ch == '\\' && i + 1 < raw.length && (raw[i + 1].isWhitespace() || raw[i + 1] == '\'' || raw[i + 1] == '"' || raw[i + 1] == '\\') -> {
+                            i++
+                            current.append(raw[i])
+                            hasToken = true
+                        }
+                        else -> {
+                            current.append(ch)
+                            hasToken = true
+                        }
+                    }
+                }
+            }
+            i++
+        }
+
+        require(quote == null) { "自定义 JVM 参数存在未闭合的引号" }
+        if (hasToken) {
+            result += current.toString()
+        }
+        return result
+    }
+}

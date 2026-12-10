@@ -1,0 +1,4 @@
+# 项目自己的 R8 keep 规则写在这里（AGP 会把 src/main/keepRules 下的所有文件合并后交给 R8）。
+
+# SDL 通过 JNI 查找 Java glue 的类与回调，包括输入、音频与 HID。
+-keep class org.libsdl.app.** { *; }

@@ -1,0 +1,3 @@
+<component name="DependencyValidationManager">
+  <scope name="Core Source Files" pattern="file:*/src/main//*.kt||file:*/src/main//*.java||file:*/src/main//*.cpp||file:*/src/main//*.h||file:*/src/main//*.c||file:*/src/main//*.svg" />
+</component>

@@ -1,0 +1,194 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.download
+
+import java.io.IOException
+import java.nio.file.Path
+import java.util.concurrent.CancellationException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+
+class DownloadEngine(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build(),
+    private val parallelism: Int = 32,
+    attempts: Int = 3,
+    @Volatile private var sourceSettings: suspend () -> DownloadSources? = { null },
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val slots = Semaphore(parallelism)
+    private val transfer = FileTransfer(client, attempts)
+
+    // Fixed stripes keep the lock table bounded even for very large asset indexes.
+    private val pathLocks = Array(256) { Mutex() }
+
+    fun configureSources(provider: suspend () -> DownloadSources) {
+        sourceSettings = provider
+    }
+
+    internal suspend fun fetchBytes(url: String): ByteArray {
+        val resolved = sourceSettings()?.resolve(url) ?: url
+        val call = client.newCall(Request.Builder().url(resolved).build())
+        return suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    continuation.resumeWith(runCatching {
+                        response.use {
+                            check(it.isSuccessful) { "HTTP ${it.code}：$resolved" }
+                            checkNotNull(it.body).bytes()
+                        }
+                    })
+                }
+            })
+        }
+    }
+
+    fun submit(task: DownloadTask, log: (String) -> Unit = {}): DownloadHandle {
+        require(task.parallelism > 0)
+        val items = task.items.map { item ->
+            val destination = item.destination.toAbsolutePath().normalize()
+            require(
+                destination.fileName != null && !destination.fileName.toString()
+                    .endsWith(".part", ignoreCase = true)
+            ) {
+                "Invalid download destination: $destination"
+            }
+            require(item.expectedSize == null || item.expectedSize >= 0)
+            item.copy(destination = destination)
+        }
+        require(items.distinctBy { it.destination }.size == items.size) { "Duplicate download destination" }
+        return DownloadHandle(task.copy(items = items), scope, log, ::execute)
+    }
+
+    private suspend fun execute(
+        handle: DownloadHandle,
+        attempt: TransferAttempt,
+        mode: DownloadMode
+    ) = coroutineScope {
+        val ticker = launch {
+            while (true) {
+                delay(200.milliseconds)
+                handle.tick(attempt)
+            }
+        }
+        try {
+            val task = handle.task
+            val tracker = handle.tracker
+            val verifyOnly = mode == DownloadMode.VerifyOnly
+            runItems(
+                task,
+                attempt,
+                task.items.indices.filter { handle.checks[it] == null }) { index, item ->
+                val check =
+                    transfer.check(item, attempt) { tracker.verificationBytes.addAndGet(it) }
+                val reuse = !verifyOnly && check.status == DownloadItemStatus.Verified
+                if (verifyOnly) handle.results[index] = check
+                if (reuse) handle.results[index] = check.copy(status = DownloadItemStatus.Reused)
+                handle.checks[index] = check
+                tracker.checked(reuse)
+            }
+            if (verifyOnly) return@coroutineScope
+
+            val pending =
+                task.items.indices.filter { handle.checks[it]?.status != DownloadItemStatus.Verified }
+            if (pending.isEmpty()) return@coroutineScope
+            val sources = sourceSettings()
+            handle.downloading(attempt, pending)
+            runItems(task, attempt, pending.filter { handle.results[it] == null }) { index, item ->
+                // The path was unlocked between stages. Another handle may have filled it.
+                val check = transfer.check(item, attempt)
+                val outcome = if (check.status == DownloadItemStatus.Verified) {
+                    check.copy(status = DownloadItemStatus.Reused)
+                } else {
+                    try {
+                        handle.log("[download] ${item.destination.fileName}")
+                        val bytes = transfer.download(
+                            item.copy(url = sources?.resolve(item.url) ?: item.url),
+                            attempt,
+                            handle.log,
+                            onBytes = { tracker.networkBytes.addAndGet(it) },
+                            onProgress = { tracker.fileProgress(index, it) },
+                        )
+                        DownloadItemResult(item, DownloadItemStatus.Downloaded, bytes)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        DownloadItemResult(
+                            item,
+                            DownloadItemStatus.Failed,
+                            error = error.message ?: error.toString()
+                        )
+                    }
+                }
+                tracker.fileProgress(index, outcome.bytes)
+                tracker.finished(outcome.status == DownloadItemStatus.Reused)
+                handle.results[index] = outcome
+            }
+        } finally {
+            ticker.cancel()
+        }
+    }
+
+    private suspend fun runItems(
+        task: DownloadTask,
+        attempt: TransferAttempt,
+        indices: List<Int>,
+        action: suspend (Int, DownloadItem) -> Unit,
+    ) = coroutineScope {
+        val next = AtomicInteger()
+        repeat(minOf(parallelism, task.parallelism, indices.size)) {
+            launch {
+                while (true) {
+                    attempt.checkActive()
+                    val offset = next.getAndIncrement()
+                    if (offset >= indices.size) break
+                    val index = indices[offset]
+                    val item = task.items[index]
+                    lockFor(item.destination).withLock {
+                        slots.withPermit {
+                            attempt.checkActive()
+                            action(index, item)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun lockFor(path: Path): Mutex {
+        val key = path.parent.toFile().canonicalFile.toPath().resolve(path.fileName)
+        return pathLocks[Math.floorMod(key.hashCode(), pathLocks.size)]
+    }
+
+    companion object {
+        val shared by lazy { DownloadEngine() }
+    }
+}

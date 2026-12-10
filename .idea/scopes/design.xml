@@ -1,0 +1,3 @@
+<component name="DependencyValidationManager">
+  <scope name="design" pattern="file[AnmicanLauncher]:design//*.svg" />
+</component>

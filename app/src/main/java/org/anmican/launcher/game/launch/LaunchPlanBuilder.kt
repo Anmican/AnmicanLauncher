@@ -1,0 +1,114 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.game.launch
+
+import org.anmican.launcher.utils.WindowSize
+import org.anmican.launcher.account.ANMICAN_CLIENT_ID
+
+internal object LaunchPlanBuilder {
+
+    private const val UNKNOWN = ""
+
+    fun build(
+        files: ResolvedGameVersion,
+        windowSize: WindowSize,
+        request: GameRequest,
+        heap: JvmMemory.Heap,
+        runtime: List<String>?,
+        extraJvmArgs: List<String> = emptyList(),
+        extraGameArgs: List<String> = emptyList(),
+        modulePath: String? = null,
+        addModules: String? = null,
+    ): LaunchPlan {
+        require(files.instanceId == request.instanceId)
+        val version = files.version
+        val mainClass = version.mainClass ?: error("version json 缺少 mainClass")
+        val notes = mutableListOf<String>()
+        val profile = files.profile
+        val classpath = files.classpath.joinToString(":")
+        val subs = substitutions(files, windowSize, request, classpath)
+        val versionJvm =
+            version.resolveJvmArguments(profile, notes).map { substitute(it, subs, notes) }
+        val versionGame = version.resolveArguments(version.arguments?.game, profile, notes)
+            .map { substitute(it, subs, notes) }
+
+        val jvmArgs = JvmArguments.build(
+            versionArgs = versionJvm,
+            androidArgs = runtime.orEmpty(),
+            customArgs = request.customJvmArgs + extraJvmArgs,
+            settings = request.gameSettings,
+            heap = heap,
+            nativesDir = files.nativesDir,
+            classpath = classpath,
+            modulePath = modulePath,
+            addModules = addModules,
+            notes = notes,
+        )
+
+        val gameWithWindowSize = GameArguments.withWindowSize(versionGame + extraGameArgs, windowSize)
+        val gameArgs = GameArguments.withVulkan(gameWithWindowSize)
+
+        return LaunchPlan(
+            instanceId = files.instanceId,
+            mainClass = mainClass,
+            jvmArgs = jvmArgs,
+            gameArgs = gameArgs,
+            classpath = files.classpath,
+            workingDir = files.gameDir,
+            nativesDir = files.nativesDir,
+            notes = notes,
+        )
+    }
+
+    private fun substitutions(files: ResolvedGameVersion, windowSize: WindowSize, request: GameRequest, classpath: String): Map<String, String> = buildMap {
+        val online = request.onlineSession
+        put("auth_player_name", request.playerName)
+        put("auth_uuid", request.playerUuid)
+        put("auth_access_token", online?.accessToken ?: "0")
+        put("auth_session", online?.accessToken ?: "0")
+        put("auth_xuid", online?.xuid ?: "0")
+        put("clientid", if (online == null) "0" else ANMICAN_CLIENT_ID)
+        put("user_type", if (online == null) "legacy" else "msa")
+        put("version_name", files.instanceId)
+        put("version_type", files.version.type ?: "release")
+        put("game_directory", files.gameDir)
+        put("assets_root", files.assetsDir)
+        files.librariesDir?.let {
+            put("library_directory", it)
+            put("libraries_directory", it)
+        }
+        files.version.assetIndexName()?.let { put("assets_index_name", it) }
+        put("game_assets", files.assetsDir)
+        put("resolution_width", windowSize.width.toString())
+        put("resolution_height", windowSize.height.toString())
+        put("natives_directory", files.nativesDir)
+        put("launcher_name", "AnmicanLauncher")
+        put("launcher_version", "0.1")
+        put("classpath", classpath)
+        put("classpath_separator", ":")
+    }
+
+    private val PLACEHOLDER = Regex("""\$\{([^}]+)\}""")
+
+    private fun substitute(
+        text: String,
+        subs: Map<String, String>,
+        notes: MutableList<String>
+    ): String {
+        if (!text.contains("\${")) return text
+        return PLACEHOLDER.replace(text) { m ->
+            val key = m.groupValues[1]
+            val v = subs[key]
+            if (v == null) {
+                if (notes.none { it.contains(key) }) notes += "参数里的 \${$key} 没有取值来源，已清成空串"
+                UNKNOWN
+            } else {
+                v
+            }
+        }
+    }
+}

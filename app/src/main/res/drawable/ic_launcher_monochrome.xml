@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Anmican
+  ~
+  ~ This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  -->
+
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1254" android:viewportHeight="1254">
+    <group android:pivotX="627" android:pivotY="627"
+        android:scaleX="0.72" android:scaleY="0.72">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M 716 249 L 848 606 C 851 615 857 619 868 619 L 895 619 C 910 619 919 631 924 646 L 1021 931 C 1029 953 1014 974 990 974 L 772 974 L 623 561 Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M 588 190 L 665 190 C 684 190 698 202 705 222 L 716 249 L 623 561 L 474 974 L 263 974 C 239 974 221 955 229 930 L 370 516 C 375 502 386 493 400 493 L 429 493 C 439 493 447 487 451 477 L 550 217 C 557 200 571 190 588 190 Z" />
+    </group>
+</vector>
