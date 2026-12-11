@@ -6,25 +6,23 @@
 
 package org.anmican.launcher.game
 
-import org.anmican.launcher.settings.RuntimeGameSettings
-import org.anmican.launcher.settings.sidePadding
 import android.graphics.Color
 import android.os.Build
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
-import android.view.Gravity
-import android.view.MotionEvent
+import android.widget.FrameLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.anmican.launcher.utils.ScreenEdges
-import android.widget.FrameLayout
 import org.anmican.launcher.components.layout.ControlLayoutStorage
+import org.anmican.launcher.settings.RuntimeGameSettings
+import org.anmican.launcher.settings.sidePadding
+import org.anmican.launcher.utils.ScreenEdges
 import org.anmican.launcher.version.GameOptions
 import org.anmican.overlay.input.MouseButton
 import org.anmican.overlay.math.HotbarGeometry
@@ -34,9 +32,9 @@ import org.anmican.overlay.model.OverlayUiState
 import org.anmican.overlay.view.AssetDirectoryIconProvider
 import org.anmican.overlay.view.DirectoryIconProvider
 import org.anmican.overlay.view.GameOverlayLayout
+import org.anmican.overlay.view.OnboardingStage
 import org.libsdl.app.AnmicanSurface
 import org.libsdl.app.anmican.TouchMouseConfig
-import kotlin.time.Duration.Companion.milliseconds
 
 internal class GameOverlayBinding(
     private val activity: GameActivity,
@@ -54,6 +52,8 @@ internal class GameOverlayBinding(
     private val resources get() = activity.resources
     private var statePollJob: Job? = null
     private var backTestShown = false
+    private var menuOnboardingDone = false
+    private var gameplayOnboardingDone = false
     private var backKeyMode = BackKeyMode.Auto
     lateinit var overlayLayout: GameOverlayLayout
         private set
@@ -66,6 +66,8 @@ internal class GameOverlayBinding(
 
     fun attach(view: View, runtimeSettings: RuntimeGameSettingsData): View {
         backKeyMode = runtimeSettings.backKeyMode
+        menuOnboardingDone = runtimeSettings.menuOnboardingDone
+        gameplayOnboardingDone = runtimeSettings.gameplayOnboardingDone
         val touchSettings = OverlayTouchSettings(
             holdTimeoutMs = runtimeSettings.effectiveTouchHoldMs,
             lookSensitivity = runtimeSettings.effectiveTouchLookSensitivity,
@@ -198,9 +200,6 @@ internal class GameOverlayBinding(
         gameSurface.onTouchActivity = {
             updateOverlayState { it.copy(mouseConnected = false, gamepadConnected = false) }
         }
-        if (!runtimeSettings.touchMouseHintShown) {
-            gameSurface.onFirstRenderSurfaceRequest = { showTouchMouseHint(overlayLayout) }
-        }
         val root = object : FrameLayout(activity) {
             private var dismissingIme = false
 
@@ -224,6 +223,9 @@ internal class GameOverlayBinding(
         }
         overlayLayout.attachGameContent(viewport)
         root.addView(overlayLayout)
+        if (!menuOnboardingDone) {
+            showOnboardingStage(OnboardingStage.MENU)
+        }
         return root
     }
 
@@ -264,7 +266,9 @@ internal class GameOverlayBinding(
                             forceUnicodeFont = hud?.forceUnicodeFont ?: current.forceUnicodeFont,
                         )
                     }
-                    if (inGameplay && !backTestShown &&
+                    if (inGameplay && !gameplayOnboardingDone) {
+                        showOnboardingStage(OnboardingStage.GAMEPLAY)
+                    } else if (inGameplay && !backTestShown &&
                         GameBackPolicy.needsGuidedTest(Build.VERSION.SDK_INT, backKeyMode)
                     ) {
                         backTestShown = true
@@ -333,25 +337,27 @@ internal class GameOverlayBinding(
         )
     }
 
-    private fun showTouchMouseHint(overlay: GameOverlayLayout) {
-        overlayScope.launch {
-            val gap = (12 * resources.displayMetrics.density).toInt()
-            val hint = overlay.createHintBanner(
-                "菜单中：双指上下滑动列表\n游戏中：双指左右滑动或点击快捷栏切换物品\n轻点使用或放置物品，长按挖掘"
-            )
-            val safe = overlay.rootWindowInsets?.getInsetsIgnoringVisibility(
-                WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars()
-            )
-            overlay.addView(hint, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.LEFT,
-            ).apply {
-                leftMargin = gap + maxOf(sidePaddingPx, safe?.left ?: 0)
-                topMargin = gap + (safe?.top ?: 0)
-            })
-            RuntimeGameSettings.updateData { it.copy(touchMouseHintShown = true) }
-            delay(8000.milliseconds)
-            hint.animate().alpha(0f).withEndAction { overlay.removeView(hint) }.start()
+    private fun showOnboardingStage(stage: OnboardingStage) {
+        overlayLayout.showOnboarding(stage) { dismissedStage ->
+            overlayScope.launch {
+                when (dismissedStage) {
+                    OnboardingStage.MENU -> {
+                        menuOnboardingDone = true
+                        RuntimeGameSettings.updateData { it.copy(menuOnboardingDone = true) }
+                    }
+
+                    OnboardingStage.GAMEPLAY -> {
+                        gameplayOnboardingDone = true
+                        RuntimeGameSettings.updateData { it.copy(gameplayOnboardingDone = true) }
+                        if (!backTestShown &&
+                            GameBackPolicy.needsGuidedTest(Build.VERSION.SDK_INT, backKeyMode)
+                        ) {
+                            backTestShown = true
+                            showBackTestBanner()
+                        }
+                    }
+                }
+            }
         }
     }
 

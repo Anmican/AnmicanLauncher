@@ -6,6 +6,14 @@
 >
 > 非 Minecraft 官方产品。未经 Mojang 或 Microsoft 认可，与两者没有关联。
 
+## 快速上手（玩家向）
+
+如果你是第一次使用，建议直接看完整的 [玩家上手指南](docs/player-guide.md)。
+
+1. **选包安装**：普通玩家直接下载 `Anmican.apk`（已内置 OpenJDK 25 与 LWJGL / JNA）；骁龙设备若系统驱动异常，换用 `Anmican-withTurnip.apk`。
+2. **安装版本**：在「版本库」安装 **MC ≥ 26.3** 正式版（支持原版 / Fabric / NeoForge，国内可在「设置 → 启动器设置」切 BMCLAPI）。
+3. **账号设置**：在「首页」添加离线或微软账号。
+4. **检测环境**：按首页主按钮提示，在「设置」中检测并选中可用的 **Java 运行时** 与 **Vulkan 驱动**，随后即可启动。
 
 ## 支持范围
 
@@ -41,9 +49,9 @@ Turnip 默认单独分发。
 
 ## 注意事项
 
-游戏内容（包括存档、mods）均在`/sdcard/Android/data/org.anmican.launcher/`下，
-卸载启动器或清除启动器数据时游戏内容会被系统移除。
-如果需要添加外部存储的功能，请开issue
+默认游戏内容（包括存档、mods）保存在 `/sdcard/Android/data/org.anmican.launcher/files/versions/` 下，
+卸载启动器或清除启动器数据时默认目录内的内容会被系统移除。
+如需长期保留存档，可在「设置 → 关于 → 实例目录」授予所有文件访问权限并指定自定义目录（详见[玩家上手指南](docs/player-guide.md#4-存档位置备份与日志排查)）。
 
 ## 已知问题
 

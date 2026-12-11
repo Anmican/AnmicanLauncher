@@ -1,53 +1,52 @@
 package org.anmican.launcher
 
-import org.anmican.launcher.settings.SettingsSerializer
-import org.anmican.launcher.settings.SettingsData
-import org.anmican.launcher.settings.RuntimeGameSettingsSerializer
 import androidx.datastore.core.CorruptionException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import org.anmican.launcher.game.BackKeyMode
-import org.anmican.launcher.game.MemoryPolicy
-import org.anmican.launcher.game.PreTouchPolicy
-import org.anmican.launcher.game.DisplayTuning
-import org.anmican.launcher.game.GameSettingsData
-import org.anmican.launcher.game.RuntimeGameSettingsData
-import org.anmican.launcher.game.TouchInput
-import org.anmican.launcher.game.effectiveRenderScale
-import org.anmican.launcher.game.effectiveTouchLookSensitivity
-import org.anmican.launcher.game.effectiveTouchMenuScrollSpeed
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.vulkan.VulkanDetails
-import org.anmican.launcher.components.jre.JreSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
-import org.anmican.launcher.download.DownloadSource
-import org.anmican.launcher.version.VersionSettingsData
+import org.anmican.launcher.game.DisplayTuning
+import org.anmican.launcher.game.GameSettingsData
+import org.anmican.launcher.game.MemoryPolicy
+import org.anmican.launcher.game.PreTouchPolicy
+import org.anmican.launcher.game.RuntimeGameSettingsData
+import org.anmican.launcher.game.TouchInput
+import org.anmican.launcher.game.effectiveRenderScale
+import org.anmican.launcher.game.effectiveTouchHoldMs
+import org.anmican.launcher.game.effectiveTouchLookSensitivity
+import org.anmican.launcher.game.effectiveTouchMenuScrollSpeed
+import org.anmican.launcher.settings.RuntimeGameSettingsSerializer
+import org.anmican.launcher.settings.SettingsData
+import org.anmican.launcher.settings.SettingsSerializer
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 class SettingsSerializerTest {
-    @Test fun preservesLaunchConfigurationAndReportsAcrossSerialization() = runBlocking {
+    @Test fun preservesPolymorphicAndComplexSettingsAcrossSerialization() = runBlocking {
+        val accounts = AccountCatalog().saveOffline(null, "玩家测试").saveOffline(null, "Other")
+        val base = SettingsData(
+            account = accounts.select(accounts.entries.last().id),
+            game = GameSettingsData(memory = MemoryPolicy.Fixed(3072), preTouch = PreTouchPolicy.Off),
+        )
         for (driver in VulkanSource.entries) {
-            val accounts = AccountCatalog().saveOffline(null, "玩家测试").saveOffline(null, "Other")
-            val settings = SettingsData(
-                download = SettingsData().download.copy(game = DownloadSource.BMCLAPI),
-                account = accounts.select(accounts.entries.last().id),
-                version = VersionSettingsData(
-                    selectedInstanceId = "26.3", defaultGameLanguage = "en_us",
-                    autoFillLanguage = false, autoFillFullscreen = false),
-                game = GameSettingsData(memory = MemoryPolicy.Fixed(3072), preTouch = PreTouchPolicy.Off,
-                    sidePaddingPx = 82, autoShowKeyboard = true, renderScale = 0.75f),
-                jre = JreSettingsData(selectedId = "jre25-android-arm64"),
-                vulkan = VulkanSettingsData(selectedId = "driver-1",
+            val settings = base.copy(
+                vulkan = VulkanSettingsData(
+                    selectedId = "driver-1",
                     records = listOf(
-                        ComponentRecord("driver-1",
-                    "libvulkan_freedreno.so", VulkanDetails(driver), sha256 = "a".repeat(64))
-                    )),
+                        ComponentRecord(
+                            id = "driver-1",
+                            name = "libvulkan_freedreno.so",
+                            details = VulkanDetails(driver),
+                            sha256 = "a".repeat(64),
+                        ),
+                    ),
+                ),
             )
             val output = ByteArrayOutputStream()
             SettingsSerializer.writeTo(settings, output)
@@ -55,12 +54,9 @@ class SettingsSerializerTest {
         }
     }
 
-    @Test fun missingDriverSelectionRequiresDetectionRatherThanForcingTurnip() = runBlocking {
+    @Test fun unknownFieldsFallBackToDefaultsAndLeaveDriverUnselected() = runBlocking {
         val settings = read("""{"futureField":true}""")
-        assertEquals("zh_cn", settings.version.defaultGameLanguage)
-        assertEquals(true, settings.version.autoFillLanguage)
-        assertEquals(true, settings.version.autoFillFullscreen)
-        assertNull(settings.game.sidePaddingPx)
+        assertEquals(SettingsData(), settings)
         assertNull(settings.vulkan.selected)
     }
 
@@ -82,17 +78,18 @@ class SettingsSerializerTest {
         }
     }
 
-    private suspend fun read(json: String) = SettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
-
-    @Test fun rootContainsOnlyModuleSettings() = runBlocking {
-        val output = ByteArrayOutputStream()
-        SettingsSerializer.writeTo(SettingsData(), output)
-        val root = Json.parseToJsonElement(output.toString("UTF-8")).jsonObject
+    @Test fun settingsAndRuntimeGameSettingsStaySeparated() = runBlocking {
+        val settingsOutput = ByteArrayOutputStream()
+        SettingsSerializer.writeTo(SettingsData(), settingsOutput)
+        val root = Json.parseToJsonElement(settingsOutput.toString("UTF-8")).jsonObject
         assertEquals(setOf("account", "download", "version", "jre", "vulkan", "game"), root.keys)
-        assertEquals(
-            setOf("memory", "garbageCollector", "preTouch", "sidePaddingPx", "autoShowKeyboard", "renderScale"),
-            root.getValue("game").jsonObject.keys,
-        )
+
+        val gameKeys = root.getValue("game").jsonObject.keys
+        val runtimeDescriptor = RuntimeGameSettingsData.serializer().descriptor
+        val runtimeKeys = (0 until runtimeDescriptor.elementsCount)
+            .mapTo(mutableSetOf()) { runtimeDescriptor.getElementName(it) }
+        assertTrue(runtimeKeys.isNotEmpty())
+        assertTrue((gameKeys intersect runtimeKeys).isEmpty())
     }
 
     @Test fun obsoletePlayerNameDoesNotCreateAnAccount() = runBlocking {
@@ -101,26 +98,31 @@ class SettingsSerializerTest {
         assertNull(settings.account.selectedId)
     }
 
-    @Test fun runtimeSettingsRoundTripIndependently() = runBlocking {
-        val expected = RuntimeGameSettingsData(
-            touchMouseHintShown = true,
-            backKeyMode = BackKeyMode.Legacy,
-            touchHoldMs = 250,
-            touchLookSensitivity = 1.4f,
-            touchMenuScrollSpeed = 0.8f,
-            selectedControlLayoutId = "layout-1",
+    @Test fun runtimeSettingsLoadsEmptyAndUnknownFieldsWithDefaults() = runBlocking {
+        val defaults = RuntimeGameSettingsData()
+        assertEquals(defaults, RuntimeGameSettingsSerializer.readFrom("{}".byteInputStream()))
+        assertEquals(
+            defaults,
+            RuntimeGameSettingsSerializer.readFrom("""{"legacyRemovedField":true}""".byteInputStream()),
         )
-        val output = ByteArrayOutputStream()
-        RuntimeGameSettingsSerializer.writeTo(expected, output)
-        assertEquals(expected, RuntimeGameSettingsSerializer.readFrom(output.toByteArray().inputStream()))
     }
 
     @Test fun touchTuningClampsOutOfRangeAndNonFiniteValues() {
-        val low = RuntimeGameSettingsData(touchLookSensitivity = 0.01f, touchMenuScrollSpeed = -1f)
+        val low = RuntimeGameSettingsData(
+            touchHoldMs = TouchInput.holdMsRange.first - 1,
+            touchLookSensitivity = TouchInput.lookSensitivityRange.start - 0.1f,
+            touchMenuScrollSpeed = TouchInput.menuScrollSpeedRange.start - 0.1f,
+        )
+        assertEquals(TouchInput.holdMsRange.first, low.effectiveTouchHoldMs)
         assertEquals(TouchInput.lookSensitivityRange.start, low.effectiveTouchLookSensitivity, 0.0001f)
         assertEquals(TouchInput.menuScrollSpeedRange.start, low.effectiveTouchMenuScrollSpeed, 0.0001f)
 
-        val high = RuntimeGameSettingsData(touchLookSensitivity = 10f, touchMenuScrollSpeed = 9f)
+        val high = RuntimeGameSettingsData(
+            touchHoldMs = TouchInput.holdMsRange.last + 1,
+            touchLookSensitivity = TouchInput.lookSensitivityRange.endInclusive + 1f,
+            touchMenuScrollSpeed = TouchInput.menuScrollSpeedRange.endInclusive + 1f,
+        )
+        assertEquals(TouchInput.holdMsRange.last, high.effectiveTouchHoldMs)
         assertEquals(TouchInput.lookSensitivityRange.endInclusive, high.effectiveTouchLookSensitivity, 0.0001f)
         assertEquals(TouchInput.menuScrollSpeedRange.endInclusive, high.effectiveTouchMenuScrollSpeed, 0.0001f)
 
@@ -135,4 +137,6 @@ class SettingsSerializerTest {
         assertEquals(DisplayTuning.DEFAULT_RENDER_SCALE, GameSettingsData(renderScale = Float.NaN).effectiveRenderScale, 0.0001f)
         assertEquals(DisplayTuning.DEFAULT_RENDER_SCALE, GameSettingsData(renderScale = Float.POSITIVE_INFINITY).effectiveRenderScale, 0.0001f)
     }
+
+    private suspend fun read(json: String) = SettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
 }

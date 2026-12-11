@@ -114,7 +114,11 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
         item(key = "layout-tip") {
             val layoutDirHint = "Android/data/${context.packageName}/files/control-layouts/"
             Text(
-                "支持导入 .json 或含外部 SVG/PNG/WebP 图标的 .zip 控制布局包（兼容 Zalith Launcher 2 v12）。布局文件夹保存在 $layoutDirHint，选中后在下次启动游戏时生效。",
+                buildString {
+                    appendLine("• 暂未内置可视化布局编辑器，开箱可使用内置「基岩极简」布局。")
+                    appendLine("• 如需自定义按键，可导入 .json 或含外部 SVG/PNG/WebP 图标的 .zip 控制布局包（兼容 Zalith Launcher 2 v12），也可点右上角详情导出当前布局作为模板修改。")
+                    append("• 布局保存在 $layoutDirHint，选中后在下次启动游戏时生效；游戏内可通过触控设置按钮实时调整灵敏度与长按时长。")
+                },
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

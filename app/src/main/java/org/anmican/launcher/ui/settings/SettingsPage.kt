@@ -64,6 +64,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.download.DownloadSource
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
+import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.SettingsData
 import org.anmican.launcher.ui.LauncherViewModel
@@ -347,6 +348,33 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
             }
         }
         Panel {
+            val runtimeState by RuntimeGameSettings.data.collectAsState(initial = null)
+            Text("快速上手与排查", style = MaterialTheme.typography.titleMedium)
+            Text(
+                buildString {
+                    appendLine("1. 版本与账号：在「版本库」安装游戏（支持原版、Fabric 与 NeoForge，MC 26.3+），在首页添加离线或微软账号。国内下载慢可在「启动器设置」切换 BMCLAPI。")
+                    appendLine("2. 环境检测：首次使用需在「Java 运行时」与「Vulkan 驱动」中检测并选中可用项；若系统驱动异常，可使用带 Turnip 的安装包或导入外部驱动。")
+                    appendLine("3. 画面与触控：如画面被挖孔/圆角遮挡，可在「全局游戏设置 → 游戏画面」微调留白；进游戏后点触控设置按钮可调灵敏度与查看手势说明。")
+                    append("4. 日志与存档：游戏日志位于实例目录的 logs/latest.log 与 crash-reports/。默认实例目录随卸载清除，重要存档建议配置自定义实例目录。")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val alreadyReset = runtimeState?.let { !it.menuOnboardingDone && !it.gameplayOnboardingDone } == true
+            TextButton(
+                enabled = runtimeState != null && !alreadyReset,
+                onClick = {
+                    scope.launch {
+                        RuntimeGameSettings.updateData {
+                            it.copy(menuOnboardingDone = false, gameplayOnboardingDone = false)
+                        }
+                    }
+                },
+            ) {
+                Text(if (alreadyReset) "已重置：下次启动游戏时将重新显示触控引导" else "重置游戏内触控引导")
+            }
+        }
+        Panel {
             Text(
                 stringResource(R.string.about_launcher),
                 style = MaterialTheme.typography.titleMedium
@@ -501,7 +529,7 @@ internal fun DownloadSourceSettings() {
                     }
                 },
             )
-            entries.forEach { (title, selected, change) ->
+            entries.forEach { [title, selected, change] ->
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

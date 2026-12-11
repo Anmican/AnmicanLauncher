@@ -10,7 +10,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class RuntimeGameSettingsData(
-    val touchMouseHintShown: Boolean = false,
+    val menuOnboardingDone: Boolean = false,
+    val gameplayOnboardingDone: Boolean = false,
     val backKeyMode: BackKeyMode = BackKeyMode.Auto,
     val touchHoldMs: Int = TouchInput.DEFAULT_HOLD_MS,
     val touchLookSensitivity: Float = TouchInput.DEFAULT_LOOK_SENSITIVITY,

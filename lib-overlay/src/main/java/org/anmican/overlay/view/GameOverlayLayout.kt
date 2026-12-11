@@ -82,6 +82,7 @@ class GameOverlayLayout(
     private var floatingCursorView: FloatingCursorView? = null
     private var settingsTriggerView: OverlaySettingsTriggerView? = null
     private var settingsPanelView: OverlaySettingsPanelView? = null
+    private var onboardingView: OverlayOnboardingView? = null
     private var keyboardButtonView: OverlayButtonView? = null
     private val targetVisibility = mutableMapOf<View, Boolean>()
     private var lastCursorVisible = false
@@ -239,6 +240,23 @@ class GameOverlayLayout(
             LayoutParams(settingsTrigger.triggerSizePx, settingsTrigger.triggerSizePx, Gravity.TOP or Gravity.LEFT),
         )
         addView(settingsPanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        val onboarding = OverlayOnboardingView(context)
+        onboardingView = onboarding
+        addView(onboarding, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    fun showOnboarding(stage: OnboardingStage, onDismiss: (OnboardingStage) -> Unit) {
+        val view = onboardingView ?: return
+        view.onDismissRequested = { dismissedStage ->
+            view.dismiss()
+            onDismiss(dismissedStage)
+        }
+        view.show(stage)
+    }
+
+    fun hideOnboarding() {
+        onboardingView?.dismiss()
     }
 
     private fun ControlLayer.joysticksAndButtons(holder: LayerHolder, locale: java.util.Locale) {
