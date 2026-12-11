@@ -13,7 +13,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -180,7 +179,7 @@ internal class OverlaySettingsPanelView(
             return Triple(row, valueView, seekBar)
         }
 
-        val (lookRow, lookVal, lookBar) = buildSliderRow(
+        val [lookRow, lookVal, lookBar] = buildSliderRow(
             title = "视角灵敏度",
             description = "单指滑动转动视角的速度（默认 100%，随屏幕密度自适应）。",
             maxSteps = OverlayTouchSettings.LOOK_STEPS,
@@ -198,7 +197,7 @@ internal class OverlaySettingsPanelView(
         lookValueText = lookVal
         lookSeekBar = lookBar
 
-        val (holdRow, holdVal, holdBar) = buildSliderRow(
+        val [holdRow, holdVal, holdBar] = buildSliderRow(
             title = "长按判定时长",
             description = "游戏中长按挖掘、菜单中长按触发右键的时间（默认 300 ms）。",
             maxSteps = OverlayTouchSettings.HOLD_STEPS,
@@ -216,7 +215,7 @@ internal class OverlaySettingsPanelView(
         holdValueText = holdVal
         holdSeekBar = holdBar
 
-        val (scrollRow, scrollVal, scrollBar) = buildSliderRow(
+        val [scrollRow, scrollVal, scrollBar] = buildSliderRow(
             title = "菜单滚动速度",
             description = "菜单中双指上下滑动列表的滚动速度（默认 100%）。",
             maxSteps = OverlayTouchSettings.SCROLL_STEPS,
@@ -234,6 +233,50 @@ internal class OverlaySettingsPanelView(
         scrollValueText = scrollVal
         scrollSeekBar = scrollBar
 
+        val gestureGuideBody = TextView(context).apply {
+            text = buildString {
+                appendLine("• 游戏中（视角锁定）：单指轻点＝右键使用/放置；单指滑动＝转视角；单指长按＝左键挖掘；双指左右滑＝切换快捷栏。")
+                appendLine("• 菜单与背包：单指轻点＝左键点击；单指滑动＝左键拖拽；单指长按＝右键；双指上下滑＝滚动列表。")
+                append("• 边走边挖请配合左侧摇杆或右侧「左键」按钮，避免第二根手指落在空白处打断长按。")
+            }
+            textSize = 11.5f
+            setTextColor(0xD9FFFFFF.toInt())
+            setLineSpacing(dp(2f).toFloat(), 1f)
+            setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = OverlayStyle.dp(context, 6f)
+                setColor(0x1AFFFFFF)
+            }
+            visibility = GONE
+            isFocusable = false
+        }
+
+        val gestureToggle = makeChip("手势说明 ▾") {
+            val showing = gestureGuideBody.visibility == VISIBLE
+            gestureGuideBody.visibility = if (showing) GONE else VISIBLE
+        }.apply {
+            setOnClickListener {
+                val showing = gestureGuideBody.visibility == VISIBLE
+                gestureGuideBody.visibility = if (showing) GONE else VISIBLE
+                text = if (showing) "手势说明 ▾" else "手势说明 ▴"
+            }
+        }
+
+        val gestureSection = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12f), 0, 0)
+            isFocusable = false
+            addView(gestureToggle, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            addView(gestureGuideBody, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8f) })
+        }
+
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             isFocusable = false
@@ -241,6 +284,7 @@ internal class OverlaySettingsPanelView(
             addView(lookRow)
             addView(holdRow)
             addView(scrollRow)
+            addView(gestureSection)
         }
 
         val scrollView = ScrollView(context).apply {
