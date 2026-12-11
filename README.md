@@ -6,25 +6,26 @@
 >
 > 非 Minecraft 官方产品。未经 Mojang 或 Microsoft 认可，与两者没有关联。
 
-支持游戏版本安装与修复、环境检测和游戏日志查看，可通过官方源或 BMCLAPI 下载游戏资源。
 
 ## 支持范围
 
 | 项         | 要求          | 为什么                                                                         |
 | ---------- | ------------- | ------------------------------------------------------------------------------ |
-| 游戏版本   | **≥ 26.3**    | 26.2 起才有官方 Vulkan 后端，26.3 抛弃 GLFW 转向使用对 Android 更友好的 SDL3。 |
+| 游戏版本   | **≥ 26.3**    | 26.2 起 MC 才有 Vulkan 后端，26.3 抛弃 GLFW 转向使用对 Android 更友好的 SDL3。 |
 | Java       | **25**        | 26.1 起官方要求 Java 25。                                                      |
 | ABI        | **arm64-v8a** | 项目目前目标                                                                   |
 
-- 启动器最低支持 Android 11。
-- 启动器暂不支持测试版；版本筛选统一由 [SupportedVersions](app/src/main/java/org/anmican/launcher/version/SupportedVersions.kt#L4) 执行。
-- Vulkan 兼容性取决于设备与驱动，可先使用独立的 [VulkanProbe](vulkanprobe/README.md) 检测系统驱动。
+- 启动器目前最低支持 Android 11
+- 启动器暂不支持测试版
+- Vulkan 兼容性取决于设备与驱动，可先使用独立的 [VulkanProbe](vulkanprobe/README.md) 检测系统驱动
 
+> 完全没测试过Mali GPU，因为作者手头只有骁龙的设备，理论上来讲系统驱动能满足游戏需求的话也能跑，不行的话可以开一个issue
+> 好像用PanVK Kbase可以解决，类似Turnip
 
-## 安装包内容
+## 安装包
 
-默认分发包 `Anmican.apk` 内置 OpenJDK 25、LWJGL 和 JNA 压缩包，以及 SDL Android glue 和 Vulkan 驱动加载组件。Turnip 默认单独分发。
-启动时通过 Minecraft 官方 `--graphicsBackend vulkan` 参数选择原生 Vulkan，不改写实例的图形偏好设置。
+默认安装包 `Anmican.apk` 内置 OpenJDK 25、原生库（LWJGL和JNA）。
+Turnip 默认单独分发。
 
 | 分类         | 包含内容                    | 用途                                   |
 |--------------|-----------------------------|----------------------------------------|
@@ -32,15 +33,17 @@
 | 游戏原生组件 | LWJGL、JNA、SDL3            | 提供图形、窗口、输入和音频等支持       |
 | 候选图形驱动 | 驱动加载组件、可选的 Turnip | 为兼容设备提供系统驱动之外的选择       |
 
-Minecraft 客户端、游戏依赖与资源由启动器在安装所选版本时下载。
+### 安装包命名方式
 
-## 使用前准备
+默认包叫做`Anmican.apk`，根据打包内容添加后缀，不内置 jre/natives 的会加上 `-noJRE/-noNatives`，
+同理，打包 Turnip 的会加上`-withTurnip`。
+具体请参考 [分发包内容](build-logic/README.md#分发包内容)
 
-安装后在设置 → JRE 管理中导入内置运行时，或导入独立的 Android arm64 OpenJDK 25 包，检测通过后选择使用。
-在设置 → 游戏原生库中导入内置或适配的 LWJGL 和 JNA ZIP。
-在 Vulkan 驱动管理中检测并选择系统驱动或导入的 arm64 `.so`，驱动必须检测通过才能选择。
-游戏数据保存在共享存储的 `Anmican/.minecraft/`，安装或启动前需授予所有文件访问权限（仅用于访问该目录）。
-卸载启动器会保留该目录中的存档、配置和资源包。
+## 注意事项
+
+游戏内容（包括存档、mods）均在`/sdcard/Android/data/org.anmican.launcher/`下，
+卸载启动器或清除启动器数据时游戏内容会被系统移除。
+如果需要添加外部存储的功能，请开issue
 
 ## 已知问题
 
@@ -60,7 +63,9 @@ Minecraft 客户端、游戏依赖与资源由启动器在安装所选版本时�
 | [lib-vulkan](lib-vulkan/README.md)   | Vulkan 驱动加载与兼容性检测    |
 | [vulkanprobe](vulkanprobe/README.md) | 独立的设备与驱动检测工具       |
 
-阅读代码可先从各模块 README 的“代码导航”进入。`design/` 用于记录~~无厘头的~~设计决策。
+阅读代码可先从各模块 README 的“代码导航”进入。~~（实际一股AI味）~~
+
+[design/](design/) 用于记录~~无厘头的~~设计决策。
 
 ### 模块如何协作
 
