@@ -33,4 +33,3 @@
 ## 游戏 Activity 独立任务
 
 - [ ] 研究 `MainActivity` 的 `singleTop`、`GameActivity` 的 `singleTask` 和 `FLAG_ACTIVITY_NEW_TASK` 如何与 `taskAffinity` 一起影响任务归属。评估让游戏拥有独立任务，并验证近期任务、返回键、重复启动游戏和游戏运行时接收分享的行为。[Android 任务与返回栈](https://developer.android.com/guide/components/activities/tasks-and-back-stack)
-- [ ] 盘点游戏运行期间启动器可以对同一实例进行的操作，包括修改设置、改名、删除和修复。当前启动器在打开游戏 Activity 前释放实例锁，游戏会话持有 JRE、Vulkan 和原生库的使用锁。评估由游戏会话在运行期间持有实例锁，以及哪些改动可保存并在下次启动生效。

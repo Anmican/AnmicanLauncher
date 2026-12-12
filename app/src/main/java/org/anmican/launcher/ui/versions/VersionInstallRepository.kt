@@ -39,7 +39,6 @@ import org.anmican.launcher.ui.tasks.ComposeTaskModal
 import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.InstanceInstaller
 import org.anmican.launcher.version.VanillaUpdate
-import org.anmican.launcher.version.acquireInstanceLock
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.InstallPhase
 import org.anmican.launcher.version.files.InstallSummary
@@ -102,6 +101,7 @@ data class VersionInstallUiState(
     val loaderBuild: LoaderBuild? = null,
     val instanceName: String = "",
     val activeInstance: String? = null,
+    val managingInstances: Set<String> = emptySet(),
     val lastOperationInstance: String? = null,
     val operationRevision: Long = 0,
     val settingsReady: Boolean = false,
@@ -112,6 +112,9 @@ data class VersionInstallUiState(
     val busy: Boolean get() = !settingsReady || task is VersionInstallTaskState.Installing
     val versionBusy: Boolean get() = busy || task is VersionInstallTaskState.LoadingVersions
     val canInstall: Boolean get() = !versionBusy && installTarget != null && (loader == null || loaderBuild != null)
+    internal fun isBusy(name: String) = activeInstance.equals(name, ignoreCase = true) ||
+        managingInstances.any { it.equals(name, ignoreCase = true) }
+
     internal fun defaultInstanceName(): String {
         val game = installTarget?.id.orEmpty()
         return if (loader != null) loaderBuild?.let { "$game-${loader.displayName}-${it.version}" }
@@ -328,10 +331,10 @@ class VersionInstallRepository private constructor(
             val details = VanillaUpdateTaskDetails(update)
             val modal = ComposeTaskModal { task, cancel, dismiss ->
                 if (task.state is TaskState.PendingConfirmation) {
-                    val activeInstance = state.collectAsState().value.activeInstance
+                    val operations = state.collectAsState().value
                     VanillaUpdateConfirmation(
                         update,
-                        canConfirm = !update.instanceId.equals(activeInstance, ignoreCase = true),
+                        canConfirm = !operations.isBusy(update.instanceId),
                         onConfirm = { confirmVanillaUpdate(task.id, details) },
                         onSkip = { dismissVanillaUpdate(task.id, details) },
                         onMinimize = dismiss,
@@ -418,8 +421,20 @@ class VersionInstallRepository private constructor(
     }
 
     fun isOperatingOn(name: String): Boolean =
-        state.value.activeInstance?.equals(name, ignoreCase = true) == true ||
+        state.value.isBusy(name) ||
             runningUpdates.any { it.fileName.toString().equals(name, ignoreCase = true) }
+
+    /** Register before suspending, just like install and update tasks on the main thread. */
+    @androidx.annotation.MainThread
+    internal suspend fun <T> withInstanceOperation(vararg names: String, action: suspend () -> T): T {
+        check(names.none(::isOperatingOn)) { "此实例正在处理其他任务，请稍后重试" }
+        mutableState.update { it.copy(managingInstances = it.managingInstances + names) }
+        try {
+            return action()
+        } finally {
+            mutableState.update { it.copy(managingInstances = it.managingInstances - names.toSet()) }
+        }
+    }
 
     fun install() {
         val snapshot = state.value
@@ -512,13 +527,11 @@ class VersionInstallRepository private constructor(
         val preferences = Settings.data.first().version
         val root = GameDirectory.resolve(app, preferences.gameDirectory)
         root.prepare()
-        acquireInstanceLock(app.noBackupFilesDir.toPath(), name).use {
-            val manager = root.manager()
-            val directory = manager.instanceDir(name).toAbsolutePath().normalize()
-            check(expectedDirectory == null || directory == expectedDirectory) { "实例目录已切换，请在版本库确认后重试" }
-            if (!newInstall || java.nio.file.Files.notExists(directory)) details.directory = directory
-            action(InstanceInstaller(manager, preferences))
-        }
+        val manager = root.manager()
+        val directory = manager.instanceDir(name).toAbsolutePath().normalize()
+        check(expectedDirectory == null || directory == expectedDirectory) { "实例目录已切换，请在版本库确认后重试" }
+        if (!newInstall || Files.notExists(directory)) details.directory = directory
+        action(InstanceInstaller(manager, preferences))
     }
 
     private suspend fun performInstall(

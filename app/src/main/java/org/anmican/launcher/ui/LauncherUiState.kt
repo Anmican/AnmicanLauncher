@@ -6,11 +6,26 @@
 
 package org.anmican.launcher.ui
 
+import org.anmican.launcher.components.natives.NativePackagesMissing
+import org.anmican.launcher.version.files.ResourceVerificationException
+import org.anmican.launcher.version.files.summaryTitle
 import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.files.ResourceVerificationIssue
 
 sealed interface LaunchError {
     val summary: String
+
+    companion object {
+        internal fun from(instanceId: String, error: Exception): LaunchError = when (error) {
+            is NativePackagesMissing -> NativePackages(error.requirements)
+            is ResourceVerificationException ->
+                ResourceVerification(instanceId, error.issues.summaryTitle(), error.issues)
+            else -> {
+                val detail = error.message?.takeIf { it.isNotBlank() } ?: "启动失败，请重试。"
+                General(detail.lineSequence().first().trim().ifEmpty { "启动失败" }, detail)
+            }
+        }
+    }
 
     data class ResourceVerification(
         val instanceId: String,
