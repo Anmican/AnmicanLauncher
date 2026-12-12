@@ -51,7 +51,7 @@ class GameActivity : SDLActivity() {
     private var textInputActive = false
     private lateinit var gameSurface: AnmicanSurface
     private var gameBackCallback: OnBackInvokedCallback? = null
-    private var activeBackPath: ActiveBackPath = ActiveBackPath.LEGACY
+    private var activeBackPath: ActiveBackPath = ActiveBackPath.CALLBACK
     private var backTestBanner: GameOverlayLayout.BackTestBannerHandle? = null
     private var resumed = false
 
@@ -61,7 +61,6 @@ class GameActivity : SDLActivity() {
 
         // 配置窗口
         applyImmersiveWindow()
-
     }
 
     override fun setContentView(view: View) {
@@ -94,17 +93,17 @@ class GameActivity : SDLActivity() {
         }
     }
 
+    override fun onPause() {
+        resumed = false
+        overlay?.pause()
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
         applyImmersiveWindow()
         overlay?.startOverlayStatePolling()
-    }
-
-    override fun onPause() {
-        resumed = false
-        overlay?.pause()
-        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
