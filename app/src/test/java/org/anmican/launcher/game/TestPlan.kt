@@ -6,7 +6,7 @@ import org.anmican.launcher.game.launch.LaunchPlanBuilder
 import org.anmican.launcher.game.launch.ResolvedGameVersion
 import org.anmican.launcher.game.launch.RuntimeComponents
 
-internal val testComponents = RuntimeComponents("jre", "driver", org.anmican.launcher.components.vulkan.VulkanSource.SYSTEM)
+internal val testComponents = RuntimeComponents("jre", "driver", null)
 
 internal fun testPlan(
     files: ResolvedGameVersion,

@@ -18,6 +18,7 @@ import android.os.Messenger
 import android.os.Parcelable
 import android.os.Process
 import androidx.core.os.BundleCompat
+import kotlinx.serialization.json.Json
 import org.anmican.launcher.components.common.ProbeOutcome
 
 internal interface ProbeRequest : Parcelable {
@@ -40,8 +41,7 @@ internal class ComponentProbeService : Service() {
                     ProbeResult(ProbeOutcome.FAILED, it.message ?: it.toString())
                 }
                 val data = Bundle().apply {
-                    putString("outcome", result.outcome.name)
-                    putString("report", result.report)
+                    putString(REPLY, Json.encodeToString(result))
                 }
                 runCatching {
                     reply.send(
@@ -60,12 +60,14 @@ internal class ComponentProbeService : Service() {
 
     private fun probe(args: Bundle): ProbeResult {
         args.classLoader = ProbeRequest::class.java.classLoader
-        val request = requireNotNull(BundleCompat.getParcelable(args, REQUEST, ProbeRequest::class.java))
+        val request =
+            requireNotNull(BundleCompat.getParcelable(args, REQUEST, ProbeRequest::class.java))
         return request.execute(this)
     }
 
     companion object {
         const val REQUEST = "request"
+        const val REPLY = "reply"
         const val RUN = 1;
         const val STOP = 2;
         const val RESULT = 3

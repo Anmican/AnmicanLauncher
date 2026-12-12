@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.ui
 
+import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionRuleContext
 import android.app.Application
 import android.util.Log
@@ -318,7 +319,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         val natives = app.runtimeNativePackages().select(version)
                         val components = LaunchComponents.checkForLaunch(
                             app, settings, jreId,
-                            version.javaVersion?.majorVersion ?: 25
+                            version.javaVersion?.majorVersion ?: 25,
+                            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { "无法识别 Minecraft 版本" }
                         ).copy(nativePackageIds = natives.ids)
                         mutableState.update { it.copy(launchProgress = "校验游戏文件") }
                         val files = instance.files()

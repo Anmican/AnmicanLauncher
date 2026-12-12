@@ -57,6 +57,9 @@ internal fun ComponentRecordItem(
     probing: Boolean,
     probeError: String?,
     versionLabel: String? = null,
+    passedLabel: String = "检测通过",
+    probeSummary: String? = null,
+    probeReport: (() -> String)? = null,
     onSelect: () -> Unit,
     onTest: (Boolean) -> Unit,
     onRename: (String) -> Unit,
@@ -74,7 +77,7 @@ internal fun ComponentRecordItem(
         ComponentOperation.DELETING -> "删除中"
         null -> when (check) {
             CheckState.UNTESTED -> "未检测"
-            CheckState.PASSED -> "检测通过"
+            CheckState.PASSED -> passedLabel
             CheckState.INCOMPATIBLE -> "不满足要求"
             CheckState.FAILED -> "检测失败"
             CheckState.STALE -> "需要重新检测"
@@ -83,8 +86,9 @@ internal fun ComponentRecordItem(
     }
     ComponentRecordCard(
         name = record.name,
-        reason = if (probing) null else probeError ?: record.report.substringBefore('\n')
-            .takeIf { issue },
+        reason = if (probing) null else probeError ?: if (issue) {
+            record.fileProblem ?: probeSummary ?: record.report.substringBefore('\n')
+        } else null,
         status = listOfNotNull(status, versionLabel).joinToString(" · "),
         selected = selected,
         enabled = enabled,
@@ -170,7 +174,7 @@ internal fun ComponentRecordItem(
             title = { Text(record.name) },
             text = {
                 Text(
-                    probeError ?: record.report,
+                    probeError ?: record.fileProblem ?: probeReport?.invoke() ?: record.report,
                     Modifier.verticalScroll(rememberScrollState())
                 )
             },

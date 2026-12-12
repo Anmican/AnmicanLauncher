@@ -1,5 +1,7 @@
 package org.anmican.launcher.components
 
+import org.anmican.launcher.components.vulkan.collectedVulkan
+import org.anmican.launcher.components.vulkan.toProbeResult
 import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ProbeOutcome
 import org.anmican.launcher.components.common.ProbeRecord
@@ -17,7 +19,7 @@ import org.junit.Test
 class ComponentStoreTest {
     private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord(ProbeOutcome.PASSED, environment = "env"))
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
-        probe = ProbeRecord(ProbeOutcome.PASSED, environment = "env", report = "passed", checkedAt = 123))
+        probe = ProbeRecord(ProbeOutcome.PASSED, environment = "env", report = "passed", checkedAt = 123, payload = collectedVulkan.toProbeResult().payload))
 
     @Test fun independentInitializationPreservesBothCatalogsInEitherOrder() {
         for (order in listOf(listOf(jre, driver), listOf(driver, jre))) {

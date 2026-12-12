@@ -5,23 +5,43 @@ import org.anmican.launcher.components.common.ProbeOutcome
 import org.anmican.launcher.components.common.FileState
 import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.ComponentRecord
-
 import org.anmican.launcher.game.launch.LaunchComponents
+import org.anmican.launcher.settings.SettingsData
+import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
 import org.anmican.launcher.components.jre.JreDetails
 import org.anmican.launcher.components.vulkan.VulkanDetails
 
 import org.anmican.launcher.components.jre.JreSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
-import org.anmican.launcher.settings.SettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
 
+import kotlinx.serialization.json.Json
+import org.anmican.launcher.components.common.probe.ProbeResult
+import org.anmican.launcher.components.vulkan.toProbeResult
+import org.anmican.launcher.components.vulkan.vulkanCapabilities
+import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.vulkan.VulkanProbe
 import org.junit.Assert.*
 import org.junit.Test
 
 class LaunchComponentsTest {
     private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord(ProbeOutcome.PASSED, environment = "env"))
+    private val api12 = (1 shl 22) or (2 shl 12)
+    private val caps = VulkanProbe.Caps(
+        api12,
+        listOf("VK_KHR_surface", "VK_KHR_android_surface"),
+        listOf(VulkanProbe.Device(
+            "GPU", api12, 0, true,
+            listOf("VK_KHR_swapchain", "VK_KHR_synchronization2", "VK_EXT_vertex_attribute_divisor"),
+            listOf(
+                "multiDrawIndirect", "drawIndirectFirstInstance", "samplerAnisotropy",
+                "shaderDrawParameters", "timelineSemaphore", "hostQueryReset",
+                "synchronization2", "vertexAttributeInstanceRateDivisor",
+            ),
+        )),
+    )
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
-        sha256 = "hash", probe = ProbeRecord(ProbeOutcome.PASSED, "hash", "env"))
+        sha256 = "hash", probe = ProbeRecord(ProbeOutcome.PASSED, "hash", "env", payload = caps.toProbeResult().payload))
     private val settings = SettingsData(jre = JreSettingsData(listOf(jre), selectedId = jre.id), vulkan = VulkanSettingsData(listOf(driver), selectedId = driver.id))
 
     @Test fun resolvesOnlyTheExplicitSelections() {
@@ -42,5 +62,38 @@ class LaunchComponentsTest {
     private fun rejects(value: SettingsData) {
         try { LaunchComponents.selected(value, jre.id, "env"); fail("Expected launch to be rejected") }
         catch (_: IllegalStateException) { }
+    }
+
+    @Test fun legacyRequirementsEndAtFirst26_4Snapshot() {
+        for (id in listOf("26.3-snapshot-4", "26.3-rc-1", "26.3")) {
+            val failure = assertThrows(IllegalStateException::class.java) {
+                MinecraftVulkanRequirements.check(requireNotNull(MinecraftVersion.parse(id)), caps)
+            }
+            assertTrue(failure.message.orEmpty().contains("VK_KHR_dynamic_rendering"))
+            assertTrue(failure.message.orEmpty().contains("VK_KHR_push_descriptor"))
+            assertTrue(failure.message.orEmpty().contains("dynamicRendering"))
+        }
+        for (id in listOf("26.4-snapshot-1", "26.4-pre-1", "26.4-rc-1", "26.4")) {
+            MinecraftVulkanRequirements.check(requireNotNull(MinecraftVersion.parse(id)), caps)
+        }
+    }
+
+    @Test fun requiredCapabilitiesMustBelongToTheSameDevice() {
+        val first = caps.devices.single()
+        val mismatched = caps.copy(devices = listOf(
+            first.copy(apiVersion = api12 - (1 shl 12)),
+            first.copy(name = "Other GPU", extensions = emptyList()),
+        ))
+        assertThrows(IllegalStateException::class.java) {
+            MinecraftVulkanRequirements.check(MinecraftVersion(26, 4), mismatched)
+        }
+    }
+
+    @Test fun probeReplyAndStoredRecordPreserveCapabilities() {
+        val result = caps.toProbeResult()
+        assertEquals(result, Json.decodeFromString<ProbeResult>(Json.encodeToString(result)))
+        val restored = Json.decodeFromString<ProbeRecord>(Json.encodeToString(driver.probe))
+        assertEquals(caps, restored.vulkanCapabilities)
+        assertEquals(driver.probe, restored)
     }
 }

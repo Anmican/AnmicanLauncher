@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import org.anmican.launcher.components.common.ProbeOutcome
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -43,12 +44,11 @@ internal object ComponentProbeClient {
             }
             val reply = Messenger(Handler(Looper.getMainLooper()) { msg ->
                 if (msg.what == ComponentProbeService.RESULT) {
-                    result.complete(
-                        ProbeResult(
-                            ProbeOutcome.entries.firstOrNull { it.name == msg.data.getString("outcome") } ?: ProbeOutcome.FAILED,
-                            msg.data.getString("report").orEmpty()
-                        )
-                    )
+                    val response = msg.data.getString(ComponentProbeService.REPLY)
+                    val probe =
+                        runCatching { Json.decodeFromString<ProbeResult>(requireNotNull(response)) }
+                            .getOrElse { ProbeResult(ProbeOutcome.FAILED, "无法读取检测结果") }
+                    result.complete(probe)
                 }
                 true
             })
@@ -61,7 +61,12 @@ internal object ComponentProbeClient {
                         remote.send(Message.obtain().apply {
                             what = ComponentProbeService.RUN
                             replyTo = reply
-                            data = Bundle().apply { putParcelable(ComponentProbeService.REQUEST, request) }
+                            data = Bundle().apply {
+                                putParcelable(
+                                    ComponentProbeService.REQUEST,
+                                    request
+                                )
+                            }
                         })
                     } catch (error: Exception) {
                         result.complete(ProbeResult(ProbeOutcome.FAILED, error.toString()))
@@ -87,7 +92,10 @@ internal object ComponentProbeClient {
             )
             check(bound) { "无法启动检测进程" }
             try {
-                withTimeoutOrNull(90_000.milliseconds) { result.await() } ?: ProbeResult(ProbeOutcome.FAILED, "检测超时（90 秒）")
+                withTimeoutOrNull(90_000.milliseconds) { result.await() } ?: ProbeResult(
+                    ProbeOutcome.FAILED,
+                    "检测超时（90 秒）"
+                )
             } finally {
                 withContext(NonCancellable) {
                     runCatching {

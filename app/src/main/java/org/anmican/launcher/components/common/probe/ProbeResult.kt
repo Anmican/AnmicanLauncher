@@ -6,6 +6,13 @@
 
 package org.anmican.launcher.components.common.probe
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import org.anmican.launcher.components.common.ProbeOutcome
 
-internal data class ProbeResult(val outcome: ProbeOutcome, val report: String)
+@Serializable
+internal data class ProbeResult(
+    val outcome: ProbeOutcome,
+    val report: String,
+    val payload: JsonObject? = null,
+)

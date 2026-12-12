@@ -27,7 +27,7 @@ internal data class GameRequest(
 internal data class RuntimeComponents(
     val jreId: String,
     val driverId: String,
-    val driverSource: org.anmican.launcher.components.vulkan.VulkanSource,
+    val vulkanDriverPath: String?,
     val nativePackageIds: List<String> = emptyList(),
 ) : Parcelable
 

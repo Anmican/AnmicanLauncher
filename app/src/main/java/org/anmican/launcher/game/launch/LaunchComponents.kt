@@ -7,6 +7,11 @@
 package org.anmican.launcher.game.launch
 
 import android.content.Context
+import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
+import org.anmican.launcher.components.vulkan.VulkanDriverStorage
+import org.anmican.launcher.components.vulkan.vulkanCapabilities
+import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.vulkan.VulkanDriver
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.components.jre.JreRecord
 import org.anmican.launcher.settings.SettingsData
@@ -27,12 +32,18 @@ internal object LaunchComponents {
 
     fun checkForLaunch(
         context: Context, settings: SettingsData, jreId: String,
-        minimumJavaVersion: Int
+        minimumJavaVersion: Int,
+        version: MinecraftVersion,
     ): RuntimeComponents {
         val selection = selected(settings, jreId, environmentFingerprint(context))
         val storage = (context.applicationContext as AnmicanApplication).jreStorage
         val jre = storage.image(jreId)
         storage.acquireForLaunch(jre, minimumJavaVersion).close()
-        return RuntimeComponents(jreId, selection.driver.id, selection.driver.details.source)
+        val record = selection.driver
+        MinecraftVulkanRequirements.check(version, checkNotNull(record.probe.vulkanCapabilities))
+        val driver = VulkanDriverStorage(context.noBackupFilesDir).acquireUse(record.id).use {
+            record.details.source.resolveDriver(context, record.id, record.sha256)
+        }
+        return RuntimeComponents(jreId, record.id, (driver as? VulkanDriver.Custom)?.path)
     }
 }

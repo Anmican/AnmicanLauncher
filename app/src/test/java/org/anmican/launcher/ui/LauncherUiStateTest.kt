@@ -1,5 +1,7 @@
 package org.anmican.launcher.ui
 
+import org.anmican.launcher.components.vulkan.collectedVulkan
+import org.anmican.launcher.components.vulkan.toProbeResult
 import org.anmican.launcher.components.common.*
 import org.anmican.launcher.components.jre.JreDetails
 import org.anmican.launcher.components.jre.JreSettingsData
@@ -20,7 +22,7 @@ import org.junit.Test
 class LauncherUiStateTest {
     @Test fun launchRequiresAnExplicitSelectionOfAnExistingUsableJre() {
         val driver = ComponentRecord("driver", "Turnip", VulkanDetails(VulkanSource.BUNDLED),
-            probe = ProbeRecord(ProbeOutcome.PASSED, environment = "device"))
+            probe = ProbeRecord(ProbeOutcome.PASSED, environment = "device", payload = collectedVulkan.toProbeResult().payload))
         val jre = ComponentRecord("java25", "Java 25", JreDetails(),
             probe = ProbeRecord(ProbeOutcome.PASSED, environment = "device"))
         val state = LauncherUiState(settingsReady = true, selectedInstanceId = "26.3",
@@ -51,7 +53,7 @@ class LauncherUiStateTest {
         for (source in VulkanSource.entries) {
             val digest = "a".repeat(64).takeUnless { source == VulkanSource.SYSTEM }
             val driver = ComponentRecord("driver", "Vulkan", VulkanDetails(source), sha256 = digest,
-                probe = ProbeRecord(ProbeOutcome.PASSED, contentDigest = digest, environment = "device"))
+                probe = ProbeRecord(ProbeOutcome.PASSED, contentDigest = digest, environment = "device", payload = collectedVulkan.toProbeResult().payload))
             fun ready(record: VulkanRecord, id: String? = driver.id, environment: String = "device") =
                 VulkanState(loaded = true, environment = environment, catalog = VulkanSettingsData(listOf(record), selectedId = id)).usable
             assertFalse(ready(driver, null))

@@ -101,7 +101,7 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
             record.copy(
                 operation = null, probe = ProbeRecord(
                     outcome = result.outcome,
-                    contentDigest = record.sha256, report = result.report,
+                    contentDigest = record.sha256, report = result.report, payload = result.payload,
                     checkedAt = System.currentTimeMillis(), environment = environment,
                 )
             )
@@ -121,7 +121,7 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
         store.replace(
             record.copy(
                 operation = null, probe = record.probe.copy(
-                    outcome = ProbeOutcome.FAILED, report = message,
+                    outcome = ProbeOutcome.FAILED, report = message, payload = null,
                 )
             )
         )

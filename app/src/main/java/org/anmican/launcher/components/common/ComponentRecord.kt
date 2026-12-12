@@ -7,6 +7,7 @@
 package org.anmican.launcher.components.common
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 enum class CheckState { UNTESTED, PASSED, INCOMPATIBLE, FAILED, STALE, MISSING }
 
@@ -21,7 +22,7 @@ enum class FileState { PRESENT, MISSING }
 
 interface ComponentDetails {
     val removable: Boolean
-    fun incompatibleReport(report: String): Boolean = false
+    fun isProbeCurrent(probe: ProbeRecord): Boolean = true
 }
 
 @Serializable
@@ -31,6 +32,8 @@ data class ProbeRecord(
     val environment: String = "",
     val checkedAt: Long = 0,
     val report: String = "尚未检测",
+    // The component owns the payload's format and decides whether it is still usable.
+    val payload: JsonObject? = null,
 ) {
     fun validFor(digest: String?, environment: String) =
         outcome == ProbeOutcome.PASSED && contentDigest == digest && this.environment == environment
@@ -59,13 +62,14 @@ data class ComponentRecord<D : ComponentDetails>(
     fun effectiveState(environment: String): CheckState = when {
         files == FileState.MISSING -> CheckState.MISSING
         probe.outcome == ProbeOutcome.UNTESTED -> CheckState.UNTESTED
-        probe.outcome == ProbeOutcome.INCOMPATIBLE ||
-            (probe.outcome == ProbeOutcome.FAILED &&
-                details.incompatibleReport(probe.report)) ->
-            if (probe.contentDigest == sha256 && probe.environment == environment) CheckState.INCOMPATIBLE
+        probe.outcome == ProbeOutcome.INCOMPATIBLE ->
+            if (probe.contentDigest == sha256 && probe.environment == environment &&
+                details.isProbeCurrent(probe)
+            ) CheckState.INCOMPATIBLE
             else CheckState.STALE
+
         probe.outcome == ProbeOutcome.FAILED -> CheckState.FAILED
-        !probe.validFor(sha256, environment) -> CheckState.STALE
+        !probe.validFor(sha256, environment) || !details.isProbeCurrent(probe) -> CheckState.STALE
         else -> CheckState.PASSED
     }
 }

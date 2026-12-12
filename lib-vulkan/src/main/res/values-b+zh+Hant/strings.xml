@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vulkan_probe_collected">已擷取 Vulkan 能力</string>
+    <string name="vulkan_probe_no_devices">Vulkan 載入器未回報實體裝置</string>
+    <string name="vulkan_probe_no_device_caps">無法讀取任何 Vulkan 裝置的能力</string>
+    <string name="vulkan_probe_missing_entry">Vulkan 載入器未提供 %1$s</string>
+    <string name="vulkan_probe_call_failed">%1$s 呼叫失敗（VkResult %2$d）</string>
+    <string name="vulkan_probe_loader_api">載入器 API：%1$s</string>
+    <string name="vulkan_probe_instance_extensions">執行個體擴充功能</string>
+    <string name="vulkan_probe_unnamed_device">實體裝置 %1$d</string>
+    <string name="vulkan_probe_device">裝置：%1$s / Vulkan %2$s / 驅動程式 ID %3$d</string>
+    <string name="vulkan_probe_queue_supported">有同時支援圖形與運算的佇列家族</string>
+    <string name="vulkan_probe_queue_unsupported">缺少同時支援圖形與運算的佇列家族</string>
+    <string name="vulkan_probe_device_extensions">裝置擴充功能</string>
+    <string name="vulkan_probe_features">支援的功能</string>
+</resources>

@@ -3,6 +3,7 @@ import org.anmican.launcher.build.turnip
 
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.serialization)
     id("org.anmican.launcher.build.lib-vulkan")
 }
 
@@ -60,5 +61,6 @@ android {
 
 dependencies {
     api(project(":lib-linkernsbypass"))
+    implementation(libs.kotlinx.serialization.json)
 }
 
