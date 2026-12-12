@@ -19,7 +19,6 @@ import android.view.RoundedCorner
 import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
 import org.anmican.overlay.input.KeyNameResolver
 import org.anmican.overlay.input.OverlayInputKey
@@ -83,6 +82,7 @@ class GameOverlayLayout(
     private var settingsTriggerView: OverlaySettingsTriggerView? = null
     private var settingsPanelView: OverlaySettingsPanelView? = null
     private var onboardingView: OverlayOnboardingView? = null
+    private var backTestBanner: OverlayBackTestBannerView? = null
     private var keyboardButtonView: OverlayButtonView? = null
     private val targetVisibility = mutableMapOf<View, Boolean>()
     private var lastCursorVisible = false
@@ -346,6 +346,7 @@ class GameOverlayLayout(
 
     fun applyWindowInsets(insets: WindowInsets?) {
         if (insets == null) return
+        backTestBanner?.applyInsets(insets)
         val cutout = insets.displayCutout
         var left = cutout?.safeInsetLeft ?: 0
         val top = cutout?.safeInsetTop ?: 0
@@ -734,110 +735,34 @@ class GameOverlayLayout(
         }
     }
 
-    class BackTestBannerHandle internal constructor(
-        val root: LinearLayout,
-        private val titleView: TextView,
-        private val messageView: TextView,
-        private val switchButton: TextView,
-        private val saveButton: TextView,
-        private val saveDefaultBg: GradientDrawable,
-        private val saveHighlightBg: GradientDrawable,
+    fun showBackTestBanner(
+        usesCallback: Boolean,
+        onModeChanged: (usesCallback: Boolean) -> Unit,
+        onSave: (usesCallback: Boolean) -> Unit,
     ) {
-        fun update(
-            title: CharSequence,
-            message: CharSequence,
-            switchLabel: CharSequence,
-            highlightSave: Boolean,
-        ) {
-            titleView.text = title
-            messageView.text = message
-            switchButton.text = switchLabel
-            saveButton.background = if (highlightSave) saveHighlightBg else saveDefaultBg
+        if (backTestBanner != null) return
+        val banner = OverlayBackTestBannerView(context, usesCallback, onModeChanged, onSave) {
+            dismissBackTestBanner()
         }
+        backTestBanner = banner
+        addView(
+            banner,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL),
+        )
+        banner.applyInsets(rootWindowInsets)
     }
 
-    fun createBackTestBanner(
-        onSwitchMode: () -> Unit,
-        onSave: () -> Unit,
-        onDismiss: () -> Unit,
-    ): BackTestBannerHandle {
-        val padH = dpInt(12f)
-        val padV = dpInt(10f)
-        val strokePx = OverlayStyle.dp(context, OverlayStyle.BORDER_WIDTH_DP).roundToInt().coerceAtLeast(1)
-        val cornerPx = OverlayStyle.dp(context, OverlayStyle.SQUARE_CORNER_DP)
+    fun onEscapeFromBack() {
+        backTestBanner?.showTriggered()
+    }
 
-        fun bannerBoxBg(fillColor: Int, borderColor: Int): GradientDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerPx
-            setColor(fillColor)
-            setStroke(strokePx, borderColor)
-        }
-
-        fun makeActionChip(label: CharSequence, bg: GradientDrawable, click: () -> Unit): TextView =
-            TextView(context).apply {
-                text = label
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                isFocusable = false
-                isFocusableInTouchMode = false
-                isClickable = true
-                setPadding(dpInt(10f), dpInt(6f), dpInt(10f), dpInt(6f))
-                background = bg
-                setOnClickListener { click() }
-            }
-
-        val titleView = TextView(context).apply {
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        val messageView = TextView(context).apply {
-            textSize = 12f
-            setTextColor(0xD9FFFFFF.toInt())
-            setPadding(0, dpInt(4f), 0, dpInt(8f))
-        }
-
-        val defaultChipBg = bannerBoxBg(OverlayStyle.BASE_FILL_COLOR, OverlayStyle.OUTER_BORDER_COLOR)
-        val saveDefaultBg = bannerBoxBg(OverlayStyle.BASE_FILL_COLOR, OverlayStyle.OUTER_BORDER_COLOR)
-        val saveHighlightBg = bannerBoxBg(OverlayStyle.IME_ACCENT_FILL_COLOR, OverlayStyle.IME_ACCENT_BORDER_COLOR)
-        val switchButton = makeActionChip("", defaultChipBg, onSwitchMode)
-        val saveButton = makeActionChip("可以打开，保存", saveDefaultBg, onSave)
-        val closeButton = makeActionChip("关闭", bannerBoxBg(OverlayStyle.BASE_FILL_COLOR, OverlayStyle.OUTER_BORDER_COLOR), onDismiss)
-
-        val buttonRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            isFocusable = false
-            isFocusableInTouchMode = false
-            addView(switchButton)
-            addView(saveButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dpInt(8f)
-            })
-            addView(closeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dpInt(8f)
-            })
-        }
-
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            isFocusable = false
-            isFocusableInTouchMode = false
-            isClickable = true
-            setPadding(padH, padV, padH, padV)
-            background = bannerBoxBg(OverlayStyle.HINT_FILL_COLOR, OverlayStyle.OUTER_BORDER_COLOR)
-            addView(titleView)
-            addView(messageView)
-            addView(buttonRow)
-        }
-
-        return BackTestBannerHandle(
-            root = root,
-            titleView = titleView,
-            messageView = messageView,
-            switchButton = switchButton,
-            saveButton = saveButton,
-            saveDefaultBg = saveDefaultBg,
-            saveHighlightBg = saveHighlightBg,
-        )
+    private fun dismissBackTestBanner() {
+        val banner = backTestBanner ?: return
+        banner.isEnabled = false
+        banner.animate().alpha(0f).setDuration(160L).withEndAction {
+            removeView(banner)
+            backTestBanner = null
+        }.start()
     }
 
     fun createHintBanner(text: CharSequence): TextView {

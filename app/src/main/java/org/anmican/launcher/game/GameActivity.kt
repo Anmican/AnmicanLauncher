@@ -22,7 +22,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.Gravity
 import android.view.MotionEvent
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -35,7 +34,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.content.IntentCompat
-import org.anmican.overlay.view.GameOverlayLayout
 import kotlin.math.abs
 import org.libsdl.app.AnmicanSurface
 import org.libsdl.app.SDLActivity
@@ -52,7 +50,6 @@ class GameActivity : SDLActivity() {
     private lateinit var gameSurface: AnmicanSurface
     private var gameBackCallback: OnBackInvokedCallback? = null
     private var activeBackPath: ActiveBackPath = ActiveBackPath.CALLBACK
-    private var backTestBanner: GameOverlayLayout.BackTestBannerHandle? = null
     private var resumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,17 +75,17 @@ class GameActivity : SDLActivity() {
                 Log.e("AnmicanLauncher/Game", "无法读取游戏内设置", error)
                 RuntimeGameSettingsData()
             }
-            applyBackPath(GameBackPolicy.resolvePath(Build.VERSION.SDK_INT, runtimeSettings.backKeyMode))
             val binding = GameOverlayBinding(
                 this@GameActivity, session, gameSurface, overlayScope,
                 onKeyDown = { onNativeKeyDown(it) },
                 onKeyUp = { onNativeKeyUp(it) },
                 showGameKeyboard = ::showGameKeyboard,
-                showBackTestBanner = ::showBackTestBanner,
+                applyBackPath = ::applyBackPath,
                 isTextInputActive = { textInputActive },
             )
+            val overlayView = binding.attach(view, runtimeSettings)
             overlay = binding
-            host.addView(binding.attach(view, runtimeSettings))
+            host.addView(overlayView)
             if (resumed) binding.startOverlayStatePolling()
         }
     }
@@ -211,68 +208,6 @@ class GameActivity : SDLActivity() {
         }
     }
 
-    private fun showBackTestBanner() {
-        if (backTestBanner != null) return
-        val overlayLayout = overlay?.overlayLayout ?: return
-        val handle = overlayLayout.createBackTestBanner(
-            onSwitchMode = {
-                val next = if (activeBackPath == ActiveBackPath.CALLBACK) ActiveBackPath.LEGACY else ActiveBackPath.CALLBACK
-                applyBackPath(next)
-                updateBackTestBanner(triggered = false)
-            },
-            onSave = {
-                val chosen = GameBackPolicy.toSetting(activeBackPath)
-                overlayScope.launch {
-                    RuntimeGameSettings.updateData { it.copy(backKeyMode = chosen) }
-                }
-                dismissBackTestBanner()
-            },
-            onDismiss = { dismissBackTestBanner() },
-        )
-        backTestBanner = handle
-        updateBackTestBanner(triggered = false)
-        val gap = (12 * resources.displayMetrics.density).toInt()
-        val safeTop = overlayLayout.rootWindowInsets?.getInsetsIgnoringVisibility(
-            WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars()
-        )?.top ?: 0
-        overlayLayout.addView(
-            handle.root,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-            ).apply {
-                topMargin = gap + safeTop
-            },
-        )
-    }
-
-    private fun updateBackTestBanner(triggered: Boolean) {
-        val handle = backTestBanner ?: return
-        val modeName = if (activeBackPath == ActiveBackPath.CALLBACK) "新版回调" else "传统返回键"
-        val switchLabel = if (activeBackPath == ActiveBackPath.CALLBACK) "改用传统返回键" else "改用新版回调"
-        val title = if (triggered) "已收到返回触发（$modeName）" else "返回键映射测试（$modeName）"
-        val message = if (triggered) {
-            "如果游戏已弹出暂停菜单，说明当前模式可用，点保存即可。"
-        } else {
-            "请按系统返回键或手势：能打开暂停菜单就点保存；无反应则切换模式再试。"
-        }
-        handle.update(
-            title = title,
-            message = message,
-            switchLabel = switchLabel,
-            highlightSave = triggered,
-        )
-    }
-
-    private fun dismissBackTestBanner() {
-        val handle = backTestBanner ?: return
-        backTestBanner = null
-        handle.root.animate().alpha(0f).setDuration(160L).withEndAction {
-            overlay?.overlayLayout?.removeView(handle.root)
-        }.start()
-    }
-
     private fun sendBackAsEscape() {
         if (isFinishing || isDestroyed) return
         val ime = WindowInsets.Type.ime()
@@ -282,9 +217,7 @@ class GameActivity : SDLActivity() {
         }
         onNativeKeyDown(KeyEvent.KEYCODE_ESCAPE)
         onNativeKeyUp(KeyEvent.KEYCODE_ESCAPE)
-        if (backTestBanner != null) {
-            updateBackTestBanner(triggered = true)
-        }
+        overlay?.onEscapeFromBack()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

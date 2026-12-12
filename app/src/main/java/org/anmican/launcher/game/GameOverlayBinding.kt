@@ -44,7 +44,7 @@ internal class GameOverlayBinding(
     private val onKeyDown: (Int) -> Unit,
     private val onKeyUp: (Int) -> Unit,
     private val showGameKeyboard: () -> Unit,
-    private val showBackTestBanner: () -> Unit,
+    private val applyBackPath: (ActiveBackPath) -> Unit,
     private val isTextInputActive: () -> Boolean,
 ) {
     private val textInputActive get() = isTextInputActive()
@@ -55,8 +55,7 @@ internal class GameOverlayBinding(
     private var menuOnboardingDone = false
     private var gameplayOnboardingDone = false
     private var backKeyMode = BackKeyMode.Auto
-    lateinit var overlayLayout: GameOverlayLayout
-        private set
+    private lateinit var overlayLayout: GameOverlayLayout
     private lateinit var overlayInputBridge: SdlOverlayInputBridge
     private var actionKeyBindings = GameOptions.ActionKeyBindings()
     private var overlayState = OverlayUiState()
@@ -66,6 +65,7 @@ internal class GameOverlayBinding(
 
     fun attach(view: View, runtimeSettings: RuntimeGameSettingsData): View {
         backKeyMode = runtimeSettings.backKeyMode
+        applyBackPath(GameBackPolicy.resolvePath(Build.VERSION.SDK_INT, backKeyMode))
         menuOnboardingDone = runtimeSettings.menuOnboardingDone
         gameplayOnboardingDone = runtimeSettings.gameplayOnboardingDone
         val touchSettings = OverlayTouchSettings(
@@ -268,11 +268,8 @@ internal class GameOverlayBinding(
                     }
                     if (inGameplay && !gameplayOnboardingDone) {
                         showOnboardingStage(OnboardingStage.GAMEPLAY)
-                    } else if (inGameplay && !backTestShown &&
-                        GameBackPolicy.needsGuidedTest(Build.VERSION.SDK_INT, backKeyMode)
-                    ) {
-                        backTestShown = true
-                        showBackTestBanner()
+                    } else if (inGameplay) {
+                        maybeShowBackTest()
                     }
                 }
                 delay(80L)
@@ -349,16 +346,35 @@ internal class GameOverlayBinding(
                     OnboardingStage.GAMEPLAY -> {
                         gameplayOnboardingDone = true
                         RuntimeGameSettings.updateData { it.copy(gameplayOnboardingDone = true) }
-                        if (!backTestShown &&
-                            GameBackPolicy.needsGuidedTest(Build.VERSION.SDK_INT, backKeyMode)
-                        ) {
-                            backTestShown = true
-                            showBackTestBanner()
-                        }
+                        maybeShowBackTest()
                     }
                 }
             }
         }
+    }
+
+    fun onEscapeFromBack() {
+        overlayLayout.onEscapeFromBack()
+    }
+
+    private fun maybeShowBackTest() {
+        val sdkInt = Build.VERSION.SDK_INT
+        if (backTestShown || !GameBackPolicy.needsGuidedTest(sdkInt, backKeyMode)) return
+
+        backTestShown = true
+        overlayLayout.showBackTestBanner(
+            usesCallback = GameBackPolicy.resolvePath(sdkInt, backKeyMode) == ActiveBackPath.CALLBACK,
+            onModeChanged = { usesCallback ->
+                applyBackPath(if (usesCallback) ActiveBackPath.CALLBACK else ActiveBackPath.LEGACY)
+            },
+            onSave = { usesCallback ->
+                val path = if (usesCallback) ActiveBackPath.CALLBACK else ActiveBackPath.LEGACY
+                val chosen = GameBackPolicy.toSetting(path)
+                overlayScope.launch {
+                    RuntimeGameSettings.updateData { it.copy(backKeyMode = chosen) }
+                }
+            },
+        )
     }
 
     private fun OverlayTouchSettings.toTouchMouseConfig(): TouchMouseConfig = TouchMouseConfig(
