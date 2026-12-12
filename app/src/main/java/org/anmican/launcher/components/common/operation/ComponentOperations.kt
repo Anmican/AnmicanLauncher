@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.common.operation
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -14,8 +15,8 @@ import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.FileState
 import org.anmican.launcher.components.common.ProbeRecord
-import org.anmican.launcher.components.common.storage.ComponentStore
 import org.anmican.launcher.utils.FileLeaseBusyException
+import org.anmican.launcher.components.common.storage.ComponentStore
 
 internal class ComponentOperations<D : ComponentDetails>(private val store: ComponentStore<D>) {
     // Caller holds the domain-specific lease through inspection, probing and selection.
@@ -45,6 +46,22 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
             throw error
         }
         if (selectAfter) store.select(checked.id, environment)
+    }
+
+    suspend fun recoverPending(
+        removeFiles: (ComponentRecord<D>) -> Unit,
+        onFailure: (ComponentRecord<D>, Exception) -> Unit,
+    ) {
+        for (record in store.read().records) {
+            if (record.operation == null) continue
+            try {
+                recover(record) { removeFiles(record) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onFailure(record, error)
+            }
+        }
     }
 
     suspend fun recover(record: ComponentRecord<D>, removeFiles: () -> Unit) {

@@ -9,6 +9,8 @@ package org.anmican.launcher.components.layout
 import android.content.Context
 import android.content.res.AssetManager
 import kotlinx.serialization.SerializationException
+import org.anmican.launcher.components.common.storage.deleteTree
+import org.anmican.launcher.components.common.storage.withStagingDirectory
 import org.anmican.overlay.io.LayoutResourcePath
 import org.anmican.overlay.model.ControlLayout
 import org.anmican.overlay.model.ControlLayoutSerializer
@@ -23,7 +25,6 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Locale
-import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -74,16 +75,19 @@ internal class ControlLayoutStorage(
 ) {
     fun listAll(locale: Locale = Locale.getDefault()): List<StoredControlLayout> {
         val result = mutableListOf(buildBuiltInEntry(locale))
-        if (!Files.isDirectory(rootDir.toPath(), LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(rootDir.toPath())) {
+        if (!Files.isDirectory(rootDir.toPath(), LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(
+                rootDir.toPath()
+            )
+        ) {
             return result
         }
 
         val dirs = rootDir.listFiles { file ->
             val p = file.toPath()
             Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) &&
-                !Files.isSymbolicLink(p) &&
-                !file.name.startsWith('.') &&
-                file.name != BUILTIN_LAYOUT_ID
+                    !Files.isSymbolicLink(p) &&
+                    !file.name.startsWith('.') &&
+                    file.name != BUILTIN_LAYOUT_ID
         }?.sortedWith(
             compareByDescending<File> { it.lastModified() }.thenBy { it.name },
         ) ?: emptyList()
@@ -99,10 +103,20 @@ internal class ControlLayoutStorage(
         suggestedName: String? = null,
         locale: Locale = Locale.getDefault(),
     ): StoredControlLayout {
-        if (isZipArchive(rawBytes)) {
-            return importZip(rawBytes, suggestedName, locale)
+        val (layout, files) = if (isZipArchive(rawBytes)) readZip(rawBytes)
+            else readJson(rawBytes) to mapOf(listOf("layout.json") to rawBytes)
+        val folderName = pickUniqueFolderName(layout.info.name.resolve(locale), suggestedName)
+        ensureRootDir()
+        val target = File(rootDir, folderName)
+        withStagingDirectory(rootDir.toPath()) { staging ->
+            for ((segments, content) in files) {
+                val file = segments.fold(staging) { path, segment -> path.resolve(segment) }
+                Files.createDirectories(file.parent)
+                Files.write(file, content)
+            }
+            moveDirectory(staging, target.toPath())
         }
-        return importSingleJson(rawBytes, suggestedName, locale)
+        return inspectDirectory(target, locale)
     }
 
     fun inspectPackage(rawBytes: ByteArray): ControlLayout =
@@ -111,28 +125,6 @@ internal class ControlLayoutStorage(
     private fun readJson(rawBytes: ByteArray): ControlLayout {
         require(rawBytes.size <= MAX_JSON_BYTES) { "JSON 文件过大，最大支持 4 MiB" }
         return decodeLayoutOrThrow(rawBytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
-    }
-
-    private fun importSingleJson(
-        rawBytes: ByteArray,
-        suggestedName: String?,
-        locale: Locale,
-    ): StoredControlLayout {
-        val layout = readJson(rawBytes)
-
-        val folderName = pickUniqueFolderName(layout.info.name.resolve(locale), suggestedName)
-        ensureRootDir()
-        val stagingDir = File(rootDir, ".staging-${UUID.randomUUID()}")
-        try {
-            check(stagingDir.mkdirs()) { "无法创建临时布局目录" }
-            File(stagingDir, "layout.json").writeBytes(rawBytes)
-            val targetDir = File(rootDir, folderName)
-            moveDirectory(stagingDir.toPath(), targetDir.toPath())
-            return inspectDirectory(targetDir, locale)
-        } catch (error: Throwable) {
-            deleteTreeNoFollow(stagingDir.toPath())
-            throw error
-        }
     }
 
     private fun readZip(rawBytes: ByteArray): Pair<ControlLayout, Map<List<String>, ByteArray>> {
@@ -150,7 +142,8 @@ internal class ControlLayoutStorage(
                 val segments = if (entry.isDirectory) null else
                     LayoutResourcePath.normalizeRelativePath(rawEntryName)
                         ?: throw IllegalArgumentException("压缩包包含非法路径：$rawEntryName")
-                val out = if (segments != null && !isIgnoredArchiveMetadata(segments)) ByteArrayOutputStream() else null
+                val out =
+                    if (segments != null && !isIgnoredArchiveMetadata(segments)) ByteArrayOutputStream() else null
                 while (true) {
                     val read = zis.read(buffer)
                     if (read < 0) break
@@ -173,34 +166,6 @@ internal class ControlLayoutStorage(
         val mainBytes = unwrapped.getValue(mainEntry)
         require(mainBytes.size <= MAX_JSON_BYTES) { "主布局 JSON 过大，最大支持 4 MiB" }
         return readJson(mainBytes) to unwrapped
-    }
-
-    private fun importZip(
-        rawBytes: ByteArray,
-        suggestedName: String?,
-        locale: Locale,
-    ): StoredControlLayout {
-        val (layout, unwrapped) = readZip(rawBytes)
-        val folderName = pickUniqueFolderName(layout.info.name.resolve(locale), suggestedName)
-        ensureRootDir()
-        val stagingDir = File(rootDir, ".staging-${UUID.randomUUID()}")
-        try {
-            check(stagingDir.mkdirs()) { "无法创建临时布局目录" }
-            for ((segments, content) in unwrapped) {
-                var target = stagingDir.toPath()
-                for (segment in segments) {
-                    target = target.resolve(segment)
-                }
-                target.parent?.let { Files.createDirectories(it) }
-                Files.write(target, content)
-            }
-            val targetDir = File(rootDir, folderName)
-            moveDirectory(stagingDir.toPath(), targetDir.toPath())
-            return inspectDirectory(targetDir, locale)
-        } catch (error: Throwable) {
-            deleteTreeNoFollow(stagingDir.toPath())
-            throw error
-        }
     }
 
     fun rename(
@@ -229,12 +194,13 @@ internal class ControlLayoutStorage(
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
             return false
         }
-        return deleteTreeNoFollow(path)
+        return deleteTree(path)
     }
 
     fun inspectExport(id: String, locale: Locale = Locale.getDefault()): ExportSpec {
         if (id == BUILTIN_LAYOUT_ID) {
-            val baseName = sanitizeFolderName(buildBuiltInEntry(locale).displayName) ?: "Bedrock_Minimal"
+            val baseName =
+                sanitizeFolderName(buildBuiltInEntry(locale).displayName) ?: "Bedrock_Minimal"
             return ExportSpec(
                 format = ExportFormat.ZIP,
                 suggestedFileName = "$baseName.zip",
@@ -288,7 +254,10 @@ internal class ControlLayoutStorage(
     }
 
     fun loadResolved(selectedId: String?): ResolvedControlLayout {
-        if (selectedId.isNullOrBlank() || selectedId == BUILTIN_LAYOUT_ID || !isValidImportedId(selectedId)) {
+        if (selectedId.isNullOrBlank() || selectedId == BUILTIN_LAYOUT_ID || !isValidImportedId(
+                selectedId
+            )
+        ) {
             return ResolvedControlLayout(loadBuiltInLayout(), directory = null, builtIn = true)
         }
         val dir = File(rootDir, selectedId)
@@ -342,13 +311,15 @@ internal class ControlLayoutStorage(
     private fun exportBuiltInZip(output: OutputStream) {
         ZipOutputStream(output).use { zos ->
             val layoutBytes = readBuiltInAssetOrNull("layout.json")
-                ?: ControlLayoutSerializer.encode(DefaultOverlayLayout.create()).toByteArray(Charsets.UTF_8)
+                ?: ControlLayoutSerializer.encode(DefaultOverlayLayout.create())
+                    .toByteArray(Charsets.UTF_8)
             zos.putNextEntry(ZipEntry("layout.json"))
             zos.write(layoutBytes)
             zos.closeEntry()
 
             for ((relPath, fallbackSvg) in DefaultOverlayLayout.DEFAULT_SVG_ICONS) {
-                val iconBytes = readBuiltInAssetOrNull(relPath) ?: fallbackSvg.toByteArray(Charsets.UTF_8)
+                val iconBytes =
+                    readBuiltInAssetOrNull(relPath) ?: fallbackSvg.toByteArray(Charsets.UTF_8)
                 zos.putNextEntry(ZipEntry(relPath))
                 zos.write(iconBytes)
                 zos.closeEntry()
@@ -359,7 +330,8 @@ internal class ControlLayoutStorage(
     private fun readBuiltInAssetOrNull(relativePath: String): ByteArray? {
         val assets = assetManager ?: return null
         return runCatching {
-            assets.open("${DefaultOverlayLayout.DEFAULT_ASSET_DIR}/$relativePath").use { it.readBytes() }
+            assets.open("${DefaultOverlayLayout.DEFAULT_ASSET_DIR}/$relativePath")
+                .use { it.readBytes() }
         }.getOrNull()
     }
 
@@ -444,10 +416,11 @@ internal class ControlLayoutStorage(
         val jsonFiles = dir.listFiles { child ->
             val p = child.toPath()
             Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS) &&
-                !Files.isSymbolicLink(p) &&
-                child.extension.equals("json", ignoreCase = true)
+                    !Files.isSymbolicLink(p) &&
+                    child.extension.equals("json", ignoreCase = true)
         } ?: return null
-        jsonFiles.firstOrNull { it.name.equals("layout.json", ignoreCase = true) }?.let { return it }
+        jsonFiles.firstOrNull { it.name.equals("layout.json", ignoreCase = true) }
+            ?.let { return it }
         return jsonFiles.singleOrNull()
     }
 
@@ -467,7 +440,8 @@ internal class ControlLayoutStorage(
         val rootJsonKeys = keys.filter {
             it.size == 1 && it[0].endsWith(".json", ignoreCase = true)
         }
-        rootJsonKeys.firstOrNull { it[0].equals("layout.json", ignoreCase = true) }?.let { return it }
+        rootJsonKeys.firstOrNull { it[0].equals("layout.json", ignoreCase = true) }
+            ?.let { return it }
         return rootJsonKeys.singleOrNull()
     }
 
@@ -477,7 +451,7 @@ internal class ControlLayoutStorage(
     private fun isZipArchive(bytes: ByteArray): Boolean {
         if (bytes.size < 4 || bytes[0] != 0x50.toByte() || bytes[1] != 0x4B.toByte()) return false
         return (bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()) ||
-            (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte())
+                (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte())
     }
 
     private fun decodeLayoutOrThrow(text: String): ControlLayout = try {
@@ -544,16 +518,6 @@ internal class ControlLayoutStorage(
         } catch (_: AtomicMoveNotSupportedException) {
             Files.move(source, target)
         }
-    }
-
-    private fun deleteTreeNoFollow(path: Path): Boolean {
-        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return false
-        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
-            path.toFile().listFiles()?.forEach { child ->
-                deleteTreeNoFollow(child.toPath())
-            }
-        }
-        return Files.deleteIfExists(path)
     }
 
     private fun toStored(

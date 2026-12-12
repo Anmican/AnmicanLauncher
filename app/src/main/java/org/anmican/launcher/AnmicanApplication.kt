@@ -6,6 +6,8 @@
 
 package org.anmican.launcher
 
+import org.anmican.launcher.components.ComponentSettings
+
 import android.app.Application
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,7 @@ class AnmicanApplication : Application() {
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
+    internal val componentSettings by lazy { ComponentSettings(noBackupFilesDir) }
     override fun onCreate() {
         super.onCreate()
         val processName = getProcessName()

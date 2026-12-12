@@ -13,7 +13,7 @@ Kotlin 源码位于 `src/main/java/org/anmican/launcher/`，可按下面的入�
 | 安装与修复 | [VersionInstallRepository](src/main/java/org/anmican/launcher/install/VersionInstallRepository.kt#L91) | [VersionResources.prepare](src/main/java/org/anmican/launcher/version/VersionResources.kt) → [DownloadEngine](src/main/java/org/anmican/launcher/download/DownloadEngine.kt) → [FileTransfer](src/main/java/org/anmican/launcher/download/FileTransfer.kt) |
 | 游戏启动 | [LauncherViewModel.launchGame](src/main/java/org/anmican/launcher/ui/LauncherViewModel.kt#L218) | [GameActivity.main](src/main/java/org/anmican/launcher/game/GameActivity.kt#L79) → [GameSession](src/main/java/org/anmican/launcher/game/GameSession.kt) → [GameLauncher](src/main/java/org/anmican/launcher/game/GameLauncher.kt) |
 | 路径与配置 | [GameDirectory](src/main/java/org/anmican/launcher/version/GameDirectory.kt) | [Settings](src/main/java/org/anmican/launcher/Settings.kt#L73) |
-| 组件导入与检测 | [JreComponentManager](src/main/java/org/anmican/launcher/components/jre/JreComponentManager.kt) / [VulkanComponentManager](src/main/java/org/anmican/launcher/components/vulkan/VulkanComponentManager.kt) | [组件管理页](src/main/java/org/anmican/launcher/ui/settings/ComponentManagementLayout.kt)、[独立检测服务](src/main/java/org/anmican/launcher/components/ComponentProbeService.kt) |
+| 组件导入与检测 | [JreComponentManager](src/main/java/org/anmican/launcher/components/jre/JreComponentManager.kt) / [VulkanComponentManager](src/main/java/org/anmican/launcher/components/vulkan/VulkanComponentManager.kt) | [组件管理页](src/main/java/org/anmican/launcher/ui/settings/ComponentManagementLayout.kt)、[独立检测服务](src/main/java/org/anmican/launcher/components/common/probe/ComponentProbeService.kt) |
 
 ## 界面与任务状态
 
@@ -32,12 +32,12 @@ Microsoft 登录使用授权码和 PKCE。Entra 应用注册的「身份验证�
 
 ### JRE 与 Vulkan 管理
 
-两个管理页共用安装记录和状态规则。JRE 位于 `noBackupFilesDir/jre/<ID>/`，导入的 Vulkan 驱动位于 `noBackupFilesDir/vulkan/<ID>/driver.so`。显示名称可修改，不改变路径或选择 ID。
+两个管理页共用安装记录和状态规则。JRE 位于 `noBackupFilesDir/jre/<ID>/`，导入的 Vulkan 驱动位于 `noBackupFilesDir/vulkan/<ID>.so`。显示名称可修改，不改变路径或选择 ID。
 系统 Vulkan 是不可删除的固定项目，随包 Turnip 存在时也显示为固定项目。导入 JRE 压缩包、单个 arm64 驱动 SO 或应用内置 JRE 后只完成基础校验，登记为“未检测”，不自动选择、不运行原生检测。
 
 点击未通过有效检测的项目会弹出“需要检测”对话框；确认后执行对应检测，通过后完成该次选择。单独点击“检测”只更新结果。检测失败、缺失、已失效或检测中的项目不能用于新的游戏启动。失败的安装项保留以供重试或删除。
 
-列表、元信息、选择和检测报告保存到 DataStore，进入页面或返回前台不全量扫描 JRE。手动“刷新”核对文件、摘要和检测有效性，不执行原生测试。系统或应用更新使旧结果失效。
+JRE 和 Vulkan 的注册信息、选择和成功检测结果写入 `noBackupFilesDir/components.json`。导入时登记组件，系统或应用更新使旧检测结果失效。
 导入直接写入最终 ID 目录；写入前登记“导入中”，成功后更新记录。JRE 解包时的文件整理在该目录内部完成，不设单独的等待检测暂存区。启动恢复时清理未完成导入和删除，未完成检测标记失败。
 JRE 和 Vulkan 均支持多项管理、改名、选择、删除、检测和查看报告；使用中的文件通过跨进程锁保护。
 
@@ -134,11 +134,9 @@ JRE、驱动和启动器配置仍保存在内部存储。需落盘的 JNI 库位
 
 ### 配置持久化与驱动选择
 
-配置使用[多进程 DataStore](src/main/java/org/anmican/launcher/Settings.kt)（JSON），
-保存在 `filesDir/settings.json`。
-保存玩家名、下载源、选中的本地实例 ID、导入的驱动、驱动选择与检测报告。
-组件只保存成功检测时的环境指纹和结构化数据。开始重测或刷新发现文件摘要变化时清空旧结果。只有当前环境下检测通过的项目能选择，系统驱动也没有例外。刷新或重测失败时保留原选择以展示原因，但阻止启动。
-游戏进程读取已提交的配置，不在启动时探测或自动换驱动。系统路径不加载 adrenotools，
+`filesDir/settings.json` 保存账号、下载源、选中的本地实例和全局游戏设置。
+只有当前环境下通过检测的 JRE 和已采集能力的 Vulkan 驱动可以选择，重测失败会阻止启动。
+游戏进程使用启动请求指明的 JRE 和驱动。系统路径不加载 adrenotools，
 仍通过游戏 Vulkan 入口保留横屏和后台渲染处理。启动器版本名或 Android 系统指纹变化后，组件需要重新检测。
 
 ## 安装与取消
@@ -214,7 +212,7 @@ JVM 准备失败以 JvmFailure 返回阶段、错误码和原因。检测/启动
 
 App 在启动前将选中驱动的已保存能力和实例的 Minecraft 基础版本交给 Vulkan 组件检查，缺少要求时会列出对应设备和能力。
 检测来自本地 `:componentProbe` 服务，能力与驱动身份保存在同一条组件记录中。
-打开游戏页前，启动器核对自定义驱动的 SHA-256，并传递驱动加载路径（系统驱动为 `null`）。游戏进程据此构造 `VulkanDriver`，按组件 ID 锁定驱动，通过 `VulkanRuntime.openDriver` 打开选定的 loader 并安装转发。
+打开游戏页前，启动器核对自定义驱动的 SHA-256，并传递驱动加载路径（系统驱动为 `null`）。游戏进程据此构造 `VulkanDriver`，按组件 ID 锁定已导入的驱动，通过 `VulkanRuntime.openDriver` 打开选定的 loader 并安装转发。
 
 [JvmArguments](src/main/java/org/anmican/launcher/game/launch/JvmArguments.kt) 将 LWJGL 的 Vulkan 库名设置为
 `libvulkan.so`。选择系统驱动时，SDL 和 LWJGL 通过 Android linker 取得平台 loader。
@@ -306,8 +304,8 @@ SDL3 的 Android glue 与 SO 由同一份上游 AAR 提供，APK 同时包含启
 ## 内置环境检测
 
 [JreComponentManager](src/main/java/org/anmican/launcher/components/jre/JreComponentManager.kt) 和 [VulkanComponentManager](src/main/java/org/anmican/launcher/components/vulkan/VulkanComponentManager.kt) 各自管理目录、导入、检测和恢复。任务在应用级协程中运行，Activity 重建后可以继续执行。导入可独立运行，原生检测由共用 ProbeClient 串行调度。
-[ComponentProbeClient](src/main/java/org/anmican/launcher/components/ComponentProbeClient.kt) 每次绑定一个新的 `:componentProbe` 进程，由非导出的 [ComponentProbeService](src/main/java/org/anmican/launcher/components/ComponentProbeService.kt) 测试明确指定的项目。
-JRE 检测实际加载并创建 JVM、核对版本；Vulkan 检测采集驱动能力，启动前按 Minecraft 基础版本检查兼容性。确认弹窗在实际运行外部代码前显示。
+[ComponentProbeClient](src/main/java/org/anmican/launcher/components/common/probe/ComponentProbeClient.kt) 每次绑定一个新的 `:componentProbe` 进程，由非导出的 [ComponentProbeService](src/main/java/org/anmican/launcher/components/common/probe/ComponentProbeService.kt) 测试明确指定的项目。
+JRE 检测实际加载并创建 JVM、核对版本。Vulkan 检测采集系统或指定自定义驱动的能力。确认弹窗在实际运行外部代码前显示。
 检测返回后结束测试进程；崩溃、连接失败和 90 秒超时均不能产生通过记录。下一次检测等待上一个进程退出，避免复用旧 JVM 或驱动状态。游戏仍在独立的 `:game` 进程运行。
 
 环境指纹包含系统信息和应用版本名，组件摘要由组件记录保存。启动入口读取已选组件的检测记录，游戏进程核对实际使用的文件。

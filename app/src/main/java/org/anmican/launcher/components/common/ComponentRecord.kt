@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.components.common
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -37,8 +36,7 @@ data class ComponentRecord<D : ComponentDetails>(
     val sha256: String? = null,
     val sizeBytes: Long = 0,
     val importedAt: Long = System.currentTimeMillis(),
-    // Ignore legacy "probe" entries that stored an outcome and text without a payload.
-    @SerialName("verifiedProbe") val probe: ProbeRecord? = null,
+    val probe: ProbeRecord? = null,
     val files: FileState = FileState.PRESENT,
     val fileProblem: String? = null,
     val operation: ComponentOperation? = null,

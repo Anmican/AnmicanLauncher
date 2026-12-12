@@ -28,7 +28,7 @@ internal object VulkanComponentProbe {
     ): JsonObject {
         val storage = VulkanDriverStorage(context.noBackupFilesDir)
         return storage.acquireUse(id).use {
-            val driver = source.resolveDriver(context, id, approvedSha256)
+            val driver = storage.resolveDriver(source, context, id, approvedSha256)
             val caps = VulkanProbe.inspect(context, driver)
             check(caps.collected) { caps.report(context) }
             caps.toPayload()

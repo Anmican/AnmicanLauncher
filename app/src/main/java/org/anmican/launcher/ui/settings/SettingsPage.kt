@@ -118,12 +118,6 @@ internal fun SettingsPage(
                 SettingsCategory.Controls -> importControlLayout
                 else -> ({})
             }
-            val onRefresh = when (category) {
-                SettingsCategory.Java -> vm::refreshJre
-                SettingsCategory.Vulkan -> vm::refreshVulkan
-                SettingsCategory.Controls -> layoutManager::refresh
-                else -> ({})
-            }
             PageHeader(true, 104) { roomy ->
                 if (roomy) {
                     FilledTonalButton(onClick = onImport, enabled = loaded && !busy) {
@@ -136,8 +130,10 @@ internal fun SettingsPage(
                         Icon(painterResource(R.drawable.ic_import), "导入")
                     }
                 }
-                IconButton(onClick = onRefresh, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_refresh), "刷新文件状态")
+                if (category == SettingsCategory.Controls) {
+                    IconButton(onClick = layoutManager::refresh, enabled = !busy) {
+                        Icon(painterResource(R.drawable.ic_refresh), "刷新文件状态")
+                    }
                 }
             }
         } else {

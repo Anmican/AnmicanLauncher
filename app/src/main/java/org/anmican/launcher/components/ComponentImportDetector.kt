@@ -32,6 +32,7 @@ internal class ComponentImportDetector(
             DriverBinary.matchesHeader(header) -> listOf(ComponentImportKind.VULKAN)
             JreArchive.matchesCompressionHeader(header) ->
                 if (JreArchive.hasTarHeader(input)) listOf(ComponentImportKind.JRE) else emptyList()
+
             else -> inspectJson(input)
         }
     }
@@ -72,7 +73,7 @@ internal class ComponentImportDetector(
 
     private fun isZip(header: ByteArray): Boolean =
         header.take(4) == listOf<Byte>(0x50, 0x4b, 3, 4) ||
-            header.take(4) == listOf<Byte>(0x50, 0x4b, 5, 6)
+                header.take(4) == listOf<Byte>(0x50, 0x4b, 5, 6)
 
     private fun InputStream.readPrefix(maximum: Int): ByteArray {
         val bytes = ByteArray(maximum)

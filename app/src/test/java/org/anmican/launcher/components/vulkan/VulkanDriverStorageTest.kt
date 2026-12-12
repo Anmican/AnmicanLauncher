@@ -21,7 +21,8 @@ class VulkanDriverStorageTest {
         assertThrows(IllegalArgumentException::class.java) {
             storage.importStream(byteArrayOf(1, 2).inputStream(), "broken")
         }
-        assertFalse(storage.file("broken").parentFile!!.exists())
+        assertFalse(storage.file("broken").exists())
+        assertEquals(temporary.root.resolve("vulkan/existing.so"), storage.file("existing"))
         assertArrayEquals(bytes, storage.file("existing").readBytes())
         assertFalse(storage.file("existing").parentFile!!.resolve(".importing").exists())
     }
@@ -31,12 +32,12 @@ class VulkanDriverStorageTest {
         val file = storage.file("driver-1")
         file.parentFile!!.mkdirs()
         file.writeText("driver")
-        storage.acquireUse("driver-1").use {
+        requireNotNull(storage.acquireUse("driver-1")).use {
             assertThrows(IllegalStateException::class.java) { storage.remove("driver-1") }
             assertTrue(file.isFile)
         }
         storage.remove("driver-1")
-        assertFalse(file.parentFile!!.exists())
+        assertFalse(file.exists())
     }
 
     @Test fun otherDriverCanBeRemovedWhileOneIsInUse() {
@@ -48,30 +49,30 @@ class VulkanDriverStorageTest {
         assertFalse(other.exists())
     }
 
+    @Test fun legacyDriverStillLoadsAndUsesTheSameDeletionGuard() {
+        val storage = VulkanDriverStorage(temporary.root)
+        val directory = temporary.newFolder("vulkan", "legacy")
+        val file = directory.resolve("driver.so").apply { writeText("old") }
+        assertEquals(file, storage.file("legacy"))
+        requireNotNull(storage.acquireUse("legacy")).use {
+            assertThrows(IllegalStateException::class.java) { storage.remove("legacy") }
+        }
+        storage.remove("legacy")
+        assertFalse(directory.exists())
+    }
+
+    @Test fun builtInDriversNeedNoLockFiles() {
+        val storage = VulkanDriverStorage(temporary.root)
+        assertNull(storage.acquireUse("vulkan:system"))
+        assertNull(storage.acquireUse("vulkan:bundled"))
+        assertTrue(temporary.root.listFiles()!!.isEmpty())
+    }
+
     @Test fun invalidIdsCannotEscapeDriverDirectory() {
         val storage = VulkanDriverStorage(temporary.root)
         listOf("", "..", "../outside", "a/b", "a\\b", "C:\\outside").forEach { id ->
             assertThrows(IllegalArgumentException::class.java) { storage.file(id) }
             assertThrows(IllegalArgumentException::class.java) { storage.remove(id) }
         }
-    }
-
-    @Test fun discoveryFindsOnlyCompleteDriverFilesInManagedDirectories() {
-        val storage = VulkanDriverStorage(temporary.root)
-        assertTrue(storage.discoverIds().isEmpty())
-
-        val existing = storage.file("manual-driver")
-        existing.parentFile!!.mkdirs()
-        existing.writeText("driver")
-        val pending = storage.file("unfinished")
-        pending.parentFile!!.mkdirs()
-        pending.writeText("driver")
-        pending.parentFile!!.resolve(".importing").createNewFile()
-        storage.file("empty").parentFile!!.mkdirs()
-        temporary.root.resolve("vulkan/unmanaged.so").writeText("driver")
-
-        assertEquals(listOf("manual-driver"), storage.discoverIds())
-        assertTrue(existing.delete())
-        assertTrue(storage.discoverIds().isEmpty())
     }
 }

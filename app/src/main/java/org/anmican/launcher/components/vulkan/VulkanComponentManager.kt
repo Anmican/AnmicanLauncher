@@ -10,102 +10,71 @@ import android.app.Application
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.components.common.operation.ComponentController
 import org.anmican.launcher.components.common.operation.ComponentOperations
-import org.anmican.launcher.components.common.operation.ComponentTasks
 import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import org.anmican.launcher.components.common.readFiles
-import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.utils.environmentFingerprint
+import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.DriverBinary
 import org.anmican.vulkan.KnownVulkanDrivers
+import org.anmican.vulkan.VulkanDriver
 import java.util.UUID
 
 internal class VulkanComponentManager private constructor(
-    private val app: Application,
-    tasks: TaskRegistry
+    private val app: AnmicanApplication,
 ) {
     private val storage = VulkanDriverStorage(app.noBackupFilesDir)
     private val environment = environmentFingerprint(app)
-    private val store = vulkanStore()
+    private val store = app.componentSettings.vulkan
     private val operations = ComponentOperations(store)
-    private val jobs = ComponentTasks(store, environment, tasks)
-    val state = jobs.state
+    private val controller = ComponentController(store, environment)
+    val state = controller.state
 
     init {
-        jobs.load(::syncCatalog)
+        controller.load(::initializeCatalog)
     }
 
-    private suspend fun syncCatalog() {
-        for (record in store.read().records.filter { it.operation != null }) {
-            try {
-                operations.recover(record) { deleteFiles(record) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                jobs.initializationProblem("未完成的 Vulkan 操作暂时无法清理，请退出游戏后刷新：${record.name}\n${error.message}")
-            }
+    private suspend fun initializeCatalog() {
+        operations.recoverPending(::deleteFiles) { record, error ->
+            controller.initializationProblem("未完成的 Vulkan 操作暂时无法清理，请退出游戏后重启启动器：${record.name}\n${error.message}")
         }
-        val previous = store.read().records.associateBy { it.id }
-        val records = scanCatalog().map { candidate ->
-            val record =
-                previous[candidate.id]?.takeIf { it.details == candidate.details } ?: candidate
-            if (record.operation == null) snapshot(record) else record
-        }
-        store.reconcile(records)
-    }
-
-    fun refresh() {
-        if (!state.value.loaded && !state.value.initializing) {
-            jobs.load(::syncCatalog)
-            return
-        }
-        jobs.run("正在核对组件文件") {
-            jobs.initializationProblem(null)
-            syncCatalog()
-            "操作完成"
+        store.register(VulkanRecord("vulkan:system", "系统 Vulkan", VulkanDetails(VulkanSource.SYSTEM)))
+        if (BundledVulkanDriver.find(app) != null) {
+            store.register(VulkanRecord("vulkan:bundled", "随包 Vulkan", VulkanDetails(VulkanSource.BUNDLED)))
+        } else {
+            store.remove("vulkan:bundled")
         }
     }
 
-    fun select(id: String) = jobs.run("正在选择") {
+    suspend fun prepareForLaunch(version: MinecraftVersion): Pair<String, VulkanDriver> {
+        val record = store.read().requireSelected(environment)
+        val caps = checkNotNull(record.probe?.vulkanCapabilities) { "请重新检测 Vulkan 驱动" }
+        MinecraftVulkanRequirements.check(version, caps)
+        return record.id to storage.acquireUse(record.id).use {
+            storage.resolveDriver(record.details.source, app, record.id, record.sha256)
+        }
+    }
+
+    fun select(id: String) = controller.run("正在选择") {
         store.select(id, environment)
         "操作完成"
     }
 
-    fun rename(id: String, name: String) = jobs.run("正在改名") {
+    fun rename(id: String, name: String) = controller.run("正在改名") {
         store.rename(id, name)
         "操作完成"
     }
 
-    fun remove(id: String) = jobs.run("正在删除") {
+    fun remove(id: String) = controller.run("正在删除") {
         val record = store.record(id)
         operations.delete(record) { deleteFiles(record) }
         "操作完成"
     }
 
-    private fun scanCatalog(): List<VulkanRecord> = buildList {
-        add(VulkanRecord("vulkan:system", "系统 Vulkan", VulkanDetails(VulkanSource.SYSTEM)))
-        if (BundledVulkanDriver.find(app) != null)
-            add(
-                VulkanRecord(
-                    "vulkan:bundled",
-                    "随包 Vulkan",
-                    VulkanDetails(VulkanSource.BUNDLED)
-                )
-            )
-        for (id in storage.discoverIds()) {
-            add(
-                VulkanRecord(
-                    id,
-                    "导入的 Vulkan 驱动 ($id)",
-                    VulkanDetails(VulkanSource.IMPORTED)
-                )
-            )
-        }
-    }
-
     fun importDriver(uri: Uri, approve: suspend (KnownVulkanDrivers.Identity) -> Boolean) =
-        jobs.run(
-            "正在导入", "导入 VULKAN · Vulkan 驱动",
+        controller.run(
+            "正在导入", startTask = { app.tasks.start("导入 VULKAN · Vulkan 驱动") },
         ) { progress ->
             val record = VulkanRecord(
                 UUID.randomUUID().toString(), "Vulkan 驱动", VulkanDetails(VulkanSource.IMPORTED),
@@ -122,11 +91,14 @@ internal class VulkanComponentManager private constructor(
             "导入完成，检测通过后才能选择使用。"
         }
 
-    fun testDriver(id: String, selectAfter: Boolean) = jobs.run("正在检测", probeId = id) {
+    fun testDriver(id: String, selectAfter: Boolean) = controller.run("正在检测", probeId = id) {
         storage.acquireUse(id).use {
             val checked = snapshot(store.record(id))
             operations.check(checked, environment, selectAfter) {
-                ComponentProbeClient.run(app, VulkanProbeRequest(checked.id, checked.details.source, checked.sha256))
+                ComponentProbeClient.run(
+                    app,
+                    VulkanProbeRequest(checked.id, checked.details.source, checked.sha256)
+                )
             }
         }
         "操作完成"
@@ -158,10 +130,7 @@ internal class VulkanComponentManager private constructor(
         @Volatile
         private var instance: VulkanComponentManager? = null
         fun get(app: Application): VulkanComponentManager = instance ?: synchronized(this) {
-            instance ?: VulkanComponentManager(
-                app,
-                (app as AnmicanApplication).tasks
-            ).also { instance = it }
+            instance ?: VulkanComponentManager(app as AnmicanApplication).also { instance = it }
         }
     }
 }

@@ -6,23 +6,17 @@
 
 package org.anmican.launcher.components.vulkan
 
-import org.anmican.launcher.components.common.ProbeRecord
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentRecord
+import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.operation.ComponentState
 import org.anmican.launcher.components.common.storage.ComponentCatalog
-import org.anmican.launcher.components.common.storage.ComponentStore
-import org.anmican.launcher.settings.Settings
 
 @Serializable
 data class VulkanDetails(
     val source: VulkanSource,
-    // Preserve the discriminator of the previously polymorphic settings format.
-    val type: String = "vulkan",
 ) : ComponentDetails {
-    init { require(type == "vulkan") }
     override val removable get() = source == VulkanSource.IMPORTED
     override fun isProbeCurrent(probe: ProbeRecord) = probe.vulkanCapabilities?.collected == true
 }
@@ -32,6 +26,8 @@ typealias VulkanSettingsData = ComponentCatalog<VulkanDetails>
 
 internal typealias VulkanState = ComponentState<VulkanDetails>
 
-internal fun vulkanStore() = ComponentStore(Settings.data.map { it.vulkan }) { update ->
-    Settings.updateData { it.copy(vulkan = update(it.vulkan)) }
+internal fun VulkanSettingsData.requireSelected(environment: String): VulkanRecord {
+    val record = checkNotNull(selected) { "请选择 Vulkan 驱动" }
+    check(record.canUse(environment)) { "请重新检测或选择 Vulkan 驱动" }
+    return record
 }

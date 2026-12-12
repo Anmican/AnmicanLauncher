@@ -30,7 +30,8 @@ import org.anmican.launcher.account.AccountType
 import org.anmican.launcher.game.GameActivity
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
-import org.anmican.launcher.game.launch.LaunchComponents
+import org.anmican.launcher.game.launch.RuntimeComponents
+import org.anmican.vulkan.VulkanDriver
 import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.components.natives.NativePackagesMissing
 import org.anmican.launcher.game.launch.OnlineGameSession
@@ -87,7 +88,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (it.message == message) it.copy(message = null) else it
     }
 
-    internal fun refreshJre() = jres.refresh()
     internal fun selectJre(id: String) = jres.select(id)
     internal fun renameJre(id: String, name: String) = jres.rename(id, name)
     internal fun removeJre(id: String) = jres.remove(id)
@@ -95,7 +95,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     internal fun installBundledJre(name: String) = jres.installBundled(name)
     internal fun importJre(uri: android.net.Uri, name: String) = jres.importArchive(uri, name)
 
-    internal fun refreshVulkan() = vulkan.refresh()
     internal fun selectVulkan(id: String) = vulkan.select(id)
     internal fun renameVulkan(id: String, name: String) = vulkan.rename(id, name)
     internal fun removeVulkan(id: String) = vulkan.remove(id)
@@ -305,7 +304,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val app = getApplication<Application>()
                 val settings = Settings.data.first()
-                val jreId = checkNotNull(settings.jre.selectedId) { "请先选择可用 JRE" }
                 val account = checkNotNull(settings.account.selected) { "请先选择可用的游戏账号" }
                 withContext(Dispatchers.IO) {
                     val root = GameDirectory.resolve(app, settings.version.gameDirectory)
@@ -317,11 +315,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         val gameSettings = GameSettings.resolve(overrides, settings.game)
                         val version = instance.requireVersion()
                         val natives = app.runtimeNativePackages().select(version)
-                        val components = LaunchComponents.checkForLaunch(
-                            app, settings, jreId,
-                            version.javaVersion?.majorVersion ?: 25,
+                        val jreId = jres.prepareForLaunch(version.javaVersion?.majorVersion ?: 25)
+                        val (driverId, driver) = vulkan.prepareForLaunch(
                             checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { "无法识别 Minecraft 版本" }
-                        ).copy(nativePackageIds = natives.ids)
+                        )
+                        val components = RuntimeComponents(jreId, driverId, (driver as? VulkanDriver.Custom)?.path, natives.ids)
                         mutableState.update { it.copy(launchProgress = "校验游戏文件") }
                         val files = instance.files()
                         val issues = mutableListOf<ResourceVerificationIssue>()

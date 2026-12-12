@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.components.natives
 
-import org.anmican.launcher.version.metadata.VersionRuleContext
 import android.content.Context
 import android.content.res.AssetManager
 import android.os.Build
@@ -15,10 +14,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
+import org.anmican.launcher.components.common.storage.ComponentStorage
+import org.anmican.launcher.components.common.storage.withStagingDirectory
+import org.anmican.launcher.utils.writeAtomically
 import org.anmican.launcher.download.HashAlgorithm
 import org.anmican.launcher.version.metadata.MavenLibrary
 import org.anmican.launcher.version.metadata.VersionJson
+import org.anmican.launcher.version.metadata.VersionRuleContext
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.InputStream
@@ -26,7 +28,6 @@ import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.zip.ZipFile
 
 internal fun Context.runtimeNativePackages() = RuntimeNativePackages(
@@ -75,7 +76,7 @@ internal object RuntimeNativeLibraries {
 
 internal class NativePackagesMissing(val requirements: List<String>) : IllegalStateException(
     "缺少适配的 Android 原生库。\n" +
-        requirements.joinToString("\n") + "\n请到设置 → 游戏原生库，导入适配的 ZIP 后再启动。",
+            requirements.joinToString("\n") + "\n请到设置 → 游戏原生库，导入适配的 ZIP 后再启动。",
 )
 
 @Serializable
@@ -183,8 +184,8 @@ internal data class InstalledLibraryRecord(
     fun validate(expectedId: String, deviceApi: Int) {
         check(
             schemaVersion == NativePackageManifest.SCHEMA_VERSION &&
-                abi == NativePackageManifest.ABI &&
-                minAndroidApi in NativePackageManifest.MIN_API..deviceApi,
+                    abi == NativePackageManifest.ABI &&
+                    minAndroidApi in NativePackageManifest.MIN_API..deviceApi,
         ) { "已安装的原生库与当前设备不兼容" }
         check(sha256 == expectedId) { "原生库记录标识不匹配，请重新导入" }
         NativePackageManifest.validateLibraryFields(
@@ -202,7 +203,11 @@ internal data class InstalledLibraryRecord(
 }
 
 internal class RuntimeNativePackages(private val root: Path, private val deviceApi: Int) {
-    data class InstalledLibrary(val id: String, val directory: Path, val record: InstalledLibraryRecord) {
+    data class InstalledLibrary(
+        val id: String,
+        val directory: Path,
+        val record: InstalledLibraryRecord
+    ) {
         val file: Path get() = directory.resolve(record.filename)
         val installedAt: Long get() = record.installedAt
     }
@@ -220,19 +225,20 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
 
     data class Selection(
         val libraries: Map<String, InstalledLibrary>,
-        val requirements: Map<String, String>,
     ) {
         val all: List<InstalledLibrary> get() = libraries.values.distinctBy { it.id }
         val ids: List<String> get() = all.map { it.id }
         val directories: List<Path> get() = all.map { it.directory }.distinct()
         val jna: InstalledLibrary? get() = libraries[RuntimeNativeLibraries.JNA]
         val lwjglDirectories: List<Path>
-            get() = libraries.filterKeys { it in RuntimeNativeLibraries.lwjgl }.values.map { it.directory }.distinct()
+            get() = libraries.filterKeys { it in RuntimeNativeLibraries.lwjgl }.values.map { it.directory }
+                .distinct()
 
         fun libraryPath(artifact: String): Path = libraries.getValue(artifact).file
     }
 
-    fun bundledArchives(assets: AssetManager): List<String> = bundledArchiveNames(assets.list(ASSETS_DIR))
+    fun bundledArchives(assets: AssetManager): List<String> =
+        bundledArchiveNames(assets.list(ASSETS_DIR))
 
     fun installBundled(assets: AssetManager, fileName: String): ImportResult {
         require(fileName in bundledArchives(assets)) { "未找到内置原生库：$fileName" }
@@ -242,7 +248,12 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
     fun installed(): List<InstalledLibrary> {
         if (!Files.isDirectory(root)) return emptyList()
         return Files.newDirectoryStream(root).use { paths ->
-            paths.filter { NativePackageManifest.SHA256.matches(it.fileName.toString()) && Files.isDirectory(it, NOFOLLOW_LINKS) }
+            paths.filter {
+                NativePackageManifest.SHA256.matches(it.fileName.toString()) && Files.isDirectory(
+                    it,
+                    NOFOLLOW_LINKS
+                )
+            }
                 .filterNot { Files.exists(it.resolve(".importing")) }
                 .filter { Files.isRegularFile(it.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) }
                 .mapNotNull { runCatching { read(it.fileName.toString()) }.getOrNull() }
@@ -258,17 +269,16 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         }
     }
 
-    private fun installArchive(input: InputStream): ImportResult {
-        Files.createDirectories(root)
-        val temp = Files.createTempFile(root, ".upload-", ".zip")
-        val staging = Files.createTempDirectory(root, ".staging-")
-        try {
+    private fun installArchive(input: InputStream): ImportResult =
+        withStagingDirectory(root) { staging ->
+            val temp = staging.resolve("upload.zip")
             Files.newOutputStream(temp).use { output -> copyBounded(input, output, MAX_ARCHIVE) }
             val manifest = ZipFile(temp.toFile()).use { zip ->
                 val decoded = inspectArchive(zip)
                 // 全部条目校验通过后才写入正式存储目录，避免半成品残留。
                 for (library in decoded.libraries) {
-                    val entry = checkNotNull(zip.getEntry(library.path)) { "ZIP 中缺少 ${library.path}" }
+                    val entry =
+                        checkNotNull(zip.getEntry(library.path)) { "ZIP 中缺少 ${library.path}" }
                     require(entry.size == library.size) { "${library.path} 大小与清单不符" }
                     val staged = staging.resolve(library.sha256)
                     zip.getInputStream(entry).use { source ->
@@ -285,7 +295,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
             )
             val imported = manifest.libraries.map { library ->
                 val filename = RuntimeNativeLibraries.filenames.getValue(library.artifact)
-                val storage = directoryStorage(library.sha256)
+                val storage = storage(library.sha256)
                 val staged = staging.resolve(library.sha256)
                 val record = InstalledLibraryRecord(
                     schemaVersion = manifest.schemaVersion,
@@ -301,16 +311,17 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                     replaces = library.replaces,
                     installedAt = nextTimestamp++,
                 )
-                val recordBytes = json.encodeToString(InstalledLibraryRecord.serializer(), record).encodeToByteArray()
-                if (Files.isRegularFile(storage.home.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
-                    !Files.exists(storage.home.resolve(".importing"))
+                val recordBytes = json.encodeToString(InstalledLibraryRecord.serializer(), record)
+                    .encodeToByteArray()
+                if (Files.isRegularFile(storage.path.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
+                    !Files.exists(storage.path.resolve(".importing"))
                 ) {
                     storage.acquireUse().use {
-                        verifyBinary(storage.home.resolve(filename), library.sha256, library.size)
-                        writeAtomic(storage.home.resolve(LIBRARY_RECORD), recordBytes)
+                        verifyBinary(storage.path.resolve(filename), library.sha256, library.size)
+                        storage.path.resolve(LIBRARY_RECORD).writeAtomically(recordBytes)
                     }
                 } else {
-                    storage.create { home ->
+                    storage.createDirectory { home ->
                         val destination = home.resolve(filename)
                         Files.move(staged, destination)
                         verifyBinary(destination, library.sha256, library.size)
@@ -324,30 +335,27 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
             val replacements = installed()
                 .filter { it.id !in importedIds }
                 .mapNotNull { candidate ->
-                    val replacing = imported.firstOrNull { candidate.id in it.record.replaces?.sha256.orEmpty() }
-                        ?: return@mapNotNull null
+                    val replacing =
+                        imported.firstOrNull { candidate.id in it.record.replaces?.sha256.orEmpty() }
+                            ?: return@mapNotNull null
                     ReplacementSuggestion(
                         obsolete = candidate,
                         replacedBy = replacing,
                         reason = checkNotNull(replacing.record.replaces).reason,
                     )
                 }
-            return ImportResult(imported, replacements)
-        } finally {
-            Files.deleteIfExists(temp)
-            ComponentDirectoryStorage.deleteTree(staging)
+            ImportResult(imported, replacements)
         }
-    }
 
     fun remove(id: String) {
         synchronized(mutations) {
-            directoryStorage(id).remove()
+            storage(id).remove()
             revision.update { it + 1 }
         }
     }
 
-    fun select(version: VersionJson, expectedIds: List<String>? = null): Selection {
-        val candidates = expectedIds?.map(::read) ?: installed()
+    fun select(version: VersionJson): Selection {
+        val candidates = installed()
         val requirements = RuntimeNativeLibraries.requirements(version)
         val resolved = linkedMapOf<String, InstalledLibrary>()
         val missing = mutableListOf<String>()
@@ -359,14 +367,20 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
             else missing += "$artifact:$requiredVersion"
         }
         if (missing.isNotEmpty()) throw NativePackagesMissing(missing)
-        return Selection(resolved, requirements)
+        return Selection(resolved)
+    }
+
+    /** Reopen exactly the libraries chosen by the launcher, in classpath order. */
+    fun loadSelected(ids: List<String>): Selection {
+        val libraries = ids.map(::read).associateBy { it.record.artifact }
+        check(libraries.size == ids.size) { "原生库选择包含重复坐标" }
+        return Selection(libraries)
     }
 
     fun acquireForLaunch(library: InstalledLibrary): AutoCloseable {
-        val lease = directoryStorage(library.id).acquireUse()
+        val lease = storage(library.id).acquireUse()
         try {
-            val loaded = read(library.id)
-            verifyBinary(loaded.file, loaded.record.sha256, loaded.record.size)
+            verifyBinary(library.file, library.record.sha256, library.record.size)
             return lease
         } catch (error: Throwable) {
             runCatching { lease.close() }.exceptionOrNull()?.let(error::addSuppressed)
@@ -375,20 +389,28 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
     }
 
     private fun read(id: String): InstalledLibrary {
-        val home = directoryStorage(id).home
+        val home = storage(id).path
         val path = home.resolve(LIBRARY_RECORD)
-        check(!Files.exists(home.resolve(".importing")) && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
+        check(
+            !Files.exists(home.resolve(".importing")) && Files.isRegularFile(
+                path,
+                NOFOLLOW_LINKS
+            )
+        ) {
             "原生库组件已移除或尚未导入完成，请重新启动"
         }
         check(Files.size(path) in 1..MAX_MANIFEST) { "原生库记录大小无效" }
-        val record = json.decodeFromString(InstalledLibraryRecord.serializer(), Files.readAllBytes(path).decodeToString())
+        val record = json.decodeFromString(
+            InstalledLibraryRecord.serializer(),
+            Files.readAllBytes(path).decodeToString()
+        )
         record.validate(id, deviceApi)
         return InstalledLibrary(id, home, record)
     }
 
-    private fun directoryStorage(id: String): ComponentDirectoryStorage {
+    private fun storage(id: String): ComponentStorage {
         require(NativePackageManifest.SHA256.matches(id)) { "原生库组件标识无效" }
-        return ComponentDirectoryStorage(root.resolve(id))
+        return ComponentStorage(root.resolve(id))
     }
 
     fun inspectArchive(zip: ZipFile): NativePackageManifest {
@@ -401,32 +423,23 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
     }
 
     private fun decodeManifest(raw: ByteArray): NativePackageManifest =
-        json.decodeFromString(NativePackageManifest.serializer(), raw.decodeToString()).also { it.validate(deviceApi) }
+        json.decodeFromString(NativePackageManifest.serializer(), raw.decodeToString())
+            .also { it.validate(deviceApi) }
 
     private fun verifyBinary(path: Path, expectedSha256: String, expectedSize: Long) {
         check(
             Files.isRegularFile(path, NOFOLLOW_LINKS) &&
-                Files.size(path) == expectedSize &&
-                HashAlgorithm.SHA256.matches(path.toFile(), expectedSha256),
+                    Files.size(path) == expectedSize &&
+                    HashAlgorithm.SHA256.matches(path.toFile(), expectedSha256),
         ) { "原生库中的 ${path.fileName} 校验失败，请重新导入" }
         Files.newInputStream(path).use { stream ->
             val header = ByteArray(20)
             DataInputStream(stream).readFully(header)
             check(
                 header.take(6) == listOf<Byte>(0x7f, 0x45, 0x4c, 0x46, 2, 1) &&
-                    header[16] == 3.toByte() && header[17] == 0.toByte() &&
-                    header[18] == 0xb7.toByte() && header[19] == 0.toByte(),
+                        header[16] == 3.toByte() && header[17] == 0.toByte() &&
+                        header[18] == 0xb7.toByte() && header[19] == 0.toByte(),
             ) { "${path.fileName} 不是 ARM64 ELF 动态库" }
-        }
-    }
-
-    private fun writeAtomic(target: Path, bytes: ByteArray) {
-        val temporary = Files.createTempFile(target.parent, ".${target.fileName}-", ".tmp")
-        try {
-            Files.write(temporary, bytes)
-            Files.move(temporary, target, REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(temporary)
         }
     }
 
@@ -445,8 +458,8 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
             entries.orEmpty()
                 .filter { name ->
                     name.isNotBlank() &&
-                        name.lowercase().endsWith(".zip") &&
-                        name.none { it in "/\\:" || it.isISOControl() }
+                            name.lowercase().endsWith(".zip") &&
+                            name.none { it in "/\\:" || it.isISOControl() }
                 }
                 .sorted()
 
