@@ -22,34 +22,38 @@ import java.util.Properties
 
 class ReleaseSigningPlugin : Plugin<Project> {
     override fun apply(project: Project) = with(project) {
-        val signingFile = layout.projectDirectory.file("keystore.properties")
-        val signing = Properties().apply {
-            providers.fileContents(signingFile).asText.orNull?.reader()?.use { load(it) }
+        fun loadProperties(fileName: String): Properties {
+            val propsFile = layout.projectDirectory.file(fileName)
+            return Properties().apply {
+                providers.fileContents(propsFile).asText.orNull?.reader()?.use { load(it) }
+            }
         }
 
         fun envValue(name: String) =
             providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
 
-        fun propValue(key: String) = signing.getProperty(key)?.takeIf { it.isNotBlank() }
+        fun Properties.propValue(key: String) = getProperty(key)?.takeIf { it.isNotBlank() }
 
-        val keystoreBase64 = envValue("KEYSTORE_BASE64")
-        val decodedKeystore: File? = keystoreBase64?.let { encoded ->
-            val target = layout.buildDirectory.file("release-signing/keystore.p12").get().asFile
+        fun decodeBase64Keystore(envName: String, relativeOutputPath: String): File? {
+            val encoded = envValue(envName) ?: return null
+            val target = layout.buildDirectory.file(relativeOutputPath).get().asFile
             target.parentFile.mkdirs()
             target.writeBytes(Base64.getMimeDecoder().decode(encoded.trim()))
-            target
+            return target
         }
 
+        val signing = loadProperties("keystore.properties")
+        val decodedKeystore = decodeBase64Keystore("KEYSTORE_BASE64", "release-signing/keystore.p12")
         val store: File? = decodedKeystore
             ?: envValue("KEYSTORE_FILE")?.let { file(it) }
-            ?: propValue("storeFile")?.let { file(it) }
-        val releaseStorePassword = envValue("KEYSTORE_STORE_PASSWORD") ?: propValue("storePassword")
-        val alias = envValue("KEYSTORE_KEY_ALIAS") ?: propValue("keyAlias")
+            ?: signing.propValue("storeFile")?.let { file(it) }
+        val releaseStorePassword = envValue("KEYSTORE_STORE_PASSWORD") ?: signing.propValue("storePassword")
+        val alias = envValue("KEYSTORE_KEY_ALIAS") ?: signing.propValue("keyAlias")
         val releaseKeyPassword = envValue("KEYSTORE_KEY_PASSWORD")
-            ?: propValue("keyPassword")
+            ?: signing.propValue("keyPassword")
             ?: releaseStorePassword
         val releaseStoreType = envValue("KEYSTORE_STORE_TYPE")
-            ?: propValue("storeType")
+            ?: signing.propValue("storeType")
             ?: if (decodedKeystore != null) "PKCS12" else null
         val signingError = when {
             store == null || releaseStorePassword == null || alias == null ->
@@ -63,13 +67,32 @@ class ReleaseSigningPlugin : Plugin<Project> {
                 failureMessage.set(signingError)
             }
 
-        for (path in listOf(":app", ":vulkanprobe")) {
-            val module = project(path)
-            module.pluginManager.withPlugin("com.android.application") {
-                if (signingError == null) {
-                    val components =
-                        module.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
-                    components.finalizeDsl { android ->
+        val debugSigning = loadProperties("debug-keystore.properties")
+        val decodedDebugKeystore =
+            decodeBase64Keystore("DEBUG_KEYSTORE_BASE64", "debug-signing/debug.keystore")
+        val debugStore: File? = decodedDebugKeystore
+            ?: envValue("DEBUG_KEYSTORE_FILE")?.let { file(it) }
+            ?: debugSigning.propValue("storeFile")?.let { file(it) }
+        val debugStorePassword = envValue("DEBUG_KEYSTORE_STORE_PASSWORD")
+            ?: debugSigning.propValue("storePassword")
+            ?: "android"
+        val debugAlias = envValue("DEBUG_KEYSTORE_KEY_ALIAS")
+            ?: debugSigning.propValue("keyAlias")
+            ?: "androiddebugkey"
+        val debugKeyPassword = envValue("DEBUG_KEYSTORE_KEY_PASSWORD")
+            ?: debugSigning.propValue("keyPassword")
+            ?: debugStorePassword
+        val debugStoreType = envValue("DEBUG_KEYSTORE_STORE_TYPE")
+            ?: debugSigning.propValue("storeType")
+        val hasCustomDebugSigning = debugStore != null && debugStore.isFile
+
+        val app = project(":app")
+        app.pluginManager.withPlugin("com.android.application") {
+            if (signingError == null || hasCustomDebugSigning) {
+                val components =
+                    app.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+                components.finalizeDsl { android ->
+                    if (signingError == null) {
                         val release = android.signingConfigs.create("release") {
                             storeFile = store
                             storePassword = releaseStorePassword
@@ -79,10 +102,20 @@ class ReleaseSigningPlugin : Plugin<Project> {
                         }
                         android.buildTypes.getByName("release").signingConfig = release
                     }
+                    if (hasCustomDebugSigning) {
+                        val customDebug = android.signingConfigs.create("customDebug") {
+                            storeFile = debugStore
+                            storePassword = debugStorePassword
+                            keyAlias = debugAlias
+                            keyPassword = debugKeyPassword
+                            storeType = debugStoreType
+                        }
+                        android.buildTypes.getByName("debug").signingConfig = customDebug
+                    }
                 }
-                module.tasks.matching { it.name == "packageRelease" }.configureEach {
-                    dependsOn(requireReleaseSigning)
-                }
+            }
+            app.tasks.matching { it.name == "packageRelease" }.configureEach {
+                dependsOn(requireReleaseSigning)
             }
         }
     }

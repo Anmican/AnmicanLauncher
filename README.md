@@ -26,7 +26,7 @@ See the [player guide](docs/player-guide.md) for more help. The detailed guides 
 | Android | 11 or later | ARM64 (`arm64-v8a`) |
 | Minecraft Java Edition | Stable releases from 26.3 | Minecraft introduced Vulkan in 26.2 and switched from GLFW to SDL3 in 26.3, making Android integration easier. |
 | Java | 25 | Required since Minecraft 26.1. |
-| Vulkan | Compatible GPU and driver | Test the system driver with [VulkanProbe](vulkanprobe/README.md) before installing. |
+| Vulkan | Compatible GPU and driver | Check the system driver or a custom driver under **Settings → Vulkan drivers**. |
 
 The maintainer has only tested Snapdragon devices. Mali GPUs are untested. PanVK Kbase may be an option on some devices. Please open an issue if you encounter problems.
 
@@ -64,7 +64,6 @@ See the [build and distribution guide](build-logic/README.md#构建与分发) an
 | [app](app/README.md) | Launcher UI, version installation and game startup |
 | [lib-jre](lib-jre/README.md) | Runtime extraction, validation and JVM startup |
 | [lib-vulkan](lib-vulkan/README.md) | Vulkan driver loading and compatibility checks |
-| [vulkanprobe](vulkanprobe/README.md) | Standalone device and driver checks |
 
 ### How the modules work together
 

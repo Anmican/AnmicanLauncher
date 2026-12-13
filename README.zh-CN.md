@@ -31,7 +31,7 @@
 
 - 启动器目前最低支持 Android 11
 - 启动器暂不支持测试版
-- Vulkan 兼容性取决于设备与驱动，可先使用独立的 [VulkanProbe](vulkanprobe/README.md) 检测系统驱动
+- Vulkan 兼容性取决于设备与驱动，可在启动器「设置 → Vulkan 驱动」中检测系统或自定义驱动
 
 > 作者目前只测试过骁龙设备，尚未验证 Mali GPU 的兼容性。部分设备或许可使用 PanVK Kbase。如遇问题，欢迎提交 Issue。
 
@@ -74,7 +74,6 @@ Turnip 默认单独分发。
 | [app](app/README.md)                 | 启动器界面、版本安装与游戏启动 |
 | [lib-jre](lib-jre/README.md)         | Java 运行环境与 JVM 启动支持   |
 | [lib-vulkan](lib-vulkan/README.md)   | Vulkan 驱动加载与兼容性检测    |
-| [vulkanprobe](vulkanprobe/README.md) | 独立的设备与驱动检测工具       |
 
 阅读代码可先从各模块 README 的「代码导航」进入。
 
