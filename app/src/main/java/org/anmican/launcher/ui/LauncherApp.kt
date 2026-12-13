@@ -133,6 +133,11 @@ fun LauncherApp(
                     taskRegistry::acknowledge,
                     taskRegistry::reopenModal,
                 ) { task ->
+                    if (task.state is TaskState.Paused && installationVm.canContinueOnMetered(task.id)) {
+                        androidx.compose.material3.TextButton(
+                            onClick = { installationVm.continueOnMetered(task.id) },
+                        ) { Text(stringResource(R.string.continue_on_metered)) }
+                    }
                     val log = task.installLog()
                     val directory = log?.directory
                     if (task.state is TaskState.Failed && directory != null &&

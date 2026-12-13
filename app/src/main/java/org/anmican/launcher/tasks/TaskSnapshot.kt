@@ -12,6 +12,7 @@ value class TaskId(val value: Long)
 sealed interface TaskState {
     data class PendingConfirmation(val message: String? = null) : TaskState
     data class Running(val message: String? = null, val fraction: Float? = null) : TaskState
+    data class Paused(val message: String? = null, val fraction: Float? = null) : TaskState
     data class Cancelling(val message: String? = null, val fraction: Float? = null) : TaskState
     sealed interface Finished : TaskState {
         val message: String

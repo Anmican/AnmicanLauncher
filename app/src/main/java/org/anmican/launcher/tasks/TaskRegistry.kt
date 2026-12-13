@@ -103,6 +103,48 @@ class TaskRegistry(
             }
         }
 
+    internal fun pause(
+        id: TaskId,
+        message: String? = null,
+        fraction: Float? = null,
+        reopenModal: Boolean = false,
+    ): Boolean = synchronized(lock) {
+        require(fraction == null || fraction.isFinite() && fraction in 0f..1f)
+        var reopened = false
+        mutable.value = mutable.value.map { task ->
+            if (task.id != id) task else {
+                val (prevMessage, prevFraction) = when (val current = task.state) {
+                    is TaskState.Running -> current.message to current.fraction
+                    is TaskState.Paused -> current.message to current.fraction
+                    else -> return@map task
+                }
+                val nextVisible = if (reopenModal && task.modal != null) true else task.modalVisible
+                reopened = nextVisible && !task.modalVisible
+                task.copy(
+                    state = TaskState.Paused(message ?: prevMessage, fraction ?: prevFraction),
+                    modalVisible = nextVisible,
+                )
+            }
+        }
+        reopened
+    }
+
+    internal fun resume(id: TaskId, message: String? = null, fraction: Float? = null) =
+        synchronized(lock) {
+            require(fraction == null || fraction.isFinite() && fraction in 0f..1f)
+            mutable.value = mutable.value.map { task ->
+                val paused = task.state as? TaskState.Paused
+                if (task.id != id || paused == null) task else {
+                    task.copy(
+                        state = TaskState.Running(
+                            message ?: paused.message,
+                            fraction ?: paused.fraction,
+                        )
+                    )
+                }
+            }
+        }
+
     internal fun finish(id: TaskId, result: (Long) -> TaskState.Finished) = synchronized(lock) {
         val current = mutable.value.firstOrNull { it.id == id } ?: return@synchronized
         if (current.finished) return@synchronized
@@ -117,19 +159,23 @@ class TaskRegistry(
     }
 
     fun requestCancel(id: TaskId) {
-        val cancel = synchronized(lock) {
+        val (cancel, wasPaused) = synchronized(lock) {
             val task = mutable.value.firstOrNull { it.id == id } ?: return
-            val running = task.state as? TaskState.Running ?: return
+            val (message, fraction, paused) = when (val current = task.state) {
+                is TaskState.Running -> Triple(current.message, current.fraction, false)
+                is TaskState.Paused -> Triple(current.message, current.fraction, true)
+                else -> return
+            }
             val callback = cancellations.remove(id) ?: return
             mutable.value = mutable.value.map {
                 if (it.id == id) it.copy(
                     state = TaskState.Cancelling(
-                        running.message,
-                        running.fraction
+                        message,
+                        fraction
                     ), cancellable = false
                 ) else it
             }
-            callback
+            callback to paused
         }
         // Never call business code under the registry lock. The owner reports its actual terminal result.
         try {
@@ -141,10 +187,18 @@ class TaskRegistry(
                 cancellations[id] = cancel
                 mutable.value = mutable.value.map {
                     if (it.id == id) it.copy(
-                        state = TaskState.Running(
-                            appString(R.string.cancellation_failed, error.message),
-                            cancelling.fraction
-                        ), cancellable = true
+                        state = if (wasPaused) {
+                            TaskState.Paused(
+                                appString(R.string.cancellation_failed, error.message),
+                                cancelling.fraction
+                            )
+                        } else {
+                            TaskState.Running(
+                                appString(R.string.cancellation_failed, error.message),
+                                cancelling.fraction
+                            )
+                        },
+                        cancellable = true
                     ) else it
                 }
             }
@@ -162,6 +216,15 @@ class TaskHandle internal constructor(private val registry: TaskRegistry, val id
 
     fun update(message: String? = null, fraction: Float? = null, stage: String? = null) =
         registry.update(id, message, fraction, stage)
+
+    fun pause(
+        message: String? = null,
+        fraction: Float? = null,
+        reopenModal: Boolean = false,
+    ): Boolean = registry.pause(id, message, fraction, reopenModal)
+
+    fun resume(message: String? = null, fraction: Float? = null) =
+        registry.resume(id, message, fraction)
 
     fun succeed(message: String = appString(R.string.done)) =
         registry.finish(id) { TaskState.Succeeded(message, it) }
