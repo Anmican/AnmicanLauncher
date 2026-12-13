@@ -63,26 +63,24 @@ class ReleaseSigningPlugin : Plugin<Project> {
                 failureMessage.set(signingError)
             }
 
-        for (path in listOf(":app", ":vulkanprobe")) {
-            val module = project(path)
-            module.pluginManager.withPlugin("com.android.application") {
-                if (signingError == null) {
-                    val components =
-                        module.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
-                    components.finalizeDsl { android ->
-                        val release = android.signingConfigs.create("release") {
-                            storeFile = store
-                            storePassword = releaseStorePassword
-                            keyAlias = alias
-                            keyPassword = releaseKeyPassword
-                            storeType = releaseStoreType
-                        }
-                        android.buildTypes.getByName("release").signingConfig = release
+        val app = project(":app")
+        app.pluginManager.withPlugin("com.android.application") {
+            if (signingError == null) {
+                val components =
+                    app.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+                components.finalizeDsl { android ->
+                    val release = android.signingConfigs.create("release") {
+                        storeFile = store
+                        storePassword = releaseStorePassword
+                        keyAlias = alias
+                        keyPassword = releaseKeyPassword
+                        storeType = releaseStoreType
                     }
+                    android.buildTypes.getByName("release").signingConfig = release
                 }
-                module.tasks.matching { it.name == "packageRelease" }.configureEach {
-                    dependsOn(requireReleaseSigning)
-                }
+            }
+            app.tasks.matching { it.name == "packageRelease" }.configureEach {
+                dependsOn(requireReleaseSigning)
             }
         }
     }
