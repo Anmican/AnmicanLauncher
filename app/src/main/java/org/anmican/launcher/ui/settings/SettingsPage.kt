@@ -589,6 +589,31 @@ internal fun DownloadSourceSettings() {
                 }
             }
         }
+        Panel {
+            Text(stringResource(R.string.download_network), style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.warn_on_metered_network), Modifier.weight(1f))
+                Switch(
+                    checked = state.download.warnOnMeteredNetwork,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            Settings.updateData {
+                                it.copy(
+                                    download = it.download.copy(
+                                        warnOnMeteredNetwork = enabled
+                                    )
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+            Text(
+                stringResource(R.string.warn_on_metered_network_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         LanguageSettings()
         Spacer(Modifier.height(4.dp))
     }

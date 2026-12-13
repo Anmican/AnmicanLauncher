@@ -17,6 +17,7 @@ import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.DownloadHandle
 import org.anmican.launcher.download.DownloadItem
+import org.anmican.launcher.download.DownloadNetworkGuard
 import org.anmican.launcher.download.DownloadProgress
 import org.anmican.launcher.download.DownloadResult
 import org.anmican.launcher.download.DownloadTask
@@ -31,6 +32,7 @@ class DownloadSession(
     val onPhase: (InstallPhase) -> Unit = {},
     val onDownloadProgress: (DownloadProgress) -> Unit = {},
     private val engine: DownloadEngine = DownloadEngine.shared,
+    private val networkGuard: DownloadNetworkGuard? = null,
 ) {
     @Volatile
     private var activeDownload: DownloadHandle? = null
@@ -39,6 +41,10 @@ class DownloadSession(
 
     fun cancel() {
         cancelRequested.set(true); activeDownload?.cancel()
+    }
+
+    fun resumeFromMeteredApproval() {
+        activeDownload?.let(engine::resumeFromMeteredApproval)
     }
 
     fun checkActive() {
@@ -76,7 +82,7 @@ class DownloadSession(
 
     suspend fun download(task: DownloadTask): DownloadResult = coroutineScope {
         checkActive()
-        val handle = engine.submit(task, onLog)
+        val handle = engine.submit(task, onLog, networkGuard)
         activeDownload = handle
         handle.start()
         if (cancelled) handle.cancel()

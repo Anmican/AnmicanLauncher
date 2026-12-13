@@ -23,6 +23,7 @@ data class DownloadSources(
     val game: DownloadSource,
     val fabric: DownloadSource,
     val neoForge: DownloadSource,
+    val warnOnMeteredNetwork: Boolean = true,
 ) {
     fun resolve(original: String): String {
         val url = original.toHttpUrlOrNull() ?: return original
