@@ -26,7 +26,7 @@ class DistributionPlugin : Plugin<Project> {
             if (bundleVulkan) append("-withTurnip")
             append(".apk")
         }
-        val applications = mapOf(":app" to launcherApk, ":vulkanprobe" to "VulkanProbe.apk")
+        val applications = mapOf(":app" to launcherApk)
         val buildTypes = listOf("debug", "release")
 
         val standaloneComponents = buildList {
