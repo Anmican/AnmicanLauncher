@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavBackStack
 import kotlinx.serialization.json.Json
 import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.settings.SettingsRoute
+import org.anmican.launcher.ui.versions.ModDetailSource
 import org.anmican.launcher.ui.versions.VersionRoute
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -48,5 +49,26 @@ class LauncherNavigationTest {
 
         val restored = routeJson.decodeFromString<NavBackStack<Destination>>(routeJson.encodeToString(backStack))
         assertEquals(backStack.toList(), restored.toList())
+    }
+
+    @Test fun modDetailsRestoreAndReturnToTheirOriginatingList() {
+        val instanceId = "Fabric 1.21"
+        val localList = VersionRoute.Mods(instanceId)
+        val onlineList = VersionRoute.ModDownloads(instanceId)
+        val localDetail = VersionRoute.ModDetail(instanceId, ModDetailSource.Local("sodium.jar.disabled"))
+        val onlineDetail = VersionRoute.ModDetail(instanceId, ModDetailSource.Online("AANobbMI"))
+        val paths = listOf(
+            listOf(localList, localDetail),
+            listOf(localList, onlineList, onlineDetail),
+        )
+
+        for (path in paths) {
+            val backStack = NavBackStack<Destination>(HomeRoute.Overview)
+            path.forEach(backStack::openPage)
+            val restored = routeJson.decodeFromString<NavBackStack<Destination>>(routeJson.encodeToString(backStack))
+            assertEquals(path.last(), restored.last())
+            restored.back()
+            assertEquals(path[path.lastIndex - 1], restored.last())
+        }
     }
 }

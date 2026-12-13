@@ -51,7 +51,11 @@ class DownloadEngine(
 
     internal suspend fun fetchBytes(url: String): ByteArray {
         val resolved = sourceSettings()?.resolve(url) ?: url
-        val call = client.newCall(Request.Builder().url(resolved).build())
+        return fetchBytes(Request.Builder().url(resolved).build())
+    }
+
+    internal suspend fun fetchBytes(request: Request): ByteArray {
+        val call = client.newCall(request)
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -62,7 +66,7 @@ class DownloadEngine(
                 override fun onResponse(call: Call, response: Response) {
                     continuation.resumeWith(runCatching {
                         response.use {
-                            check(it.isSuccessful) { "HTTP ${it.code}：$resolved" }
+                            check(it.isSuccessful) { "HTTP ${it.code}：${request.url}" }
                             checkNotNull(it.body).bytes()
                         }
                     })

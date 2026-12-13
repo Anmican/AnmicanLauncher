@@ -7,7 +7,11 @@
 package org.anmican.launcher.ui.versions
 
 import androidx.compose.runtime.State
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.EntryProviderScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
@@ -18,6 +22,8 @@ import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.settings.InstanceSettingsPage
 import org.anmican.launcher.ui.settings.SettingsRoute
+import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.mods.InstanceMods
 
 internal sealed interface VersionRoute : Destination {
     override val primaryDestination get() = Overview
@@ -33,6 +39,24 @@ internal sealed interface VersionRoute : Destination {
 
     @Serializable
     data class LaunchSettings(val versionId: String) : VersionRoute
+
+    @Serializable
+    data class Mods(val versionId: String) : VersionRoute
+
+    @Serializable
+    data class ModDownloads(val versionId: String) : VersionRoute
+
+    @Serializable
+    data class ModDetail(val versionId: String, val source: ModDetailSource) : VersionRoute
+}
+
+@Serializable
+internal sealed interface ModDetailSource {
+    @Serializable
+    data class Local(val filename: String) : ModDetailSource
+
+    @Serializable
+    data class Online(val projectId: String) : ModDetailSource
 }
 
 internal val versionRouteSerializers = SerializersModule {
@@ -41,6 +65,9 @@ internal val versionRouteSerializers = SerializersModule {
         subclass(VersionRoute.Install::class)
         subclass(VersionRoute.LaunchSettings::class)
         subclass(VersionRoute.Manage::class)
+        subclass(VersionRoute.Mods::class)
+        subclass(VersionRoute.ModDownloads::class)
+        subclass(VersionRoute.ModDetail::class)
     }
 }
 
@@ -82,6 +109,29 @@ internal fun EntryProviderScope<Destination>.versionEntries(
     entry<VersionRoute.LaunchSettings> { route ->
         InstanceSettingsPage(route.versionId)
     }
+    entry<VersionRoute.Mods> { route ->
+        InstanceModDestination(state, route.versionId) { instance, manager ->
+            InstanceModsPage(
+                instance, manager,
+                onDownload = { onOpenPage(VersionRoute.ModDownloads(route.versionId)) },
+                onOpenMod = { mod ->
+                    onOpenPage(VersionRoute.ModDetail(route.versionId, ModDetailSource.Local(mod.filename)))
+                },
+            )
+        }
+    }
+    entry<VersionRoute.ModDownloads> { route ->
+        InstanceModDestination(state, route.versionId) { instance, manager ->
+            ModDownloadsPage(instance, manager) { projectId ->
+                onOpenPage(VersionRoute.ModDetail(route.versionId, ModDetailSource.Online(projectId)))
+            }
+        }
+    }
+    entry<VersionRoute.ModDetail> { route ->
+        InstanceModDestination(state, route.versionId) { instance, manager ->
+            ModDetailPage(instance, manager, route.source)
+        }
+    }
     entry<VersionRoute.Manage> { route ->
         ManageVersionPage(
             state = state,
@@ -90,7 +140,24 @@ internal fun EntryProviderScope<Destination>.versionEntries(
             installationVm = installationVm,
             onOpenTasks = onOpenTasks,
             onSettings = { onOpenPage(VersionRoute.LaunchSettings(it)) },
+            onMods = { onOpenPage(VersionRoute.Mods(it)) },
             onDeleted = { onDeleted(route) },
         )
     }
+}
+
+@Composable
+private fun InstanceModDestination(
+    state: LauncherUiState,
+    versionId: String,
+    content: @Composable (InstalledInstance, InstanceMods) -> Unit,
+) {
+    val instance = state.installedVersions.firstOrNull { it.id == versionId }
+    if (instance == null) {
+        ModPageHeader(if (state.scanningInstalled) "正在读取实例…" else "实例不可用")
+        return
+    }
+    val context = LocalContext.current.applicationContext
+    val manager = remember(context, instance) { InstanceMods(context, instance) }
+    key(instance.directory.toString()) { content(instance, manager) }
 }
