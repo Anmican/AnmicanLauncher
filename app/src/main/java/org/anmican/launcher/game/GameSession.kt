@@ -123,7 +123,7 @@ internal class GameSession(
             extractionDirectory,
             NativeLibraries.directPath(context, "libanmican_sdl_input.so"),
         )
-        val plan = LaunchPlanBuilder.build(files, windowSize, request, heap, runtime)
+        val plan = LaunchPlanBuilder(files).runtime(runtime).build(windowSize, request, heap)
         plan.notes.filter { it.contains("没有取值来源") }.forEach { Log.w(TAG, "[plan] $it") }
         return plan
     }

@@ -8,6 +8,7 @@ package org.anmican.launcher.game.launch
 
 import org.anmican.launcher.version.files.VersionFileResolver
 import org.anmican.launcher.version.GameInstance
+import org.anmican.launcher.version.loader.LoaderProfile
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
 import java.nio.file.Path
@@ -22,6 +23,7 @@ internal data class ResolvedGameVersion(
     val classpath: List<String>,
     val instanceId: String,
     val librariesDir: String? = null,
+    val launchProfile: LoaderProfile? = null,
 ) {
     fun requireClasspathFiles() {
         val missing = classpath.filterNot { java.nio.file.Files.isRegularFile(Path.of(it)) }
@@ -40,6 +42,7 @@ internal data class ResolvedGameVersion(
             val directory = instance.directory
             return ResolvedGameVersion(
                 version = version,
+                launchProfile = instance.launchProfile,
                 profile = profile,
                 gameDir = directory.toString(),
                 assetsDir = sharedRoot.resolve("assets").toString(),

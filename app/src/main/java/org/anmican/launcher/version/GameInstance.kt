@@ -14,7 +14,7 @@ import org.anmican.launcher.utils.writeAtomically
 import org.anmican.launcher.version.files.VersionFiles
 import org.anmican.launcher.version.loader.ModLoader
 import org.anmican.launcher.version.loader.ModLoaders
-import org.anmican.launcher.version.loader.VersionJsonMerge
+import org.anmican.launcher.version.loader.LoaderProfile
 import org.anmican.launcher.version.metadata.SupportedVersions
 import org.anmican.launcher.version.metadata.VersionJson
 
@@ -45,19 +45,6 @@ class GameInstance internal constructor(
             else -> null
         }
 
-        internal fun mergeProfile(vanilla: JsonObject, profile: JsonObject, loader: ModLoader): JsonObject {
-            val base = VersionJson.fromJsonObject(vanilla)
-            val overlay = VersionJson.fromJsonObject(profile)
-            require(base.id != null && overlay.inheritsFrom == base.id) { "加载器配置与原版版本不匹配" }
-            require(loader.matches(overlay)) { "加载器配置与文件名不匹配" }
-            val merged = VersionJsonMerge.merge(vanilla, profile)
-            val vanillaClient = (vanilla["downloads"] as? JsonObject)?.get("client")
-            require((merged["downloads"] as? JsonObject)?.get("client") == vanillaClient) {
-                "加载器配置不能覆盖原版客户端"
-            }
-            return merged
-        }
-
         internal fun parseMetadata(bytes: ByteArray): JsonObject =
             VersionJson.parseRaw(bytes.decodeToString(throwOnInvalidSequence = true))
     }
@@ -79,8 +66,9 @@ class GameInstance internal constructor(
             return if (jar.startsWith(root)) root.relativize(jar) else jar
         }
 
-    private data class Metadata(val raw: JsonObject, val version: VersionJson, val loader: ModLoader?)
+    private data class Metadata(val raw: JsonObject, val version: VersionJson, val loader: ModLoader?, val profile: LoaderProfile? = null)
     private var loaded = runCatching { readMetadata() }
+    internal val launchProfile get() = loaded.getOrThrow()?.profile
     val rawJson: JsonObject? get() = loaded.getOrNull()?.raw
     val versionJson: VersionJson? get() = loaded.getOrNull()?.version
     val minecraftVersion: String? get() = versionJson?.minecraftVersion
@@ -100,11 +88,9 @@ class GameInstance internal constructor(
         val loaders = ModLoaders.adapters.filter { Files.exists(directory.resolve(it.configFileName)) }
         require(loaders.size <= 1) { "实例目录包含多个加载器配置" }
         val loader = loaders.singleOrNull()
-        val raw = if (loader == null) base else {
-            val profile = parseMetadata(Files.readAllBytes(directory.resolve(loader.configFileName)))
-            mergeProfile(base, profile, loader)
-        }
-        return Metadata(raw, VersionJson.fromJsonObject(raw), loader)
+        val profile = loader?.parseProfile(base, Files.readAllBytes(directory.resolve(loader.configFileName)))
+        val raw = profile?.fileMetadata ?: base
+        return Metadata(raw, VersionJson.fromJsonObject(raw), loader, profile)
     }
 
     internal fun readVanilla(): ByteArray? =

@@ -37,9 +37,7 @@ class InstanceInstaller(
         val bytes = VersionMetadata.fetchBytes(summary, operation)
         val profile = loader?.resolveProfile(checkNotNull(summary.id), checkNotNull(loaderVersion), operation)
         if (loader != null && profile != null) {
-            val merged = GameInstance.mergeProfile(
-                GameInstance.parseMetadata(bytes), GameInstance.parseMetadata(profile), loader
-            )
+            val merged = loader.parseProfile(GameInstance.parseMetadata(bytes), profile).fileMetadata
             VersionJson.fromJsonObject(merged).validate()
         }
         operation.checkActive()
@@ -79,7 +77,7 @@ class InstanceInstaller(
             val base = GameInstance.parseMetadata(vanilla)
             val game = checkNotNull(VersionJson.fromJsonObject(base).id)
             val profile = loader.resolveProfile(game, loaderVersion, operation)
-            val merged = GameInstance.mergeProfile(base, GameInstance.parseMetadata(profile), loader)
+            val merged = loader.parseProfile(base, profile).fileMetadata
             VersionJson.fromJsonObject(merged).validate()
             operation.checkActive()
             current.directory.resolve(loader.configFileName).writeAtomically(profile)
