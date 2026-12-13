@@ -18,6 +18,9 @@ import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
 import org.anmican.vulkan.DriverBinary
 
@@ -29,7 +32,7 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
     private val driverRoot = privateRoot.resolve("vulkan")
 
     fun file(id: String): File {
-        require(driverId.matches(id)) { "驱动 ID 无效" }
+        if (!driverId.matches(id)) throw InvalidInput(R.string.invalid_driver_id)
         return driverRoot.resolve(id).resolve("driver.so")
     }
 
@@ -56,7 +59,7 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
     }
 
     fun importDriver(context: Context, uri: Uri, id: String, fallbackName: String): Imported {
-        require(uri.scheme == "content") { "请通过系统文件选择器选择驱动" }
+        require(uri.scheme == "content") { context.getString(R.string.choose_driver_file) }
         val resolver = context.contentResolver
         val name = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -64,7 +67,7 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
             }
         }.getOrNull()?.take(160)?.ifBlank { null } ?: fallbackName
         val hash =
-            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error("无法读取驱动")
+            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error(context.getString(R.string.cannot_read_driver))
         return Imported(name, hash)
     }
 
@@ -72,7 +75,11 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
         var hash: String? = null
         directory(id).create {
             Files.newOutputStream(file(id).toPath(), CREATE_NEW, WRITE).use { output ->
-                hash = DriverBinary.validateAndCopy(input, output)
+                hash = try {
+                    DriverBinary.validateAndCopy(input, output)
+                } catch (error: DriverBinary.InvalidDriver) {
+                    throw IllegalArgumentException(appString(error.reason), error)
+                }
             }
         }
         return requireNotNull(hash)

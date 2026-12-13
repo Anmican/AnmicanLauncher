@@ -1,20 +1,21 @@
 package org.anmican.launcher.version
 
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.zip.ZipFile
 import kotlinx.coroutines.runBlocking
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.game.launch.ResolvedGameVersion
 import org.anmican.launcher.game.testPlan
-import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.version.files.*
 import org.anmican.launcher.version.loader.*
 import org.anmican.launcher.version.metadata.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.zip.ZipFile
 
-class NeoForgeTest {
+class NeoForgeTest : StringResourceTest() {
     @Test fun moduleMustDescribeTheExactInstaller() {
         val build = "26.3.0.119"
         val name = "neoforge-$build-installer.jar"

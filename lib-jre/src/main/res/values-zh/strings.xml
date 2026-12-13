@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jre_extraction_directory_missing">解包目标目录不存在</string>
+    <string name="jre_invalid_jre_root">压缩包中未找到唯一的 JRE 根目录</string>
+    <string name="jre_conflicting_archive_paths">压缩包路径冲突</string>
+    <string name="jre_too_many_files_in_jre_archive">JRE 压缩包文件过多</string>
+    <string name="jre_archive_path_outside_destination">压缩包路径越界</string>
+    <string name="jre_duplicate_archive_file">压缩包含重复文件：%1$s</string>
+    <string name="jre_archive_link_outside_destination">压缩包链接越界</string>
+    <string name="jre_extracting">正在解压：%1$s</string>
+    <string name="jre_extracted_jre_exceeds_size_limit">JRE 压缩包展开后超过允许大小</string>
+    <string name="jre_unsupported_archive_entry">不支持的压缩包条目：%1$s</string>
+    <string name="jre_unresolved_links_in_jre_archive">JRE 压缩包包含无法解析的链接</string>
+    <string name="jre_unsupported_jre_archive">不支持的 JRE 压缩格式，请选择 tar.xz 或 tar.zst 包。</string>
+    <string name="jre_invalid_archive_path">压缩包包含无效路径</string>
+    <string name="jre_cannot_read_jre_release_file">无法读取 JRE release 文件：%1$s</string>
+    <string name="jre_cannot_read_jre_release_version">无法读取 JRE release 版本：%1$s</string>
+    <string name="jre_java_required_found_java">需要 Java %1$s，实际为 Java %2$s</string>
+    <string name="jre_missing">缺少 %1$s</string>
+    <string name="jre_missing_module">缺少 %1$s</string>
+    <string name="jre_release_file_missing">根目录没有 release 文件：%1$s 不是一份 JDK 运行时</string>
+    <string name="jre_cannot_parse_java_version_from_release">release 无法解析出 JAVA_VERSION：%1$s</string>
+    <string name="jre_unsupported_os">OS_NAME=%1$s：Android 上能跑的是 Linux 系构建</string>
+    <string name="jre_missing_jvm">找不到 lib/server/libjvm.so：解包可能不完整，或者这只是一份 JRE 工具目录</string>
+    <string name="jre_missing_lib_libjli_so">缺少 lib/libjli.so</string>
+    <string name="jre_required_file_missing_or_empty">必要文件缺失或为空：%1$s</string>
+    <string name="jre_invalid_arm64_elf">不是有效的 arm64 ELF：</string>
+    <string name="jre_module_list_lacks_runtime_is_incomplete">release 列了模块但没有 %1$s：这份运行时必然是坏的</string>
+    <string name="jre_missing_modules_some_features_will_fail">缺少这些模块（能跑，但相关功能会失败）：%1$s</string>
+    <string name="jre_module_check_skipped">release 没有 MODULES 字段，跳过模块检查</string>
+    <string name="jre_create_linker_namespace_first">必须先创建 linker 命名空间</string>
+    <string name="jre_missing_argv0">缺少 argv[0]</string>
+    <string name="jre_launch_argument_contains_nul">启动参数包含 NUL</string>
+    <string name="jre_working_directory_missing">工作目录不存在</string>
+    <string name="jre_jvm_argument_contains_nul">JVM 参数包含 NUL</string>
+    <string name="jre_java_version_failed">java -version 执行失败</string>
+    <string name="jre_cannot_parse_java_version_output">无法从 java -version 输出读取版本：%1$s</string>
+    <string name="jre_jvm_version_differs_from_release">实际 JVM 版本 %1$s 与 release 不一致</string>
+</resources>

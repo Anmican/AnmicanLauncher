@@ -1,14 +1,15 @@
 package org.anmican.launcher.version
 
+import java.security.MessageDigest
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.utils.FileLease
 import org.anmican.launcher.utils.FileLeaseBusyException
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.security.MessageDigest
 
-class InstanceLockTest {
+class InstanceLockTest : StringResourceTest() {
     @get:Rule val temp = TemporaryFolder()
 
     @Test fun instanceLockHonorsExistingKey() {

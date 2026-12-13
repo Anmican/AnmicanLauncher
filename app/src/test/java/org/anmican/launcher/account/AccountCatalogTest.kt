@@ -1,5 +1,7 @@
 package org.anmican.launcher.account
 
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -35,6 +37,9 @@ class AccountCatalogTest {
         val accounts = AccountCatalog().saveOffline(null, "Alex")
         assertThrows(IllegalArgumentException::class.java) { accounts.saveOffline(null, " ") }
         assertThrows(IllegalArgumentException::class.java) { accounts.saveOffline(null, " Alex ") }
-        assertThrows(IllegalArgumentException::class.java) { accounts.select("missing") }
+        val missing = assertThrows(InvalidInput::class.java) { accounts.select("missing") }
+        assertEquals(R.string.account_does_not_exist, missing.reason)
+        assertEquals(R.string.duplicate_offline_name, accounts.offlineNameError(null, "Alex"))
+        assertEquals(R.string.enter_a_valid_player_name, accounts.offlineNameError(null, " "))
     }
 }

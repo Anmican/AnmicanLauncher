@@ -9,6 +9,9 @@ package org.anmican.launcher.components.common.operation
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
@@ -25,16 +28,16 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
         selectAfter: Boolean,
         probe: suspend () -> JsonObject,
     ) {
-        check(checked.operation == null) { "组件有未完成的操作" }
+        if (checked.operation != null) throw InvalidState(R.string.pending_component_operation)
         if (checked.files == FileState.MISSING) {
             store.replace(checked)
-            error(checked.fileProblem ?: "组件文件缺失")
+            error(checked.fileProblem ?: appString(R.string.component_missing))
         }
         val untested = checked.copy(probe = null)
         store.replace(untested.copy(operation = ComponentOperation.CHECKING))
         try {
             val result = ProbeRecord(environment, probe())
-            check(checked.details.isProbeCurrent(result)) { "检测结果无效" }
+            if (!checked.details.isProbeCurrent(result)) throw InvalidState(R.string.invalid_probe)
             store.replace(checked.copy(probe = result))
         } catch (error: Throwable) {
             try {
@@ -67,7 +70,7 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
         store.replace(record.copy(operation = ComponentOperation.IMPORTING))
         try {
             val installed = writeAndInspect()
-            check(installed.files != FileState.MISSING) { installed.fileProblem ?: "组件文件缺失" }
+            check(installed.files != FileState.MISSING) { installed.fileProblem ?: appString(R.string.component_missing) }
             store.replace(installed.copy(operation = null))
         } catch (error: Throwable) {
             withContext(NonCancellable) {

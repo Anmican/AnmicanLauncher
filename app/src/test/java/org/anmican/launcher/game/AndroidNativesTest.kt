@@ -1,22 +1,23 @@
 package org.anmican.launcher.game
 
-import org.anmican.launcher.game.utils.NativeLibraries
 import java.nio.file.Files
 import java.nio.file.Paths
-import kotlin.test.Test
-import kotlin.test.assertTrue
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
+import java.security.MessageDigest
+import java.util.jar.JarInputStream
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import java.util.zip.ZipFile
-import java.util.jar.JarInputStream
-import java.security.MessageDigest
+import java.util.zip.ZipOutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.game.utils.NativeLibraries
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
-class AndroidNativesTest {
+class AndroidNativesTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     private fun apk(name: String, compressed: Boolean, library: Boolean = true): String =

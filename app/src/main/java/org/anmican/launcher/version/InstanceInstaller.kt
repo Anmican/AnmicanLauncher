@@ -7,6 +7,9 @@
 package org.anmican.launcher.version
 
 import java.nio.file.Files
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.utils.writeAtomically
 import org.anmican.launcher.version.files.DownloadSession
@@ -30,7 +33,8 @@ class InstanceInstaller(
         operation: DownloadSession
     ): InstallSummary {
         SupportedVersions.unsupportedReason(summary)?.let { error(it) }
-        require(loader == null || loaderVersion != null) { "未选择模组加载器版本" }
+        if (loader != null && loaderVersion == null)
+            throw InvalidInput(R.string.select_a_mod_loader_version)
         operation.checkActive()
         manager.availableInstanceDir(instanceId)
         operation.onPhase(InstallPhase.VERSION_JSON)
@@ -71,10 +75,12 @@ class InstanceInstaller(
     ): InstallSummary {
         operation.checkActive()
         val current = manager.get(instance.instanceId)
-        check(current.directory == instance.directory) { "实例目录已切换" }
-        val vanilla = checkNotNull(current.readVanilla()) { "单文件实例需使用其原有加载器配置" }
+        if (current.directory != instance.directory)
+            throw InvalidState(R.string.instance_folder_changed)
+        val vanilla = current.readVanilla() ?: throw InvalidState(R.string.original_loader_required)
         current.requireVersion()
-        require(current.modLoader == null || current.modLoader == loader) { "此实例使用其他模组加载器" }
+        if (current.modLoader != null && current.modLoader != loader)
+            throw InvalidInput(R.string.different_loader)
         if (current.loaderVersion != loaderVersion || current.modLoader != loader) {
             val base = GameInstance.parseMetadata(vanilla)
             val game = checkNotNull(VersionJson.fromJsonObject(base).id)
@@ -92,13 +98,16 @@ class InstanceInstaller(
     suspend fun updateVanillaAndRepair(update: VanillaUpdate, operation: DownloadSession): InstallSummary {
         operation.checkActive()
         val instance = manager.get(update.instanceId)
-        check(instance.directory == update.directory) { "实例目录已切换" }
-        val existing = checkNotNull(instance.readVanilla()) { "实例缺少原版配置" }
+        if (instance.directory != update.directory)
+            throw InvalidState(R.string.instance_folder_changed)
+        val existing = instance.readVanilla() ?: throw InvalidState(R.string.vanilla_configuration_missing)
         val current = VersionJson.fromJsonObject(GameInstance.parseMetadata(existing))
-        check(current.id == update.summary.id) { "实例的 Minecraft 版本已变化" }
+        if (current.id != update.summary.id)
+            throw InvalidState(R.string.minecraft_version_changed_for_this_instance)
         val actual = Sha1.hex(existing)
         if (!actual.equals(update.summary.sha1, ignoreCase = true)) {
-            check(actual.equals(update.localSha1, ignoreCase = true)) { "实例原版配置已变化，请刷新版本清单" }
+            if (!actual.equals(update.localSha1, ignoreCase = true))
+                throw InvalidState(R.string.refresh_vanilla_manifest)
             instance.requireVersion()
             operation.onPhase(InstallPhase.VERSION_JSON)
             val bytes = VersionMetadata.fetchBytes(update.summary, operation)

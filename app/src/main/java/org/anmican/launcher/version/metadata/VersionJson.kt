@@ -6,6 +6,8 @@
 
 package org.anmican.launcher.version.metadata
 
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -21,8 +23,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import java.nio.file.Files
-import java.nio.file.Path
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 /**
  * 启动器关心的标准版本字段只读视图。
@@ -48,7 +52,8 @@ data class VersionJson(
 
     /** Mojang may reuse an index ID for different contents. */
     fun assetIndexName(): String? = assetIndex?.sha1?.let {
-        require(Regex("[0-9a-fA-F]{40}").matches(it)) { "资源索引 SHA-1 无效" }
+        if (!(Regex("[0-9a-fA-F]{40}").matches(it)))
+            throw InvalidInput(R.string.invalid_asset_index_sha1)
         it.lowercase()
     }
 
@@ -76,7 +81,7 @@ data class VersionJson(
             when (RuleEngine.applicability(library.rules, context, notes)) {
                 RuleApplicability.COMMON -> common += ResolvedLibrary(index, library)
                 RuleApplicability.LINUX -> linux += ResolvedLibrary(index, library)
-                RuleApplicability.EXCLUDED -> notes?.add("[skip] $name（rules 判定为当前画像不需要）")
+                RuleApplicability.EXCLUDED -> notes?.add(appString(R.string.skip_excluded_by_profile_rules, name))
             }
         }
         return ResolvedLibraries(common, linux)
@@ -84,10 +89,14 @@ data class VersionJson(
 
     /** Local JSON may be incomplete; it must pass this check before install or launch. */
     fun validate() {
-        require(id?.isNotBlank() == true && type != null && mainClass?.isNotBlank() == true) { "版本缺少基本信息" }
-        require(downloads?.client?.url != null && downloads.client.sha1 != null) { "版本缺少客户端下载信息" }
-        require(assetIndex?.id != null && assetIndex.url != null && assetIndex.sha1 != null) { "版本缺少资源索引信息" }
-        require(arguments != null && libraries != null) { "版本缺少参数或依赖列表" }
+        if (id.isNullOrBlank() || type == null || mainClass.isNullOrBlank())
+            throw InvalidInput(R.string.version_details_missing)
+        if (downloads?.client?.url == null || downloads.client.sha1 == null)
+            throw InvalidInput(R.string.client_download_information_missing)
+        if (assetIndex?.id == null || assetIndex.url == null || assetIndex.sha1 == null)
+            throw InvalidInput(R.string.asset_index_information_missing)
+        if (arguments == null || libraries == null)
+            throw InvalidInput(R.string.missing_arguments_or_dependencies)
     }
 
     companion object {
@@ -134,19 +143,21 @@ data class VersionJson(
         val size: Long? = null,
     ) {
         internal fun artifactPath(): String = downloads?.artifact?.let {
-            requireNotNull(it.path) { "依赖 $name 缺少 artifact 路径" }
-        } ?: MavenLibrary.parse(checkNotNull(name) { "依赖缺少 Maven 坐标" }).path
+            it.path ?: throw InvalidInput(R.string.dependency_missing_artifact_path, name)
+        } ?: MavenLibrary.parse((name ?: throw InvalidState(R.string.missing_maven_coordinates))).path
 
         /** Mojang artifact or Maven repository metadata; hashes may be resolved during preparation. */
         fun artifact(): Artifact {
             downloads?.artifact?.let {
-                require(it.path != null && it.url != null && it.sha1 != null) { "依赖 $name 缺少 artifact 下载信息" }
+                if (it.path == null || it.url == null || it.sha1 == null)
+                    throw InvalidInput(R.string.dependency_missing_artifact_download_information, name)
                 return it
             }
             val path = artifactPath()
             val repository = (url ?: "https://libraries.minecraft.net/").toHttpUrl()
             val jar = repository.newBuilder().addPathSegments(path).build()
-            require(jar.isHttps && jar.username.isEmpty() && jar.password.isEmpty()) { "依赖 $name 下载地址无效" }
+            if (!jar.isHttps || jar.username.isNotEmpty() || jar.password.isNotEmpty())
+                throw InvalidInput(R.string.invalid_download_url_for, name)
             return Artifact(path, sha1, size, jar.toString())
         }
     }
@@ -190,14 +201,14 @@ object VersionArgumentSerializer : KSerializer<VersionArgument> {
     override val descriptor = JsonElement.serializer().descriptor
 
     override fun deserialize(decoder: Decoder): VersionArgument {
-        val input = decoder as? JsonDecoder ?: throw SerializationException("参数必须是 JSON")
+        val input = decoder as? JsonDecoder ?: throw SerializationException(appString(R.string.expected_json_arguments))
         fun string(value: JsonElement): String =
             (value as? JsonPrimitive)?.takeIf { it.isString }?.content
-                ?: throw SerializationException("参数值必须是字符串")
+                ?: throw SerializationException(appString(R.string.argument_value_must_be_a_string))
         return when (val element = input.decodeJsonElement()) {
             is JsonPrimitive -> VersionArgument(listOf(string(element)))
             is JsonObject -> {
-                val value = element["value"] ?: throw SerializationException("参数对象缺少 value")
+                val value = element["value"] ?: throw SerializationException(appString(R.string.argument_object_missing_value))
                 val values = if (value is JsonArray) value.map(::string) else listOf(string(value))
                 val rules = element["rules"]?.let {
                     input.json.decodeFromJsonElement(ListSerializer(Rule.serializer()), it)
@@ -205,12 +216,12 @@ object VersionArgumentSerializer : KSerializer<VersionArgument> {
                 VersionArgument(values, rules)
             }
 
-            else -> throw SerializationException("参数必须是字符串或对象")
+            else -> throw SerializationException(appString(R.string.expected_a_string_or_object_argument))
         }
     }
 
     override fun serialize(encoder: Encoder, value: VersionArgument) {
-        throw UnsupportedOperationException("VersionArgument 仅支持只读反序列化，请直接操作原始 JsonObject")
+        throw UnsupportedOperationException(appString(R.string.read_only_version_argument))
     }
 }
 
@@ -245,7 +256,7 @@ internal data class MavenLibrary(
             require(
                 coordinate.size in 3..4 && coordinate.all(::safe) && safe(extension) &&
                         coordinate.first().split('.').all(::safe)
-            ) { "无效的 Maven 坐标：$name" }
+            ) { appString(R.string.invalid_maven_coordinates, name) }
             return MavenLibrary(
                 coordinate[0],
                 coordinate[1],

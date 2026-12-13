@@ -6,12 +6,15 @@
 
 package org.anmican.launcher.components
 
+import androidx.annotation.StringRes
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
 import org.anmican.launcher.components.layout.ControlLayoutStorage
@@ -19,13 +22,12 @@ import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.vulkan.KnownVulkanDrivers
-import java.io.InputStream
 
-internal enum class ComponentImportKind(val label: String) {
-    LAYOUT("控制布局"),
-    JRE("JRE"),
-    VULKAN("Vulkan 驱动"),
-    NATIVES("游戏原生库"),
+internal enum class ComponentImportKind(@StringRes val labelRes: Int) {
+    LAYOUT(R.string.control_layouts),
+    JRE(R.string.jre),
+    VULKAN(R.string.vulkan_drivers),
+    NATIVES(R.string.native_libraries),
 }
 
 internal class ComponentImport(private val app: Application) {
@@ -38,14 +40,14 @@ internal class ComponentImport(private val app: Application) {
     }
 
     suspend fun inspect(uri: Uri): Candidate = withContext(Dispatchers.IO) {
-        require(uri.scheme == "content") { "分享内容没有提供可读取的文件 URI" }
+        require(uri.scheme == "content") { app.getString(R.string.no_readable_file_uri_provided) }
         val detector = ComponentImportDetector(
             app.cacheDir.toPath(),
             ControlLayoutStorage.forContext(app),
             app.runtimeNativePackages(),
         )
         val kinds = detector.detect(open(uri))
-        require(kinds.isNotEmpty()) { "无法识别分享的文件。请选择有效的控制布局、JRE、Vulkan 驱动或游戏原生库包。" }
+        require(kinds.isNotEmpty()) { app.getString(R.string.unsupported_shared_file) }
         Candidate(uri, displayName(uri), kinds)
     }
 
@@ -65,14 +67,14 @@ internal class ComponentImport(private val app: Application) {
             ComponentImportKind.JRE -> {
                 val jre = JreComponentManager.get(app)
                 val state = jre.state.first { !it.initializing }
-                check(state.idle) { state.initializationProblem ?: "JRE 管理正在处理另一项操作" }
+                check(state.idle) { state.initializationProblem ?: app.getString(R.string.jre_busy) }
                 jre.importArchive(uri, jreName)
                 Result.Started
             }
             ComponentImportKind.VULKAN -> {
                 val drivers = VulkanComponentManager.get(app)
                 val state = drivers.state.first { !it.initializing }
-                check(state.idle) { state.initializationProblem ?: "Vulkan 管理正在处理另一项操作" }
+                check(state.idle) { state.initializationProblem ?: app.getString(R.string.vulkan_busy) }
                 drivers.importDriver(uri, approveDriver)
                 Result.Started
             }
@@ -83,7 +85,7 @@ internal class ComponentImport(private val app: Application) {
     }
 
     private fun open(uri: Uri): InputStream =
-        app.contentResolver.openInputStream(uri) ?: error("无法读取分享的文件")
+        app.contentResolver.openInputStream(uri) ?: error(app.getString(R.string.cannot_read_shared_file))
 
     private fun displayName(uri: Uri): String? = runCatching {
         app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {

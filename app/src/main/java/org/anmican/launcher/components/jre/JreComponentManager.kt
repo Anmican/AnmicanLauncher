@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.components.jre
 
-import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import android.app.Application
 import android.net.Uri
 import java.nio.file.Files
@@ -15,8 +14,10 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.R
 import org.anmican.launcher.components.common.operation.ComponentOperations
 import org.anmican.launcher.components.common.operation.ComponentTasks
+import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import org.anmican.launcher.components.common.readFiles
 import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.utils.environmentFingerprint
@@ -44,7 +45,7 @@ internal class JreComponentManager private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                jobs.initializationProblem("未完成的 JRE 操作暂时无法清理，请退出游戏后刷新：${record.name}\n${error.message}")
+                jobs.initializationProblem(app.getString(R.string.cannot_clean_up_pending_jre_operation, record.name, error.message))
             }
         }
         val current = store.read()
@@ -63,43 +64,43 @@ internal class JreComponentManager private constructor(
             jobs.load { syncCatalog(refresh = false) }
             return
         }
-        jobs.run("正在核对组件文件") {
+        jobs.run(app.getString(R.string.verifying_component_files)) {
             jobs.initializationProblem(null)
             syncCatalog(refresh = true)
-            "操作完成"
+            app.getString(R.string.done)
         }
     }
 
-    fun select(id: String) = jobs.run("正在选择") {
+    fun select(id: String) = jobs.run(app.getString(R.string.selecting)) {
         store.select(id, environment)
-        "操作完成"
+        app.getString(R.string.done)
     }
 
-    fun test(id: String, selectAfter: Boolean) = jobs.run("正在检测", probeId = id) {
+    fun test(id: String, selectAfter: Boolean) = jobs.run(app.getString(R.string.checking), probeId = id) {
         storage.acquireUse(storage.image(id)).use {
             val checked = snapshot(store.record(id))
             operations.check(checked, environment, selectAfter) {
                 ComponentProbeClient.run(app, JreProbeRequest(checked.id))
             }
         }
-        "操作完成"
+        app.getString(R.string.done)
     }
 
-    fun rename(id: String, name: String) = jobs.run("正在改名") {
+    fun rename(id: String, name: String) = jobs.run(app.getString(R.string.renaming)) {
         store.rename(id, name)
-        "操作完成"
+        app.getString(R.string.done)
     }
 
-    fun remove(id: String) = jobs.run("正在删除") {
+    fun remove(id: String) = jobs.run(app.getString(R.string.deleting)) {
         operations.delete(store.record(id)) { storage.remove(id) }
-        "操作完成"
+        app.getString(R.string.done)
     }
 
     fun importArchive(uri: Uri, name: String) = install(name) { id, progress ->
-        require(uri.scheme == "content") { "请通过系统文件选择器选择 JRE 包" }
+        require(uri.scheme == "content") { app.getString(R.string.choose_jre_package) }
         app.contentResolver.openInputStream(uri)?.use { input ->
             storage.importArchive(input, id, progress)
-        } ?: error("无法读取 JRE 包")
+        } ?: error(app.getString(R.string.cannot_read_jre_package))
     }
 
     fun installBundled(name: String) = install(name) { id, progress ->
@@ -107,21 +108,21 @@ internal class JreComponentManager private constructor(
     }
 
     private fun install(name: String, write: (String, (String) -> Unit) -> Unit) =
-        jobs.run("正在导入") { progress ->
-            require(name.isNotBlank() && name.length <= 160) { "请输入不超过 160 字的名称" }
+        jobs.run(app.getString(R.string.importing)) { progress ->
+            require(name.isNotBlank() && name.length <= 160) { app.getString(R.string.component_name_hint) }
             val record = JreRecord(UUID.randomUUID().toString(), name.trim(), JreDetails())
             operations.install(record, removeFiles = { storage.remove(record.id) }) {
                 write(record.id, progress)
                 snapshot(record)
             }
-            "导入完成，检测通过后才能选择使用。"
+            app.getString(R.string.import_check_required)
         }
 
     private fun snapshot(record: JreRecord): JreRecord = record.readFiles {
         val image = storage.image(record.id)
         storage.acquireUse(image).use {
             val home = image.home
-            check(Files.isDirectory(home) && !Files.exists(home.resolve(".importing"))) { "JRE 文件缺失或导入未完成" }
+            check(Files.isDirectory(home) && !Files.exists(home.resolve(".importing"))) { app.getString(R.string.jre_files_missing_or_import_incomplete) }
             val report = image.requireValid()
             val size = Files.walk(home).use { paths ->
                 paths.filter { Files.isRegularFile(it) }.mapToLong { Files.size(it) }.sum()

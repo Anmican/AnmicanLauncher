@@ -8,6 +8,8 @@ package org.anmican.launcher.tasks
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 /** In-memory reporting only. Business owners retain execution and recovery responsibility. */
 class TaskRegistry(
@@ -140,7 +142,7 @@ class TaskRegistry(
                 mutable.value = mutable.value.map {
                     if (it.id == id) it.copy(
                         state = TaskState.Running(
-                            "取消请求失败：${error.message}",
+                            appString(R.string.cancellation_failed, error.message),
                             cancelling.fraction
                         ), cancellable = true
                     ) else it
@@ -161,10 +163,10 @@ class TaskHandle internal constructor(private val registry: TaskRegistry, val id
     fun update(message: String? = null, fraction: Float? = null, stage: String? = null) =
         registry.update(id, message, fraction, stage)
 
-    fun succeed(message: String = "操作完成") =
+    fun succeed(message: String = appString(R.string.done)) =
         registry.finish(id) { TaskState.Succeeded(message, it) }
 
     fun fail(message: String) = registry.finish(id) { TaskState.Failed(message, it) }
-    fun cancelled(message: String = "操作已取消") =
+    fun cancelled(message: String = appString(R.string.canceled)) =
         registry.finish(id) { TaskState.Cancelled(message, it) }
 }

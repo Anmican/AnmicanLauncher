@@ -8,6 +8,8 @@ package org.anmican.launcher.game.launch
 
 import android.content.Context
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreRecord
 import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
 import org.anmican.launcher.components.vulkan.VulkanDriverStorage
@@ -25,8 +27,10 @@ internal object LaunchComponents {
     fun selected(settings: SettingsData, jreId: String, environment: String): Selection {
         val jre = settings.jre.selected
         val driver = settings.vulkan.selected
-        check(jre != null && jre.id == jreId && jre.canUse(environment)) { "所选 JRE 尚未通过有效检测" }
-        check(driver != null && driver.canUse(environment)) { "所选 Vulkan 驱动尚未通过有效检测" }
+        if (jre == null || jre.id != jreId || !jre.canUse(environment))
+            throw InvalidState(R.string.jre_check_required)
+        if (driver == null || !driver.canUse(environment))
+            throw InvalidState(R.string.driver_check_required)
         return Selection(jre, driver)
     }
 

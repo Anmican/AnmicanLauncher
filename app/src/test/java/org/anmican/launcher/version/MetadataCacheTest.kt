@@ -8,13 +8,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.*
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.loader.Fabric
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
-class MetadataCacheTest {
+class MetadataCacheTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun `loader lists persist until explicitly refreshed`() = runBlocking {
