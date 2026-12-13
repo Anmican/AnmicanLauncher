@@ -51,7 +51,7 @@ storePassword=你的密钥库密码
 
 按密钥库实际格式设置 `storeType`。密钥密码和密钥库密码不同时，另填 `keyPassword`。
 
-Debug 构建默认同样强制要求调试签名（在 `packageDebug` 打包前校验）：可通过环境变量 `DEBUG_KEYSTORE_BASE64` / `DEBUG_KEYSTORE_FILE`，或在项目根目录放置由 Git 忽略的 `debug-keystore.properties` 配置（同样支持 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`、`storeType`，未指定密码和别名时默认沿用标准的 `android` / `androiddebugkey`）。在 PR CI 等明确不需要自定义调试签名的场景，可传入 `-PdebugSigning=false` 回退到 AGP 默认调试签名。所有启动器 APK 均统一使用 APK Signature Scheme v3 签名（停用 v1/v2，对应最低 Android 9 / API 28，符合 `:app` 的 `minSdk = 30`）。
+Debug 构建默认同样强制要求调试签名（在 `packageDebug` 打包前校验）：可通过环境变量 `DEBUG_KEYSTORE_BASE64` / `DEBUG_KEYSTORE_FILE`，或在项目根目录放置由 Git 忽略的 `debug-keystore.properties` 配置（同样支持 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`、`storeType`，未指定密码和别名时默认沿用标准的 `android` / `androiddebugkey`）。在 PR CI 等明确不需要自定义调试签名的场景，可传入 `-PdebugSigning=false` 回退到 AGP 默认调试签名。所有启动器 APK 均使用 APK Signature Scheme v3 签名。
 
 ### 单独构建
 
