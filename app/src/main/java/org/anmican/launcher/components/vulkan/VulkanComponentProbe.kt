@@ -10,13 +10,12 @@ import android.content.Context
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
-import org.anmican.launcher.components.common.ProbeOutcome
 import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.probe.ProbeRequest
-import org.anmican.launcher.components.common.probe.ProbeResult
 import org.anmican.vulkan.VulkanProbe
 
 /** Called only in the disposable component probe process. */
@@ -26,32 +25,26 @@ internal object VulkanComponentProbe {
         id: String,
         source: VulkanSource,
         approvedSha256: String?
-    ): ProbeResult {
+    ): JsonObject {
         val storage = VulkanDriverStorage(context.noBackupFilesDir)
         return storage.acquireUse(id).use {
             val driver = source.resolveDriver(context, id, approvedSha256)
             val caps = VulkanProbe.inspect(context, driver)
-            caps.toProbeResult()
+            check(caps.collected) { caps.report(context) }
+            caps.toPayload()
         }
     }
 }
 
 private val capabilitiesJson = Json { ignoreUnknownKeys = true }
 
-internal fun VulkanProbe.Caps.toProbeResult() = ProbeResult(
-    outcome = if (collected) ProbeOutcome.PASSED else ProbeOutcome.FAILED,
-    report = "",
-    payload = capabilitiesJson.encodeToJsonElement(this).jsonObject,
-)
+internal fun VulkanProbe.Caps.toPayload() = capabilitiesJson.encodeToJsonElement(this).jsonObject
 
 internal val ProbeRecord.vulkanCapabilities: VulkanProbe.Caps?
-    get() {
-        val data = payload ?: return null
-        return try {
-            capabilitiesJson.decodeFromJsonElement<VulkanProbe.Caps>(data)
-        } catch (_: SerializationException) {
-            null
-        }
+    get() = try {
+        capabilitiesJson.decodeFromJsonElement<VulkanProbe.Caps>(payload)
+    } catch (_: SerializationException) {
+        null
     }
 
 @Parcelize

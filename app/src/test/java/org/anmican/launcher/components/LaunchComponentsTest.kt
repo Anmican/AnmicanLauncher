@@ -1,31 +1,30 @@
 package org.anmican.launcher.components
 
+import kotlinx.serialization.json.Json
 import org.anmican.launcher.components.common.ComponentOperation
-import org.anmican.launcher.components.common.ProbeOutcome
+import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.FileState
 import org.anmican.launcher.components.common.ProbeRecord
-import org.anmican.launcher.components.common.ComponentRecord
-import org.anmican.launcher.game.launch.LaunchComponents
-import org.anmican.launcher.settings.SettingsData
-import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
+import org.anmican.launcher.components.common.readFiles
 import org.anmican.launcher.components.jre.JreDetails
-import org.anmican.launcher.components.vulkan.VulkanDetails
-
 import org.anmican.launcher.components.jre.JreSettingsData
+import org.anmican.launcher.components.jre.toPayload
+import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
+import org.anmican.launcher.components.vulkan.VulkanDetails
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
-
-import kotlinx.serialization.json.Json
-import org.anmican.launcher.components.common.probe.ProbeResult
-import org.anmican.launcher.components.vulkan.toProbeResult
+import org.anmican.launcher.components.vulkan.toPayload
 import org.anmican.launcher.components.vulkan.vulkanCapabilities
+import org.anmican.launcher.game.launch.LaunchComponents
+import org.anmican.launcher.jre.JvmProbeResult
+import org.anmican.launcher.settings.SettingsData
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.VulkanProbe
 import org.junit.Assert.*
 import org.junit.Test
 
 class LaunchComponentsTest {
-    private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord(ProbeOutcome.PASSED, environment = "env"))
+    private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord("env", JvmProbeResult("25").toPayload()))
     private val api12 = (1 shl 22) or (2 shl 12)
     private val caps = VulkanProbe.Caps(
         api12,
@@ -41,7 +40,7 @@ class LaunchComponentsTest {
         )),
     )
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
-        sha256 = "hash", probe = ProbeRecord(ProbeOutcome.PASSED, "hash", "env", payload = caps.toProbeResult().payload))
+        sha256 = "hash", probe = ProbeRecord("env", caps.toPayload()))
     private val settings = SettingsData(jre = JreSettingsData(listOf(jre), selectedId = jre.id), vulkan = VulkanSettingsData(listOf(driver), selectedId = driver.id))
 
     @Test fun resolvesOnlyTheExplicitSelections() {
@@ -56,7 +55,7 @@ class LaunchComponentsTest {
             rejects(settings.copy(jre = settings.jre.copy(records = listOf(jre.copy(operation = operation)))))
             rejects(settings.copy(vulkan = settings.vulkan.copy(records = listOf(driver.copy(operation = operation)))))
         }
-        rejects(settings.copy(vulkan = settings.vulkan.copy(records = listOf(driver.copy(sha256 = "changed")))))
+        rejects(settings.copy(vulkan = settings.vulkan.copy(records = listOf(driver.readFiles { driver.copy(sha256 = "changed") }))))
         rejects(settings.copy(jre = settings.jre.copy(records = listOf(jre.copy(files = FileState.MISSING)))))
     }
     private fun rejects(value: SettingsData) {
@@ -90,8 +89,8 @@ class LaunchComponentsTest {
     }
 
     @Test fun probeReplyAndStoredRecordPreserveCapabilities() {
-        val result = caps.toProbeResult()
-        assertEquals(result, Json.decodeFromString<ProbeResult>(Json.encodeToString(result)))
+        val result = caps.toPayload()
+        assertEquals(result, Json.parseToJsonElement(result.toString()))
         val restored = Json.decodeFromString<ProbeRecord>(Json.encodeToString(driver.probe))
         assertEquals(caps, restored.vulkanCapabilities)
         assertEquals(driver.probe, restored)

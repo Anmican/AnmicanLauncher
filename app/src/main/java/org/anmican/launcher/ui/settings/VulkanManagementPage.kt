@@ -15,9 +15,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.components.vulkan.vulkanCapabilities
+import org.anmican.launcher.ui.LauncherViewModel
 
 @Composable
 internal fun rememberVulkanImporter(vm: LauncherViewModel): () -> Unit {
@@ -39,14 +39,13 @@ internal fun VulkanManagementPage(vm: LauncherViewModel) {
             ?: state.operationMessage.takeIf { state.probeId == null },
     ) {
         items(state.records, key = { it.id }) { record ->
-            val caps = remember(record.probe.payload) { record.probe.vulkanCapabilities }
+            val caps = remember(record.probe) { record.probe?.vulkanCapabilities }
             ComponentRecordItem(
                 record = record,
                 probing = state.operating && state.probeId == record.id,
                 probeError = state.operationMessage.takeIf { state.probeId == record.id },
                 environment = state.environment,
                 passedLabel = "已采集能力",
-                probeSummary = caps?.summary(context),
                 probeReport = caps?.let { { it.report(context) } },
                 selected = state.selectedId == record.id,
                 enabled = !state.busy,

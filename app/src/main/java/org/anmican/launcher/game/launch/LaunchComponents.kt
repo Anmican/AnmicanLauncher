@@ -7,16 +7,16 @@
 package org.anmican.launcher.game.launch
 
 import android.content.Context
-import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
-import org.anmican.launcher.components.vulkan.VulkanDriverStorage
-import org.anmican.launcher.components.vulkan.vulkanCapabilities
-import org.anmican.launcher.version.metadata.MinecraftVersion
-import org.anmican.vulkan.VulkanDriver
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.components.jre.JreRecord
+import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
+import org.anmican.launcher.components.vulkan.VulkanDriverStorage
+import org.anmican.launcher.components.vulkan.VulkanRecord
+import org.anmican.launcher.components.vulkan.vulkanCapabilities
 import org.anmican.launcher.settings.SettingsData
 import org.anmican.launcher.utils.environmentFingerprint
-import org.anmican.launcher.components.vulkan.VulkanRecord
+import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.vulkan.VulkanDriver
 
 /** The only application entry point for resolving selected components for launch. */
 internal object LaunchComponents {
@@ -40,7 +40,7 @@ internal object LaunchComponents {
         val jre = storage.image(jreId)
         storage.acquireForLaunch(jre, minimumJavaVersion).close()
         val record = selection.driver
-        MinecraftVulkanRequirements.check(version, checkNotNull(record.probe.vulkanCapabilities))
+        MinecraftVulkanRequirements.check(version, checkNotNull(record.probe?.vulkanCapabilities))
         val driver = VulkanDriverStorage(context.noBackupFilesDir).acquireUse(record.id).use {
             record.details.source.resolveDriver(context, record.id, record.sha256)
         }

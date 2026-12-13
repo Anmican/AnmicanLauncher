@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import org.anmican.launcher.components.jre.JreComponentManager
+import org.anmican.launcher.components.jre.probedJavaVersion
 import org.anmican.launcher.ui.LauncherViewModel
 
 @Composable
@@ -97,6 +98,7 @@ internal fun JreManagementPage(vm: LauncherViewModel) {
                 selected = state.selectedId == record.id,
                 enabled = !state.busy,
                 versionLabel = record.details.version?.let { "Java $it" },
+                probeReport = record.probe?.probedJavaVersion?.let { { "JVM 启动成功，Java $it" } },
                 onSelect = { vm.selectJre(record.id) },
                 onTest = { selectAfter -> vm.testJre(record.id, selectAfter) },
                 onRename = { vm.renameJre(record.id, it) },

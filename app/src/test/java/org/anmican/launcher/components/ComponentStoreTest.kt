@@ -1,25 +1,26 @@
 package org.anmican.launcher.components
 
-import org.anmican.launcher.components.vulkan.collectedVulkan
-import org.anmican.launcher.components.vulkan.toProbeResult
 import org.anmican.launcher.components.common.ComponentOperation
-import org.anmican.launcher.components.common.ProbeOutcome
-import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.ComponentRecord
-
+import org.anmican.launcher.components.common.ProbeRecord
+import org.anmican.launcher.components.common.readFiles
 import org.anmican.launcher.components.jre.JreDetails
 import org.anmican.launcher.components.jre.JreSettingsData
-import org.anmican.launcher.settings.SettingsData
+import org.anmican.launcher.components.jre.toPayload
 import org.anmican.launcher.components.vulkan.VulkanDetails
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
+import org.anmican.launcher.components.vulkan.collectedVulkan
+import org.anmican.launcher.components.vulkan.toPayload
+import org.anmican.launcher.jre.JvmProbeResult
+import org.anmican.launcher.settings.SettingsData
 import org.junit.Assert.*
 import org.junit.Test
 
 class ComponentStoreTest {
-    private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord(ProbeOutcome.PASSED, environment = "env"))
+    private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord("env", JvmProbeResult("25").toPayload()))
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
-        probe = ProbeRecord(ProbeOutcome.PASSED, environment = "env", report = "passed", checkedAt = 123, payload = collectedVulkan.toProbeResult().payload))
+        probe = ProbeRecord("env", collectedVulkan.toPayload()))
 
     @Test fun independentInitializationPreservesBothCatalogsInEitherOrder() {
         for (order in listOf(listOf(jre, driver), listOf(driver, jre))) {
@@ -39,7 +40,7 @@ class ComponentStoreTest {
     @Test fun initializationDoesNotOverwriteExistingProbeOrOperationJournal() {
         val deleting = jre.copy(operation = ComponentOperation.DELETING)
         val original = SettingsData(jre = JreSettingsData(listOf(deleting)), vulkan = VulkanSettingsData(listOf(driver)))
-        val initialized = original.let { it.copy(jre = it.jre.initialize(listOf(jre.copy(probe = ProbeRecord())))) }
+        val initialized = original.let { it.copy(jre = it.jre.initialize(listOf(jre.copy(probe = null)))) }
         assertEquals(listOf(deleting, driver), (initialized.jre.records + initialized.vulkan.records))
         assertTrue(initialized.jre.initialized && !initialized.vulkan.initialized)
         assertEquals(initialized, initialized.let { it.copy(jre = it.jre.initialize(emptyList())) })
@@ -82,7 +83,7 @@ class ComponentStoreTest {
     @Test fun reconcilingDriversAfterApkUpdateClearsMissingSelectionAndRegistersNewFiles() {
         val system = ComponentRecord("vulkan:system", "System", VulkanDetails(VulkanSource.SYSTEM))
         val bundled = ComponentRecord("vulkan:bundled", "Bundled", VulkanDetails(VulkanSource.BUNDLED))
-        val added = driver.copy(id = "added", probe = ProbeRecord())
+        val added = driver.copy(id = "added", probe = null)
         val settings = SettingsData(jre = JreSettingsData(listOf(jre), selectedId = jre.id),
             vulkan = VulkanSettingsData(listOf(system, bundled, driver), selectedId = bundled.id))
 
@@ -99,7 +100,7 @@ class ComponentStoreTest {
     @Test fun reconciliationKeepsPendingOperationsAndExistingSelection() {
         val deleting = driver.copy(id = "pending", operation = ComponentOperation.DELETING)
         val current = SettingsData(vulkan = VulkanSettingsData(listOf(driver, deleting), selectedId = driver.id))
-        val updated = driver.copy(sha256 = "new")
+        val updated = driver.readFiles { driver.copy(sha256 = "new") }
         val reconciled = current.let { it.copy(vulkan = it.vulkan.reconcile(listOf(updated))) }
         assertEquals(listOf(updated, deleting), (reconciled.jre.records + reconciled.vulkan.records))
         assertEquals(driver.id, reconciled.vulkan.selectedId)

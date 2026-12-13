@@ -17,12 +17,12 @@ import android.os.Message
 import android.os.Messenger
 import android.os.Parcelable
 import android.os.Process
+import android.util.Log
 import androidx.core.os.BundleCompat
-import kotlinx.serialization.json.Json
-import org.anmican.launcher.components.common.ProbeOutcome
+import kotlinx.serialization.json.JsonObject
 
 internal interface ProbeRequest : Parcelable {
-    fun execute(context: Context): ProbeResult
+    fun execute(context: Context): JsonObject
 }
 
 /** One request per process. Never loads external native code in the launcher process. */
@@ -37,16 +37,16 @@ internal class ComponentProbeService : Service() {
             val args = message.data
             val reply = message.replyTo
             Thread({
-                val result = runCatching { probe(args) }.getOrElse {
-                    ProbeResult(ProbeOutcome.FAILED, it.message ?: it.toString())
-                }
+                val response = runCatching { probe(args).toString() }
+                    .onFailure { Log.e("ComponentProbe", "组件检测失败", it) }
+                    .getOrNull()
                 val data = Bundle().apply {
-                    putString(REPLY, Json.encodeToString(result))
+                    if (response != null) putString(REPLY, response)
                 }
                 runCatching {
                     reply.send(
                         Message.obtain().apply { what = RESULT; this.data = data })
-                }
+                }.onFailure { Log.e("ComponentProbe", "无法发送检测结果", it) }
             }, "component-probe").start()
         }
         true
@@ -58,7 +58,7 @@ internal class ComponentProbeService : Service() {
         return false
     }
 
-    private fun probe(args: Bundle): ProbeResult {
+    private fun probe(args: Bundle): JsonObject {
         args.classLoader = ProbeRequest::class.java.classLoader
         val request =
             requireNotNull(BundleCompat.getParcelable(args, REQUEST, ProbeRequest::class.java))

@@ -8,13 +8,12 @@ package org.anmican.launcher.components.common.operation
 
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.FileState
-import org.anmican.launcher.components.common.ProbeOutcome
 import org.anmican.launcher.components.common.ProbeRecord
-import org.anmican.launcher.components.common.probe.ProbeResult
 import org.anmican.launcher.components.common.storage.ComponentStore
 import org.anmican.launcher.utils.FileLeaseBusyException
 
@@ -24,25 +23,28 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
         checked: ComponentRecord<D>,
         environment: String,
         selectAfter: Boolean,
-        probe: suspend () -> ProbeResult,
+        probe: suspend () -> JsonObject,
     ) {
         check(checked.operation == null) { "组件有未完成的操作" }
         if (checked.files == FileState.MISSING) {
             store.replace(checked)
-            error(checked.report)
+            error(checked.fileProblem ?: "组件文件缺失")
         }
-        val result = try {
-            store.replace(checked.copy(operation = ComponentOperation.CHECKING))
-            probe().also { saveProbe(checked, it, environment) }
+        val untested = checked.copy(probe = null)
+        store.replace(untested.copy(operation = ComponentOperation.CHECKING))
+        try {
+            val result = ProbeRecord(environment, probe())
+            check(checked.details.isProbeCurrent(result)) { "检测结果无效" }
+            store.replace(checked.copy(probe = result))
         } catch (error: Throwable) {
             try {
-                interruptProbe(checked.id, error)
+                withContext(NonCancellable) { store.replace(untested) }
             } catch (cleanup: Throwable) {
                 error.addSuppressed(cleanup)
             }
             throw error
         }
-        if (selectAfter && result.outcome == ProbeOutcome.PASSED) store.select(checked.id, environment)
+        if (selectAfter) store.select(checked.id, environment)
     }
 
     suspend fun recover(record: ComponentRecord<D>, removeFiles: () -> Unit) {
@@ -52,7 +54,7 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
                 store.remove(record.id)
             }
 
-            ComponentOperation.CHECKING -> failProbe(record, "上次检测中断，请重新检测")
+            ComponentOperation.CHECKING -> store.replace(record.copy(operation = null, probe = null))
             null -> Unit
         }
     }
@@ -65,7 +67,7 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
         store.replace(record.copy(operation = ComponentOperation.IMPORTING))
         try {
             val installed = writeAndInspect()
-            check(installed.files != FileState.MISSING) { installed.report }
+            check(installed.files != FileState.MISSING) { installed.fileProblem ?: "组件文件缺失" }
             store.replace(installed.copy(operation = null))
         } catch (error: Throwable) {
             withContext(NonCancellable) {
@@ -90,40 +92,5 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
             withContext(NonCancellable) { store.replace(record) }
             throw error
         }
-    }
-
-    private suspend fun saveProbe(
-        record: ComponentRecord<D>,
-        result: ProbeResult,
-        environment: String
-    ) {
-        store.replace(
-            record.copy(
-                operation = null, probe = ProbeRecord(
-                    outcome = result.outcome,
-                    contentDigest = record.sha256, report = result.report, payload = result.payload,
-                    checkedAt = System.currentTimeMillis(), environment = environment,
-                )
-            )
-        )
-    }
-
-    private suspend fun interruptProbe(id: String, error: Throwable) {
-        withContext(NonCancellable) {
-            val latest = store.record(id)
-            if (latest.operation == ComponentOperation.CHECKING) {
-                failProbe(latest, error.message ?: "检测中断")
-            }
-        }
-    }
-
-    private suspend fun failProbe(record: ComponentRecord<D>, message: String) {
-        store.replace(
-            record.copy(
-                operation = null, probe = record.probe.copy(
-                    outcome = ProbeOutcome.FAILED, report = message, payload = null,
-                )
-            )
-        )
     }
 }

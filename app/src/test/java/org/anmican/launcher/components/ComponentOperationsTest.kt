@@ -1,17 +1,17 @@
 package org.anmican.launcher.components
 
-import org.anmican.launcher.components.common.CheckState
-import org.anmican.launcher.components.common.ComponentOperation
-import org.anmican.launcher.components.common.ProbeOutcome
-import org.anmican.launcher.components.common.ComponentRecord
-
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.anmican.launcher.components.common.CheckState
+import org.anmican.launcher.components.common.ComponentOperation
+import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.operation.ComponentOperations
-import org.anmican.launcher.components.common.probe.ProbeResult
 import org.anmican.launcher.components.common.storage.ComponentStore
 import org.anmican.launcher.components.jre.JreDetails
 import org.anmican.launcher.components.jre.JreSettingsData
+import org.anmican.launcher.components.jre.probedJavaVersion
+import org.anmican.launcher.components.jre.toPayload
+import org.anmican.launcher.jre.JvmProbeResult
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -44,32 +44,40 @@ class ComponentOperationsTest {
 
     @Test fun interruptedProbeClearsMarkerAndBlocksSelection() = runBlocking {
         val failure = runCatching {
-            operations.check(record, "env", true) {
+            operations.check(record, "env", false) { JvmProbeResult("25").toPayload() }
+            val previous = data.value.records.single()
+            assertNotNull(previous.probe)
+            operations.check(previous, "env", true) {
+                assertNull(data.value.records.single().probe)
                 assertEquals(ComponentOperation.CHECKING, data.value.records.single().operation)
                 error("interrupted")
             }
         }
         assertEquals("interrupted", failure.exceptionOrNull()?.message)
         assertNull(data.value.records.single().operation)
-        assertEquals(ProbeOutcome.FAILED, data.value.records.single().probe.outcome)
+        assertNull(data.value.records.single().probe)
         assertNull(data.value.selected)
     }
 
     @Test fun selectionFailurePreservesCompletedProbe() = runBlocking {
         rejectSelection = true
         assertTrue(runCatching {
-            operations.check(record, "env", true) { ProbeResult(ProbeOutcome.PASSED, "ok") }
+            operations.check(record, "env", true) { JvmProbeResult("25.0.1").toPayload() }
         }.isFailure)
         assertTrue(data.value.records.single().canUse("env"))
         assertNull(data.value.selected)
     }
 
     @Test fun onlyPassingProbeSelects() = runBlocking {
-        operations.check(record, "env", true) { ProbeResult(ProbeOutcome.INCOMPATIBLE, "missing") }
+        assertTrue(runCatching {
+            operations.check(record, "env", true) { JvmProbeResult("").toPayload() }
+        }.isFailure)
         assertNull(data.value.selected)
-        assertEquals(CheckState.INCOMPATIBLE, data.value.records.single().effectiveState("env"))
-        operations.check(data.value.records.single(), "env", true) { ProbeResult(ProbeOutcome.PASSED, "ok") }
+        assertEquals(CheckState.UNTESTED, data.value.records.single().effectiveState("env"))
+        operations.check(data.value.records.single(), "env", true) { JvmProbeResult("25.0.1").toPayload() }
         assertEquals(record.id, data.value.selectedId)
+        val probe = checkNotNull(data.value.records.single().probe)
+        assertEquals("25.0.1", probe.probedJavaVersion)
     }
 
     @Test fun cleanupFailureKeepsJournalUntilRecovery() = runBlocking {

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentRecord
+import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.operation.ComponentState
 import org.anmican.launcher.components.common.storage.ComponentCatalog
 import org.anmican.launcher.components.common.storage.ComponentStore
@@ -23,6 +24,7 @@ data class JreDetails(
 ) : ComponentDetails {
     init { require(type == "jre") }
     override val removable get() = true
+    override fun isProbeCurrent(probe: ProbeRecord) = !probe.probedJavaVersion.isNullOrBlank()
 }
 
 typealias JreRecord = ComponentRecord<JreDetails>
