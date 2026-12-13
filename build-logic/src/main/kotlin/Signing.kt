@@ -71,7 +71,6 @@ class SigningPlugin : Plugin<Project> {
         val debugSigningEnabled = providers.gradleProperty("debugSigning")
             .map(String::toBooleanStrict)
             .getOrElse(true)
-        val debugSigning = loadProperties("debug-keystore.properties")
         val decodedDebugKeystore = if (debugSigningEnabled) {
             decodeBase64Keystore("DEBUG_KEYSTORE_BASE64", "debug-signing/debug.keystore")
         } else {
@@ -79,21 +78,21 @@ class SigningPlugin : Plugin<Project> {
         }
         val debugStore: File? = decodedDebugKeystore
             ?: envValue("DEBUG_KEYSTORE_FILE")?.let { file(it) }
-            ?: debugSigning.propValue("storeFile")?.let { file(it) }
+            ?: signing.propValue("debugStoreFile")?.let { file(it) }
         val debugStorePassword = envValue("DEBUG_KEYSTORE_STORE_PASSWORD")
-            ?: debugSigning.propValue("storePassword")
+            ?: signing.propValue("debugStorePassword")
             ?: "android"
         val debugAlias = envValue("DEBUG_KEYSTORE_KEY_ALIAS")
-            ?: debugSigning.propValue("keyAlias")
+            ?: signing.propValue("debugKeyAlias")
             ?: "androiddebugkey"
         val debugKeyPassword = envValue("DEBUG_KEYSTORE_KEY_PASSWORD")
-            ?: debugSigning.propValue("keyPassword")
+            ?: signing.propValue("debugKeyPassword")
             ?: debugStorePassword
         val debugStoreType = envValue("DEBUG_KEYSTORE_STORE_TYPE")
-            ?: debugSigning.propValue("storeType")
+            ?: signing.propValue("debugStoreType")
         val debugSigningError = if (!debugSigningEnabled) null else when {
             debugStore == null ->
-                "Debug signing requires DEBUG_KEYSTORE_BASE64 (or DEBUG_KEYSTORE_FILE) environment variable, or debug-keystore.properties. Pass -PdebugSigning=false to use AGP's default debug keystore."
+                "Debug signing requires DEBUG_KEYSTORE_BASE64 (or DEBUG_KEYSTORE_FILE) environment variable, or debugStoreFile in keystore.properties. Pass -PdebugSigning=false to use AGP's default debug keystore."
 
             !debugStore.isFile -> "The Debug signing keystore does not exist: ${debugStore.absolutePath}"
             else -> null
