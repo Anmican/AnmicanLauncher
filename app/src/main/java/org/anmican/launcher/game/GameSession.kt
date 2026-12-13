@@ -61,7 +61,7 @@ internal class GameSession(
             jre = app.jreStorage.image(components.jreId)
             leases += app.jreStorage.acquireForLaunch(jre, javaVersion)
             leases += VulkanDriverStorage(context.noBackupFilesDir).acquireUse(components.driverId)
-            vulkanDriver = components.driverSource.resolveDriver(context, components.driverId)
+            vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
             nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
         } catch (error: Throwable) {
             close()

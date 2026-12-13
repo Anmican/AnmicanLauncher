@@ -137,7 +137,7 @@ JRE、驱动和启动器配置仍保存在内部存储。需落盘的 JNI 库位
 配置使用[多进程 DataStore](src/main/java/org/anmican/launcher/Settings.kt)（JSON），
 保存在 `filesDir/settings.json`。
 保存玩家名、下载源、选中的本地实例 ID、导入的驱动、驱动选择与检测报告。
-每个组件独立保存未检测、检测中、通过、失败、失效和文件缺失状态。只有当前环境下检测通过的项目能选择，系统驱动也没有例外。刷新或重测失败时保留原选择以展示原因，但阻止启动。
+组件只保存成功检测时的环境指纹和结构化数据。开始重测或刷新发现文件摘要变化时清空旧结果。只有当前环境下检测通过的项目能选择，系统驱动也没有例外。刷新或重测失败时保留原选择以展示原因，但阻止启动。
 游戏进程读取已提交的配置，不在启动时探测或自动换驱动。系统路径不加载 adrenotools，
 仍通过游戏 Vulkan 入口保留横屏和后台渲染处理。启动器版本名或 Android 系统指纹变化后，组件需要重新检测。
 
@@ -212,11 +212,9 @@ SDL 的 Android JNI 初始化由 `SDLActivity.onCreate()` 触发，SDL 在 Activ
 lib-jre 仅接收 JreImage 和 JvmLaunchRequest；库内部负责 JRE 路径解析、预加载与 JVM 入口。
 JVM 准备失败以 JvmFailure 返回阶段、错误码和原因。检测/启动均只允许每进程一次，收尾与进程结束由 app 负责。
 
-启动 JVM 前，[GameLauncher.run](src/main/java/org/anmican/launcher/game/GameLauncher.kt)
-读取 DataStore 中的驱动选择，通过 `VulkanRuntime.openDriver` 获取 loader，
-再由 `VulkanProbe.inspect` 直接通过该 loader 验证能力。检查通过后，App 为选中的 loader 安装游戏侧转发。
-启动器检测和独立 VulkanProbe 共用 loader 加载与能力检查。
-候选 HAL 加载、入口解析或能力检查失败时终止启动。
+App 在启动前将选中驱动的已保存能力和实例的 Minecraft 基础版本交给 Vulkan 组件检查，缺少要求时会列出对应设备和能力。
+检测来自本地 `:componentProbe` 服务，能力与驱动身份保存在同一条组件记录中。
+打开游戏页前，启动器核对自定义驱动的 SHA-256，并传递驱动加载路径（系统驱动为 `null`）。游戏进程据此构造 `VulkanDriver`，按组件 ID 锁定驱动，通过 `VulkanRuntime.openDriver` 打开选定的 loader 并安装转发。
 
 [JvmArguments](src/main/java/org/anmican/launcher/game/launch/JvmArguments.kt) 将 LWJGL 的 Vulkan 库名设置为
 `libvulkan.so`。选择系统驱动时，SDL 和 LWJGL 通过 Android linker 取得平台 loader。
@@ -309,10 +307,10 @@ SDL3 的 Android glue 与 SO 由同一份上游 AAR 提供，APK 同时包含启
 
 [JreComponentManager](src/main/java/org/anmican/launcher/components/jre/JreComponentManager.kt) 和 [VulkanComponentManager](src/main/java/org/anmican/launcher/components/vulkan/VulkanComponentManager.kt) 各自管理目录、导入、检测和恢复。任务在应用级协程中运行，Activity 重建后可以继续执行。导入可独立运行，原生检测由共用 ProbeClient 串行调度。
 [ComponentProbeClient](src/main/java/org/anmican/launcher/components/ComponentProbeClient.kt) 每次绑定一个新的 `:componentProbe` 进程，由非导出的 [ComponentProbeService](src/main/java/org/anmican/launcher/components/ComponentProbeService.kt) 测试明确指定的项目。
-JRE 检测实际加载并创建 JVM、核对版本；Vulkan 检测系统或指定自定义驱动并检查游戏必需能力。确认弹窗在实际运行外部代码前显示。
+JRE 检测实际加载并创建 JVM、核对版本；Vulkan 检测采集驱动能力，启动前按 Minecraft 基础版本检查兼容性。确认弹窗在实际运行外部代码前显示。
 检测返回后结束测试进程；崩溃、连接失败和 90 秒超时均不能产生通过记录。下一次检测等待上一个进程退出，避免复用旧 JVM 或驱动状态。游戏仍在独立的 `:game` 进程运行。
 
-通过记录绑定系统指纹、应用更新时间和测试规则版本。文件刷新发现摘要改变或缺失时使结果失效。启动入口及游戏进程再次检查所选组件的记录，不能仅靠 UI 按钮限制。
+环境指纹包含系统信息和应用版本名，组件摘要由组件记录保存。启动入口读取已选组件的检测记录，游戏进程核对实际使用的文件。
 组件配置直接按当前数据模型读写，不提供旧版组件记录迁移。
 
 ## 验证

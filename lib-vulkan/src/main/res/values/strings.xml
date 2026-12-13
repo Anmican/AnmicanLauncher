@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vulkan_probe_collected">Vulkan capabilities collected</string>
+    <string name="vulkan_probe_no_devices">The Vulkan loader reported no physical devices</string>
+    <string name="vulkan_probe_no_device_caps">Could not read the capabilities of any Vulkan device</string>
+    <string name="vulkan_probe_missing_entry">The Vulkan loader does not provide %1$s</string>
+    <string name="vulkan_probe_call_failed">%1$s failed (VkResult %2$d)</string>
+    <string name="vulkan_probe_loader_api">Loader API: %1$s</string>
+    <string name="vulkan_probe_instance_extensions">Instance extensions</string>
+    <string name="vulkan_probe_unnamed_device">Physical device %1$d</string>
+    <string name="vulkan_probe_device">Device: %1$s / Vulkan %2$s / Driver ID %3$d</string>
+    <string name="vulkan_probe_queue_supported">Graphics and compute share a queue family</string>
+    <string name="vulkan_probe_queue_unsupported">No queue family supports both graphics and compute</string>
+    <string name="vulkan_probe_device_extensions">Device extensions</string>
+    <string name="vulkan_probe_features">Supported features</string>
+</resources>

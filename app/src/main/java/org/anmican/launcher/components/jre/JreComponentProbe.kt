@@ -6,23 +6,25 @@
 
 package org.anmican.launcher.components.jre
 
-import org.anmican.launcher.jre.JvmProbe
-
-import kotlinx.parcelize.Parcelize
-import org.anmican.launcher.components.common.probe.ProbeRequest
-import org.anmican.launcher.components.common.probe.ProbeResult
-import org.anmican.launcher.components.common.ProbeOutcome
 import android.content.Context
-import java.nio.file.Files
+import kotlinx.parcelize.Parcelize
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.components.common.ProbeRecord
+import org.anmican.launcher.components.common.probe.ProbeRequest
 import org.anmican.launcher.game.utils.NativeLibraries
+import org.anmican.launcher.jre.JvmProbe
+import org.anmican.launcher.jre.JvmProbeResult
 import org.anmican.launcher.linkernsbypass.LinkerNamespace
+import java.nio.file.Files
 
 /** Called only in the disposable component probe process. */
 internal object JreComponentProbe {
     private var lease: AutoCloseable? = null
 
-    fun run(context: Context, id: String): String {
+    fun run(context: Context, id: String): JvmProbeResult {
         check(lease == null)
         val storage = (context.applicationContext as AnmicanApplication).jreStorage
         val jre = storage.image(id)
@@ -38,14 +40,17 @@ internal object JreComponentProbe {
                 it.toAbsolutePath().normalize().toString()
             } + apkLibraryDir,
         )
-        val result =
-            JvmProbe.check(jre, context.cacheDir.toPath().resolve("probe-jvm"), namespace.handle)
-        return "JVM 启动成功，Java " + result.javaVersion
+        return JvmProbe.check(jre, context.cacheDir.toPath().resolve("probe-jvm"), namespace.handle)
     }
 }
+
+internal fun JvmProbeResult.toPayload() = buildJsonObject { put("javaVersion", javaVersion) }
+
+internal val ProbeRecord.probedJavaVersion: String?
+    get() = (payload["javaVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 @Parcelize
 internal data class JreProbeRequest(val id: String) : ProbeRequest {
     override fun execute(context: Context) =
-        ProbeResult(ProbeOutcome.PASSED, JreComponentProbe.run(context, id))
+        JreComponentProbe.run(context, id).toPayload()
 }

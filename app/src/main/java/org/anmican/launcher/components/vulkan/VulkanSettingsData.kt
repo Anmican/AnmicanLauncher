@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.vulkan
 
+import org.anmican.launcher.components.common.ProbeRecord
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import org.anmican.launcher.components.common.ComponentDetails
@@ -23,7 +24,7 @@ data class VulkanDetails(
 ) : ComponentDetails {
     init { require(type == "vulkan") }
     override val removable get() = source == VulkanSource.IMPORTED
-    override fun incompatibleReport(report: String) = legacyMissingRequirements.containsMatchIn(report)
+    override fun isProbeCurrent(probe: ProbeRecord) = probe.vulkanCapabilities?.collected == true
 }
 
 typealias VulkanRecord = ComponentRecord<VulkanDetails>
@@ -34,6 +35,3 @@ internal typealias VulkanState = ComponentState<VulkanDetails>
 internal fun vulkanStore() = ComponentStore(Settings.data.map { it.vulkan }) { update ->
     Settings.updateData { it.copy(vulkan = update(it.vulkan)) }
 }
-
-// Reports saved before the probe protocol distinguished missing capabilities.
-private val legacyMissingRequirements = Regex("^.*：硬性要求缺 [1-9][0-9]* 项\\n缺少 ")

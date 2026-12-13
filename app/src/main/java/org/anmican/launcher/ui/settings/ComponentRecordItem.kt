@@ -57,6 +57,8 @@ internal fun ComponentRecordItem(
     probing: Boolean,
     probeError: String?,
     versionLabel: String? = null,
+    passedLabel: String = "检测通过",
+    probeReport: (() -> String)? = null,
     onSelect: () -> Unit,
     onTest: (Boolean) -> Unit,
     onRename: (String) -> Unit,
@@ -66,25 +68,20 @@ internal fun ComponentRecordItem(
     var renameText by rememberSaveable { mutableStateOf("") }
     val dismiss = { dialog = null }
     val check = record.effectiveState(environment)
-    val issue =
-        check == CheckState.INCOMPATIBLE || check == CheckState.FAILED || check == CheckState.MISSING
     val status = if (probing) "检测中…" else when (record.operation) {
         ComponentOperation.IMPORTING -> "导入中"
         ComponentOperation.CHECKING -> "检测中"
         ComponentOperation.DELETING -> "删除中"
         null -> when (check) {
             CheckState.UNTESTED -> "未检测"
-            CheckState.PASSED -> "检测通过"
-            CheckState.INCOMPATIBLE -> "不满足要求"
-            CheckState.FAILED -> "检测失败"
+            CheckState.PASSED -> passedLabel
             CheckState.STALE -> "需要重新检测"
             CheckState.MISSING -> "文件缺失"
         }
     }
     ComponentRecordCard(
         name = record.name,
-        reason = if (probing) null else probeError ?: record.report.substringBefore('\n')
-            .takeIf { issue },
+        reason = if (probing) null else probeError ?: record.fileProblem,
         status = listOfNotNull(status, versionLabel).joinToString(" · "),
         selected = selected,
         enabled = enabled,
@@ -170,7 +167,7 @@ internal fun ComponentRecordItem(
             title = { Text(record.name) },
             text = {
                 Text(
-                    probeError ?: record.report,
+                    probeError ?: record.fileProblem ?: probeReport?.invoke() ?: status,
                     Modifier.verticalScroll(rememberScrollState())
                 )
             },

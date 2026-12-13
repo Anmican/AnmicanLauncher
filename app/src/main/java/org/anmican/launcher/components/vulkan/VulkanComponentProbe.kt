@@ -6,40 +6,53 @@
 
 package org.anmican.launcher.components.vulkan
 
-import kotlinx.parcelize.Parcelize
-import org.anmican.launcher.components.common.probe.ProbeRequest
 import android.content.Context
-import org.anmican.launcher.components.common.ProbeOutcome
-import org.anmican.launcher.components.common.probe.ProbeResult
+import kotlinx.parcelize.Parcelize
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+import org.anmican.launcher.components.common.ProbeRecord
+import org.anmican.launcher.components.common.probe.ProbeRequest
 import org.anmican.vulkan.VulkanProbe
 
 /** Called only in the disposable component probe process. */
 internal object VulkanComponentProbe {
-    fun run(context: Context, id: String, source: VulkanSource, approvedSha256: String?): ProbeResult {
+    fun run(
+        context: Context,
+        id: String,
+        source: VulkanSource,
+        approvedSha256: String?
+    ): JsonObject {
         val storage = VulkanDriverStorage(context.noBackupFilesDir)
         return storage.acquireUse(id).use {
-            if (source != VulkanSource.SYSTEM) {
-                checkNotNull(approvedSha256) { "请先确认要检测的 Vulkan 驱动" }
-            }
             val driver = source.resolveDriver(context, id, approvedSha256)
             val caps = VulkanProbe.inspect(context, driver)
-            caps.toProbeResult()
+            check(caps.collected) { caps.report(context) }
+            caps.toPayload()
         }
     }
 }
 
-internal fun VulkanProbe.Caps.toProbeResult(): ProbeResult {
-    val outcome = when {
-        error.isNotEmpty() -> ProbeOutcome.FAILED
-        missingRequired.isNotEmpty() -> ProbeOutcome.INCOMPATIBLE
-        ok -> ProbeOutcome.PASSED
-        else -> ProbeOutcome.FAILED
+private val capabilitiesJson = Json { ignoreUnknownKeys = true }
+
+internal fun VulkanProbe.Caps.toPayload() = capabilitiesJson.encodeToJsonElement(this).jsonObject
+
+internal val ProbeRecord.vulkanCapabilities: VulkanProbe.Caps?
+    get() = try {
+        capabilitiesJson.decodeFromJsonElement<VulkanProbe.Caps>(payload)
+    } catch (_: SerializationException) {
+        null
     }
-    return ProbeResult(outcome, report())
-}
 
 @Parcelize
-internal data class VulkanProbeRequest(val id: String, val source: VulkanSource, val sha256: String?) : ProbeRequest {
+internal data class VulkanProbeRequest(
+    val id: String,
+    val source: VulkanSource,
+    val sha256: String?
+) : ProbeRequest {
     override fun execute(context: Context) =
         VulkanComponentProbe.run(context, id, source, sha256)
 }

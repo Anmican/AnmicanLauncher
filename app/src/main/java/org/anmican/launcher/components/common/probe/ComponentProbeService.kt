@@ -17,11 +17,12 @@ import android.os.Message
 import android.os.Messenger
 import android.os.Parcelable
 import android.os.Process
+import android.util.Log
 import androidx.core.os.BundleCompat
-import org.anmican.launcher.components.common.ProbeOutcome
+import kotlinx.serialization.json.JsonObject
 
 internal interface ProbeRequest : Parcelable {
-    fun execute(context: Context): ProbeResult
+    fun execute(context: Context): JsonObject
 }
 
 /** One request per process. Never loads external native code in the launcher process. */
@@ -36,17 +37,16 @@ internal class ComponentProbeService : Service() {
             val args = message.data
             val reply = message.replyTo
             Thread({
-                val result = runCatching { probe(args) }.getOrElse {
-                    ProbeResult(ProbeOutcome.FAILED, it.message ?: it.toString())
-                }
+                val response = runCatching { probe(args).toString() }
+                    .onFailure { Log.e("ComponentProbe", "组件检测失败", it) }
+                    .getOrNull()
                 val data = Bundle().apply {
-                    putString("outcome", result.outcome.name)
-                    putString("report", result.report)
+                    if (response != null) putString(REPLY, response)
                 }
                 runCatching {
                     reply.send(
                         Message.obtain().apply { what = RESULT; this.data = data })
-                }
+                }.onFailure { Log.e("ComponentProbe", "无法发送检测结果", it) }
             }, "component-probe").start()
         }
         true
@@ -58,14 +58,16 @@ internal class ComponentProbeService : Service() {
         return false
     }
 
-    private fun probe(args: Bundle): ProbeResult {
+    private fun probe(args: Bundle): JsonObject {
         args.classLoader = ProbeRequest::class.java.classLoader
-        val request = requireNotNull(BundleCompat.getParcelable(args, REQUEST, ProbeRequest::class.java))
+        val request =
+            requireNotNull(BundleCompat.getParcelable(args, REQUEST, ProbeRequest::class.java))
         return request.execute(this)
     }
 
     companion object {
         const val REQUEST = "request"
+        const val REPLY = "reply"
         const val RUN = 1;
         const val STOP = 2;
         const val RESULT = 3

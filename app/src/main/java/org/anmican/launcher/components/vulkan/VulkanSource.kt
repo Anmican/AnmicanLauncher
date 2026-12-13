@@ -16,26 +16,24 @@ import org.anmican.vulkan.VulkanDriver
 enum class VulkanSource {
     SYSTEM, BUNDLED, IMPORTED;
 
-    /** When supplied, verify the resolved binary against the digest approved for probing. */
+    /** Verify the resolved binary against the digest approved for probing. */
     internal fun resolveDriver(
         context: Context,
         componentId: String,
-        approvedSha256: String? = null,
+        approvedSha256: String?,
     ): VulkanDriver = when (this) {
         SYSTEM -> VulkanDriver.System
         BUNDLED -> {
             val bundled = BundledVulkanDriver.require(context)
-            if (approvedSha256 != null) {
-                checkApprovedDigest(bundled.inspect().sha256, approvedSha256)
-            }
+            checkNotNull(approvedSha256) { "请先确认 Vulkan 驱动" }
+            checkApprovedDigest(bundled.inspect().sha256, approvedSha256)
             VulkanDriver.Custom(bundled.linkerPath)
         }
         IMPORTED -> {
             val file = VulkanDriverStorage(context.noBackupFilesDir).file(componentId).canonicalFile
             check(file.isFile) { "Vulkan 驱动文件缺失" }
-            if (approvedSha256 != null) {
-                checkApprovedDigest(DriverBinary.sha256(file), approvedSha256)
-            }
+            checkNotNull(approvedSha256) { "请先确认 Vulkan 驱动" }
+            checkApprovedDigest(DriverBinary.sha256(file), approvedSha256)
             VulkanDriver.Custom(file)
         }
     }

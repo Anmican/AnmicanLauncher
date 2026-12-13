@@ -11,7 +11,7 @@
 | `VulkanDriver.System` / `VulkanDriver.Custom` | 表示系统驱动或指定的自定义驱动。自定义驱动接收 Android linker 可打开的绝对路径，也可从 `File` 构造。调用方负责驱动识别，库负责准备 hook 并打开 loader。 |
 | `LinkerNamespace.create`                      | 由 `:lib-linkernsbypass` 创建进程内的命名空间，返回可交给原生层的句柄对象。                                                                             |
 | `VulkanRuntime.openDriver`                    | 打开平台 loader 或由 AdrenoTools 配置的 loader，返回进程内有效的句柄。平台 loader 可以通过调用方提供的命名空间打开。                                    |
-| `VulkanProbe.inspect`                         | 通过真实 loader 创建临时实例并检查能力。至少一个物理设备满足基线时 `Caps.ok` 为真。报告展示第一个通过的设备，全部失败时展示首个设备的结果。             |
+| `VulkanProbe.inspect`                         | 创建临时实例，返回 loader 版本、实例扩展与全部物理设备的能力。                                                                                          |
 
 构建使用 [Anmican/libadrenotools](https://github.com/Anmican/libadrenotools) 的固定提交。显式选择驱动时，
 `VulkanRuntime` 用 `adrenotools_open_libvulkan_no_fallback` 打开 loader。hook 按候选文件的绝对路径加载
@@ -20,30 +20,18 @@ HAL，加载失败时禁止回退到系统 HAL。探测通过该 loader 创建 V
 自定义加载走 Android HAL 和 adrenotools 支持的命名空间。随包 Turnip 是面向兼容 Adreno 设备的候选。桌面
 ICD、ZIP 驱动包和依赖额外私有库的驱动需要各自的集成。
 
-启动器在 `:componentProbe` 检测，在 `:game` 重新打开 loader 并检查。独立 VulkanProbe 在新的 `:probe`
-进程执行相同操作。游戏进程通过能力检查后，由 App 安装自定义驱动的游戏适配。临时实例在检查结束后销毁，loader
-和 hook 在各自进程退出时回收。相关流程见 [启动器](../app/README.md#内置环境检测)
-和 [VulkanProbe](../vulkanprobe/README.md#进程与报告)。
+启动器在 `:componentProbe` 采集能力，独立 VulkanProbe 在 `:probe` 使用同样的接口。
+报告包含 loader 和物理设备的 API 版本、实例与设备扩展、驱动 ID、图形与计算队列、采集范围内支持的 feature 和查询错误。
+查询结束时销毁临时实例，进程退出时回收 loader 和 hook。
 
-## Minecraft 26.3 检测基线
+`VulkanProbe.inspect(context, driver)` 返回结构化的 `Caps`。界面调用 `caps.report(context)` 获取完整报告，
+或调用 `caps.summary(context)` 获取摘要。文案由库的 Android 字符串资源提供，按传入的 `Context` 选择简体中文、
+繁体中文或默认英文。启动器在查看详情时生成报告。
 
-以项目实际支持的 26.3 客户端为参照，核对 `VulkanInstance`、`VulkanBackend`、`VulkanFeatureSets` 和
-`VulkanPhysicalDevice`。未来版本的要求可能调整。
-
-- loader 至少提供 Vulkan 1.1 实例级功能。探测按客户端的请求用 Vulkan 1.2 创建实例，物理设备须支持
-  Vulkan 1.2
-  或更高。实例和物理设备版本可独立，见 [Vulkan 规范](https://docs.vulkan.org/refpages/latest/refpages/source/VkApplicationInfo.html)。
-- 实例须提供 `VK_KHR_surface` 和 `VK_KHR_android_surface`。设备须提供 `VK_KHR_swapchain`、
-  `VK_KHR_dynamic_rendering`、`VK_KHR_synchronization2`、`VK_KHR_push_descriptor` 和
-  `VK_EXT_vertex_attribute_divisor`。即使设备支持更高的核心版本，26.3 客户端仍按这些扩展名检查。
-- 至少一个队列族同时支持图形和计算。实际呈现支持仍取决于 SDL 及对应 surface。
-- 必需 feature 为 `multiDrawIndirect`、`drawIndirectFirstInstance`、`samplerAnisotropy`、
-  `shaderDrawParameters`、`timelineSemaphore`、`hostQueryReset`、`synchronization2`、`dynamicRendering`
-  和 `vertexAttributeInstanceRateDivisor`。
-- `VK_EXT_multi_draw` 的 `multiDraw` 与线框渲染的 `fillModeNonSolid` 是可选项，缺失时仍可通过基线。
-
-探测范围止于实例创建、物理设备枚举及能力查询。逻辑设备创建、Android
-Surface、Swapchain、游戏绘制、性能及稳定性需要在游戏进程中验证。
+App 在启动前根据实例的 Minecraft 基础版本检查已保存的能力。从 `26.4-snapshot-1` 起，客户端不再强制要求
+`VK_KHR_dynamic_rendering`、`VK_KHR_push_descriptor` 两个扩展和 `dynamicRendering` 特性。游戏进程使用已选驱动安装转发。
+逻辑设备创建、Android Surface、Swapchain 和游戏绘制由实际启动验证。
+相关流程见[启动器](../app/README.md#内置环境检测)和 [VulkanProbe](../vulkanprobe/README.md#进程与报告)。
 
 ## 构建
 
@@ -58,10 +46,11 @@ linker 直接加载。构建步骤见 [构建组件文档](../build-logic/README
 
 ## 代码导航
 
-| 职责                 | 实现                                                                                                                                                 |
-|----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ELF 头和大小预检     | [DriverBinary.kt](src/main/java/org/anmican/vulkan/DriverBinary.kt)                                                                                  |
-| 驱动来源和加载准备   | [KnownVulkanDrivers.kt](src/main/java/org/anmican/vulkan/KnownVulkanDrivers.kt)、[VulkanDriver.kt](src/main/java/org/anmican/vulkan/VulkanDriver.kt) |
-| Vulkan loader 加载   | [VulkanRuntime.kt](src/main/java/org/anmican/vulkan/VulkanRuntime.kt)、[vulkan_loader.cpp](src/main/cpp/vulkan_loader.cpp)                           |
-| 能力采集与报告       | [VulkanProbe.kt](src/main/java/org/anmican/vulkan/VulkanProbe.kt)、[vulkan_caps.cpp](src/main/cpp/vulkan_caps.cpp)                                   |
-| Minecraft 能力检查项 | [vulkan_requirements.h](src/main/cpp/vulkan_requirements.h)                                                                                          |
+| 职责                | 实现                                                                                                                                                 |
+|---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ELF 头和大小预检    | [DriverBinary.kt](src/main/java/org/anmican/vulkan/DriverBinary.kt)                                                                                  |
+| 驱动来源和加载准备  | [KnownVulkanDrivers.kt](src/main/java/org/anmican/vulkan/KnownVulkanDrivers.kt)、[VulkanDriver.kt](src/main/java/org/anmican/vulkan/VulkanDriver.kt) |
+| Vulkan loader 加载  | [VulkanRuntime.kt](src/main/java/org/anmican/vulkan/VulkanRuntime.kt)、[vulkan_loader.cpp](src/main/cpp/vulkan_loader.cpp)                           |
+| 能力采集与报告      | [VulkanProbe.kt](src/main/java/org/anmican/vulkan/VulkanProbe.kt)、[vulkan_caps.cpp](src/main/cpp/vulkan_caps.cpp)                                   |
+| 原生 feature 查询项 | [vulkan_capabilities.h](src/main/cpp/vulkan_capabilities.h)                                                                                          |
+| Minecraft 版本要求  | [MinecraftVulkanRequirements.kt](../app/src/main/java/org/anmican/launcher/components/vulkan/MinecraftVulkanRequirements.kt)                               |

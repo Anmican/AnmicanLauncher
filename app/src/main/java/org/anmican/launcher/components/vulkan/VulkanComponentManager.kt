@@ -6,18 +6,19 @@
 
 package org.anmican.launcher.components.vulkan
 
-import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import android.app.Application
 import android.net.Uri
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.components.common.operation.ComponentOperations
 import org.anmican.launcher.components.common.operation.ComponentTasks
+import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import org.anmican.launcher.components.common.readFiles
 import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.utils.environmentFingerprint
+import org.anmican.vulkan.DriverBinary
 import org.anmican.vulkan.KnownVulkanDrivers
+import java.util.UUID
 
 internal class VulkanComponentManager private constructor(
     private val app: Application,
@@ -141,6 +142,7 @@ internal class VulkanComponentManager private constructor(
             val file = storage.file(record.id)
             check(file.isFile) { "导入的驱动文件不存在" }
             check(record.sha256 != null) { "驱动缺少导入记录，请重新导入" }
+            check(DriverBinary.sha256(file) == record.sha256) { "驱动文件已变更，请重新导入" }
             return record.copy(sizeBytes = file.length())
         }
         if (details.source == VulkanSource.SYSTEM) return record

@@ -1,0 +1,67 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.components.vulkan
+
+import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.vulkan.VulkanProbe
+
+internal object MinecraftVulkanRequirements {
+    // VulkanFeatureSets.REQUIRED_FEATURESET dropped both extensions and dynamicRendering here.
+    private val relaxedRequirements = MinecraftVersion(26, 4, stage = MinecraftVersion.Stage.SNAPSHOT, number = 1)
+
+    private val instanceExtensions = listOf("VK_KHR_surface", "VK_KHR_android_surface")
+    private val deviceExtensions = listOf(
+        "VK_KHR_swapchain",
+        "VK_KHR_synchronization2",
+        "VK_EXT_vertex_attribute_divisor",
+    )
+    private val deviceFeatures = listOf(
+        "multiDrawIndirect", "drawIndirectFirstInstance", "samplerAnisotropy",
+        "shaderDrawParameters", "timelineSemaphore", "hostQueryReset",
+        "synchronization2", "vertexAttributeInstanceRateDivisor",
+    )
+
+    fun check(version: MinecraftVersion, caps: VulkanProbe.Caps) {
+        val needsLegacyExtensions = version < relaxedRequirements
+        val extensions = if (needsLegacyExtensions)
+            deviceExtensions + listOf("VK_KHR_dynamic_rendering", "VK_KHR_push_descriptor")
+        else deviceExtensions
+        val features = if (needsLegacyExtensions) deviceFeatures + "dynamicRendering" else deviceFeatures
+
+        val loaderMissing = buildList {
+            if (!supports(caps.loaderApiVersion, 1)) add("Loader Vulkan API ≥ 1.1")
+            addAll(instanceExtensions - caps.instanceExtensions.toSet())
+        }
+
+        val deviceMissing = caps.devices.map { device ->
+            buildList {
+                if (device.hasError) {
+                    add(device.failure?.let { "读取设备能力失败（${it.operation}）" } ?: device.error)
+                } else {
+                    if (!supports(device.apiVersion, 2)) add("Vulkan API ≥ 1.2")
+                    if (!device.graphicsComputeQueue) add("同时支持图形与计算的队列族")
+                    addAll(extensions - device.extensions.toSet())
+                    addAll(features - device.features.toSet())
+                }
+            }
+        }
+        check(loaderMissing.isEmpty() && deviceMissing.any { it.isEmpty() }) {
+            buildString {
+                append("所选驱动不满足 Minecraft $version 的 Vulkan 要求")
+                if (loaderMissing.isNotEmpty()) {
+                    append("\nLoader 缺少：${loaderMissing.joinToString("、")}")
+                }
+                for ((device, missing) in caps.devices.zip(deviceMissing)) {
+                    if (missing.isNotEmpty()) append("\n${device.name}：${missing.joinToString("、")}")
+                }
+            }
+        }
+    }
+
+    private fun supports(version: Int, minor: Int) =
+        version ushr 29 == 0 && version >= ((1 shl 22) or (minor shl 12))
+}

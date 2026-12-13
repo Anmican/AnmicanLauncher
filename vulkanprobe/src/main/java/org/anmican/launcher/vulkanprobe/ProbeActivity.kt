@@ -59,16 +59,7 @@ class ProbeActivity : Activity() {
 
                     else -> error("未知检测模式：$mode")
                 }
-                buildString {
-                    appendLine(caps.summary())
-                    appendLine("设备：${caps.deviceName}\nVulkan：${caps.apiVersion}\n驱动 ID：${caps.driverId}")
-                    appendLine("能力基线：${if (caps.ok) "通过" else "未通过（仅针对当前驱动）"}")
-                    if (caps.error.isNotEmpty()) appendLine("原生错误：${caps.error}")
-                    caps.requirements.forEach {
-                        appendLine("${if (it.supported) "✓" else "✗"} ${if (it.required) "必需" else "可选"} ${it.kind}: ${it.name}")
-                    }
-                    appendLine("\n这份报告只验证当前驱动的 Vulkan 能力基线，不验证游戏画面或全部运行时行为。")
-                }
+                caps.report(this)
             } catch (_: DriverCancelled) {
                 "已取消驱动操作。"
             } catch (t: Throwable) {

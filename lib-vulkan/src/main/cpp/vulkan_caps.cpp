@@ -4,10 +4,9 @@
 
 #define VK_USE_PLATFORM_ANDROID_KHR
 
-#include "vulkan_requirements.h"
+#include "vulkan_capabilities.h"
 
 #include <algorithm>
-#include <iterator>
 #include <memory>
 #include <new>
 #include <optional>
@@ -17,49 +16,45 @@
 #include <vector>
 
 namespace {
-    namespace baseline = vulkan_requirements;
+    namespace capabilities = vulkan_capabilities;
 
 #define VK_PROC(name, instance) reinterpret_cast<PFN_##name>(gipa(instance, #name))
 #define PROBE_CLASS "org/anmican/vulkan/VulkanProbe"
 
-    struct Requirement {
-        const char *name;
-        const char *kind;
-        bool required;
-        bool supported;
+    struct Report {
+        const char *failed_operation = nullptr;
+        VkResult result = VK_SUCCESS;
+
+        void fail(const char *operation, VkResult call_result) {
+            failed_operation = operation;
+            result = call_result;
+        }
     };
 
-    struct Report {
-        std::string device;
-        std::string api;
-        std::string driver;
-        std::string error;
-        std::vector<Requirement> requirements;
+    struct Device : Report {
+        std::string name;
+        uint32_t api = 0;
+        uint32_t driver = 0;
+        bool graphics_compute_queue = false;
+        std::vector<VkExtensionProperties> extensions;
+        std::vector<const char *> features;
 
-        void add(const char *kind, const char *name, bool supported, bool required = true) {
-            requirements.push_back({name, kind, required, supported});
+        void feature(const char *name, VkBool32 value) {
+            if (value == VK_TRUE) features.push_back(name);
         }
+    };
 
-        void feature(const char *name, VkBool32 value, bool required = true) {
-            add("feature", name, value == VK_TRUE, required);
-        }
-
-        void fail(const char *operation, VkResult result) {
-            error = std::string(operation) + " 失败（VkResult " + std::to_string(result) + "）";
-        }
-
-        bool passed() const {
-            return error.empty() && std::ranges::none_of(requirements, [](const Requirement &item) {
-                return item.required && !item.supported;
-            });
-        }
+    struct Caps : Report {
+        uint32_t loader_api = 0;
+        std::vector<VkExtensionProperties> extensions;
+        std::vector<Device> devices;
     };
 
     template<typename T, size_t Count>
-    void
-    report_features(Report &report, const T &values, const baseline::Feature<T> (&checks)[Count]) {
+    void report_features(Device &report, const T &values,
+                         const capabilities::Feature<T> (&checks)[Count]) {
         for (const auto &check: checks) {
-            report.feature(check.name, values.*check.field, check.required);
+            report.feature(check.name, values.*check.field);
         }
     }
 
@@ -116,19 +111,19 @@ namespace {
         std::vector<VkQueueFamilyProperties> queues(count);
         get_queues(device, &count, queues.data());
         queues.resize(count);
+        constexpr VkQueueFlags flags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
         return std::ranges::any_of(queues, [](const VkQueueFamilyProperties &queue) {
             return queue.queueCount > 0 &&
-                   (queue.queueFlags & baseline::queue_flags) == baseline::queue_flags;
+                   (queue.queueFlags & flags) == flags;
         });
     }
 
     void probe_extended_features(PFN_vkGetInstanceProcAddr gipa, VkInstance instance,
                                  VkPhysicalDevice device,
-                                 const std::vector<VkExtensionProperties> &extensions,
-                                 Report &report) {
+                                 Device &report) {
         const auto get_properties2 = VK_PROC(vkGetPhysicalDeviceProperties2, instance);
         if (!get_properties2) {
-            report.error = "loader 缺少 vkGetPhysicalDeviceProperties2";
+            report.failed_operation = "vkGetPhysicalDeviceProperties2";
             return;
         }
 
@@ -137,18 +132,18 @@ namespace {
         auto properties = vk_struct<VkPhysicalDeviceProperties2>(
                 VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &driver);
         get_properties2(device, &properties);
-        report.driver = std::to_string(driver.driverID);
+        report.driver = driver.driverID;
 
         const auto get_features2 = VK_PROC(vkGetPhysicalDeviceFeatures2, instance);
         if (!get_features2) {
-            report.error = "loader 缺少 vkGetPhysicalDeviceFeatures2";
+            report.failed_operation = "vkGetPhysicalDeviceFeatures2";
             return;
         }
 
-        baseline::ExtensionFeatures extension_features;
+        capabilities::ExtensionFeatures extension_features;
         void *extension_chain = nullptr;
-        for (const auto &extension: baseline::device_extensions) {
-            if (extension.prepend && has_extension(extensions, extension.name)) {
+        for (const auto &extension: capabilities::device_extensions) {
+            if (extension.prepend && has_extension(report.extensions, extension.name)) {
                 extension_chain = extension.prepend(extension_features, extension_chain);
             }
         }
@@ -160,108 +155,85 @@ namespace {
         auto features2 = vk_struct<VkPhysicalDeviceFeatures2>(
                 VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &features11);
         get_features2(device, &features2);
-        report_features(report, features11, baseline::core11_features);
-        report_features(report, features12, baseline::core12_features);
-        for (const auto &extension: baseline::device_extensions) {
+        report_features(report, features11, capabilities::core11_features);
+        report_features(report, features12, capabilities::core12_features);
+        for (const auto &extension: capabilities::device_extensions) {
             if (extension.read) {
-                report.feature(extension.feature_name, extension.read(extension_features),
-                               extension.required);
+                report.feature(extension.feature_name, extension.read(extension_features));
             }
         }
     }
 
     void probe_device(PFN_vkGetInstanceProcAddr gipa, VkInstance instance, VkPhysicalDevice device,
-                      Report &report) {
+                      Device &report, uint32_t instance_api) {
         const auto get_properties = VK_PROC(vkGetPhysicalDeviceProperties, instance);
         const auto get_queues = VK_PROC(vkGetPhysicalDeviceQueueFamilyProperties, instance);
         const auto enumerate_extensions = VK_PROC(vkEnumerateDeviceExtensionProperties, instance);
         if (!get_properties || !get_queues || !enumerate_extensions) {
-            report.error = "loader 缺少物理设备查询入口";
+            report.failed_operation = !get_properties ? "vkGetPhysicalDeviceProperties" :
+                                      !get_queues ? "vkGetPhysicalDeviceQueueFamilyProperties" :
+                                                    "vkEnumerateDeviceExtensionProperties";
             return;
         }
 
         VkPhysicalDeviceProperties properties{};
         get_properties(device, &properties);
-        report.device = properties.deviceName;
-        const auto version = properties.apiVersion;
-        report.api = std::to_string(VK_API_VERSION_MAJOR(version)) + "." +
-                     std::to_string(VK_API_VERSION_MINOR(version)) + "." +
-                     std::to_string(VK_API_VERSION_PATCH(version));
-        report.add("api", baseline::device_api.name,
-                   supports_version(version, baseline::device_api.version));
+        report.name = properties.deviceName;
+        report.api = properties.apiVersion;
 
-        const auto extensions = enumerate<VkExtensionProperties>(
+        auto extensions = enumerate<VkExtensionProperties>(
                 [&](uint32_t *count, VkExtensionProperties *values) {
                     return enumerate_extensions(device, nullptr, count, values);
                 }, "vkEnumerateDeviceExtensionProperties", report);
         if (!extensions) return;
 
-        for (const auto &extension: baseline::device_extensions) {
-            // Optional extensions are represented by their feature row.
-            if (extension.required)
-                report.add("extension", extension.name, has_extension(*extensions, extension.name));
-        }
-        report.add("queue", "同一队列族支持图形与计算",
-                   has_graphics_compute_queue(get_queues, device));
+        report.extensions = std::move(*extensions);
+        report.graphics_compute_queue = has_graphics_compute_queue(get_queues, device);
 
         const auto get_features = VK_PROC(vkGetPhysicalDeviceFeatures, instance);
         if (!get_features) {
-            report.error = "loader 缺少 vkGetPhysicalDeviceFeatures";
+            report.failed_operation = "vkGetPhysicalDeviceFeatures";
             return;
         }
         VkPhysicalDeviceFeatures features{};
         get_features(device, &features);
-        report_features(report, features, baseline::basic_features);
+        report_features(report, features, capabilities::basic_features);
 
-        if (supports_version(version, VK_API_VERSION_1_2)) {
-            probe_extended_features(gipa, instance, device, *extensions, report);
+        if (supports_version(instance_api, VK_API_VERSION_1_1) &&
+            supports_version(report.api, VK_API_VERSION_1_2)) {
+            probe_extended_features(gipa, instance, device, report);
         }
     }
 
-    VkInstance create_probe_instance(PFN_vkGetInstanceProcAddr gipa, Report &report) {
+    VkInstance create_probe_instance(PFN_vkGetInstanceProcAddr gipa, Caps &report) {
         const auto enumerate_version = VK_PROC(vkEnumerateInstanceVersion, VK_NULL_HANDLE);
-        uint32_t loader_api = VK_API_VERSION_1_0;
+        report.loader_api = VK_API_VERSION_1_0;
         if (enumerate_version) {
-            if (VkResult result = enumerate_version(&loader_api); result != VK_SUCCESS) {
+            if (VkResult result = enumerate_version(&report.loader_api); result != VK_SUCCESS) {
                 report.fail("vkEnumerateInstanceVersion", result);
                 return VK_NULL_HANDLE;
             }
         }
-        const bool can_create = supports_version(loader_api, baseline::loader_api.version);
-        report.add("api", baseline::loader_api.name, can_create);
-        if (!can_create) return VK_NULL_HANDLE;
-
         const auto enumerate_extensions = VK_PROC(vkEnumerateInstanceExtensionProperties,
                                                   VK_NULL_HANDLE);
         const auto create_instance = VK_PROC(vkCreateInstance, VK_NULL_HANDLE);
         if (!enumerate_extensions || !create_instance) {
-            report.error = "loader 缺少实例创建或扩展查询入口";
+            report.failed_operation = !enumerate_extensions ? "vkEnumerateInstanceExtensionProperties" : "vkCreateInstance";
             return VK_NULL_HANDLE;
         }
-        const auto extensions = enumerate<VkExtensionProperties>(
+        auto extensions = enumerate<VkExtensionProperties>(
                 [&](uint32_t *count, VkExtensionProperties *values) {
                     return enumerate_extensions(nullptr, count, values);
                 }, "vkEnumerateInstanceExtensionProperties", report);
         if (!extensions) return VK_NULL_HANDLE;
 
-        const char *enabled_extensions[std::size(baseline::instance_extensions)];
-        uint32_t extension_count = 0;
-        for (const auto &extension: baseline::instance_extensions) {
-            const bool supported = has_extension(*extensions, extension.name);
-            report.add("extension", extension.name, supported);
-            if (supported &&
-                (!extension.dependency || has_extension(*extensions, extension.dependency))) {
-                enabled_extensions[extension_count++] = extension.name;
-            }
-        }
+        report.extensions = std::move(*extensions);
 
         auto application = vk_struct<VkApplicationInfo>(VK_STRUCTURE_TYPE_APPLICATION_INFO);
         application.pApplicationName = "AnmicanLauncher Vulkan Probe";
-        application.apiVersion = VK_API_VERSION_1_2;
+        application.apiVersion = std::min(report.loader_api, VK_API_VERSION_1_2);
         auto info = vk_struct<VkInstanceCreateInfo>(VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO);
         info.pApplicationInfo = &application;
-        info.enabledExtensionCount = extension_count;
-        info.ppEnabledExtensionNames = enabled_extensions;
         VkInstance instance = VK_NULL_HANDLE;
         if (VkResult result = create_instance(&info, nullptr, &instance); result != VK_SUCCESS) {
             report.fail("vkCreateInstance", result);
@@ -270,10 +242,10 @@ namespace {
         return instance;
     }
 
-    void probe_devices(PFN_vkGetInstanceProcAddr gipa, VkInstance instance, Report &report) {
+    void probe_devices(PFN_vkGetInstanceProcAddr gipa, VkInstance instance, Caps &report) {
         const auto enumerate_devices = VK_PROC(vkEnumeratePhysicalDevices, instance);
         if (!enumerate_devices) {
-            report.error = "loader 缺少 vkEnumeratePhysicalDevices";
+            report.failed_operation = "vkEnumeratePhysicalDevices";
             return;
         }
         const auto devices = enumerate<VkPhysicalDevice>(
@@ -281,29 +253,19 @@ namespace {
                     return enumerate_devices(instance, count, values);
                 }, "vkEnumeratePhysicalDevices", report);
         if (!devices) return;
-        if (devices->empty()) {
-            report.error = "loader 未报告物理设备";
-            return;
-        }
-
-        const Report instance_report = report;
-        for (size_t index = 0; index < devices->size(); ++index) {
-            Report candidate = instance_report;
-            probe_device(gipa, instance, (*devices)[index], candidate);
-            if (candidate.passed()) {
-                report = std::move(candidate);
-                return;
-            }
-            if (index == 0) report = std::move(candidate);
+        report.devices.reserve(devices->size());
+        const auto instance_api = std::min(report.loader_api, VK_API_VERSION_1_2);
+        for (const auto device: *devices) {
+            probe_device(gipa, instance, device, report.devices.emplace_back(), instance_api);
         }
     }
 
-    Report probe_loader(void *loader) {
-        Report report;
+    Caps probe_loader(void *loader) {
+        Caps report;
         const auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(loader,
                                                                             "vkGetInstanceProcAddr"));
         if (!gipa) {
-            report.error = "loader 缺少 vkGetInstanceProcAddr";
+            report.failed_operation = "vkGetInstanceProcAddr";
             return report;
         }
         VkInstance instance = create_probe_instance(gipa, report);
@@ -311,7 +273,7 @@ namespace {
 
         const auto destroy_instance = VK_PROC(vkDestroyInstance, instance);
         if (!destroy_instance) {
-            report.error = "loader 缺少 vkDestroyInstance";
+            report.failed_operation = "vkDestroyInstance";
             return report;
         }
         const auto destroy = [destroy_instance](VkInstance value) {
@@ -322,50 +284,79 @@ namespace {
         return report;
     }
 
-    jobject to_java_report(JNIEnv *env, const Report &report) {
+    template<typename T, typename Name>
+    jobjectArray to_java_names(JNIEnv *env, const std::vector<T> &values, Name name) {
+        auto string_class = env->FindClass("java/lang/String");
+        if (!string_class) return nullptr;
+        const auto count = static_cast<jsize>(values.size());
+        auto result = env->NewObjectArray(count, string_class, nullptr);
+        env->DeleteLocalRef(string_class);
+        if (!result) return nullptr;
+        for (jsize i = 0; i < count; ++i) {
+            auto value = env->NewStringUTF(name(values[i]));
+            if (!value) return nullptr;
+            env->SetObjectArrayElement(result, i, value);
+            env->DeleteLocalRef(value);
+            if (env->ExceptionCheck()) return nullptr;
+        }
+        return result;
+    }
+
+    jobjectArray to_java_extensions(JNIEnv *env, const std::vector<VkExtensionProperties> &values) {
+        return to_java_names(env, values, [](const auto &extension) { return extension.extensionName; });
+    }
+
+    jobjectArray to_java_devices(JNIEnv *env, const std::vector<Device> &devices) {
+        auto device_class = env->FindClass(PROBE_CLASS "$Device");
+        if (!device_class) return nullptr;
+        auto init = env->GetMethodID(device_class, "<init>",
+                                     "(Ljava/lang/String;IIZ[Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;I)V");
+        if (!init) return nullptr;
+        const auto count = static_cast<jsize>(devices.size());
+        auto result = env->NewObjectArray(count, device_class, nullptr);
+        if (!result) return nullptr;
+        for (jsize i = 0; i < count; ++i) {
+            const auto &device = devices[i];
+            if (env->PushLocalFrame(8) != JNI_OK) return nullptr;
+            auto entry = [&]() -> jobject {
+                auto name = env->NewStringUTF(device.name.c_str());
+                if (!name) return nullptr;
+                auto extensions = to_java_extensions(env, device.extensions);
+                if (!extensions) return nullptr;
+                auto features = to_java_names(env, device.features, [](const char *feature) { return feature; });
+                if (!features) return nullptr;
+                auto failed_operation = device.failed_operation
+                        ? env->NewStringUTF(device.failed_operation) : nullptr;
+                if (env->ExceptionCheck()) return nullptr;
+                return env->NewObject(device_class, init, name, static_cast<jint>(device.api),
+                                      static_cast<jint>(device.driver),
+                                      static_cast<jboolean>(device.graphics_compute_queue),
+                                      extensions, features, failed_operation, static_cast<jint>(device.result));
+            }();
+            entry = env->PopLocalFrame(entry);
+            if (!entry) return nullptr;
+            env->SetObjectArrayElement(result, i, entry);
+            env->DeleteLocalRef(entry);
+            if (env->ExceptionCheck()) return nullptr;
+        }
+        return result;
+    }
+
+    jobject to_java_report(JNIEnv *env, const Caps &report) {
         auto caps_class = env->FindClass(PROBE_CLASS "$Caps");
         if (!caps_class) return nullptr;
-        auto caps_init = env->GetMethodID(caps_class, "<init>",
-                                          "(ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[L"
-                                          PROBE_CLASS "$Requirement;)V");
-        if (!caps_init) return nullptr;
-
-        auto requirement_class = env->FindClass(PROBE_CLASS "$Requirement");
-        if (!requirement_class) return nullptr;
-        auto requirement_init = env->GetMethodID(requirement_class, "<init>",
-                                                 "(Ljava/lang/String;Ljava/lang/String;ZZ)V");
-        if (!requirement_init) return nullptr;
-        auto count = static_cast<jsize>(report.requirements.size());
-        auto requirements = env->NewObjectArray(count, requirement_class, nullptr);
-        if (!requirements) return nullptr;
-
-        for (jsize i = 0; i < count; ++i) {
-            const auto &item = report.requirements[i];
-            auto name = env->NewStringUTF(item.name);
-            if (!name) return nullptr;
-            auto kind = env->NewStringUTF(item.kind);
-            if (!kind) return nullptr;
-            auto entry = env->NewObject(requirement_class, requirement_init, name, kind,
-                                        static_cast<jboolean>(item.required),
-                                        static_cast<jboolean>(item.supported));
-            if (!entry) return nullptr;
-            env->SetObjectArrayElement(requirements, i, entry);
-            if (env->ExceptionCheck()) return nullptr;
-            env->DeleteLocalRef(entry);
-            env->DeleteLocalRef(kind);
-            env->DeleteLocalRef(name);
-        }
-
-        auto name = env->NewStringUTF(report.device.c_str());
-        if (!name) return nullptr;
-        auto api = env->NewStringUTF(report.api.c_str());
-        if (!api) return nullptr;
-        auto driver = env->NewStringUTF(report.driver.c_str());
-        if (!driver) return nullptr;
-        auto error = env->NewStringUTF(report.error.c_str());
-        if (!error) return nullptr;
-        return env->NewObject(caps_class, caps_init, static_cast<jboolean>(report.passed()),
-                              name, api, driver, error, requirements);
+        auto init = env->GetMethodID(caps_class, "<init>",
+                                     "(I[Ljava/lang/String;[L" PROBE_CLASS "$Device;Ljava/lang/String;I)V");
+        if (!init) return nullptr;
+        auto extensions = to_java_extensions(env, report.extensions);
+        if (!extensions) return nullptr;
+        auto devices = to_java_devices(env, report.devices);
+        if (!devices) return nullptr;
+        auto failed_operation = report.failed_operation
+                ? env->NewStringUTF(report.failed_operation) : nullptr;
+        if (env->ExceptionCheck()) return nullptr;
+        return env->NewObject(caps_class, init, static_cast<jint>(report.loader_api),
+                              extensions, devices, failed_operation, static_cast<jint>(report.result));
     }
 }
 

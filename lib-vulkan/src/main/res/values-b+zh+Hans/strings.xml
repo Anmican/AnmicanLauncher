@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vulkan_probe_collected">已采集 Vulkan 能力</string>
+    <string name="vulkan_probe_no_devices">Vulkan 加载器未报告物理设备</string>
+    <string name="vulkan_probe_no_device_caps">未能读取任何 Vulkan 设备的能力</string>
+    <string name="vulkan_probe_missing_entry">Vulkan 加载器未提供 %1$s</string>
+    <string name="vulkan_probe_call_failed">%1$s 调用失败（VkResult %2$d）</string>
+    <string name="vulkan_probe_loader_api">加载器 API：%1$s</string>
+    <string name="vulkan_probe_instance_extensions">实例扩展</string>
+    <string name="vulkan_probe_unnamed_device">物理设备 %1$d</string>
+    <string name="vulkan_probe_device">设备：%1$s / Vulkan %2$s / 驱动 ID %3$d</string>
+    <string name="vulkan_probe_queue_supported">存在同时支持图形与计算的队列族</string>
+    <string name="vulkan_probe_queue_unsupported">缺少同时支持图形与计算的队列族</string>
+    <string name="vulkan_probe_device_extensions">设备扩展</string>
+    <string name="vulkan_probe_features">支持的特性</string>
+</resources>
