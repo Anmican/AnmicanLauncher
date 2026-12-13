@@ -13,8 +13,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.anmican.launcher.settings.createSettingsStore
-import org.anmican.launcher.ui.LauncherPages
 import org.anmican.launcher.version.initialGameLanguage
+import org.anmican.launcher.ui.LauncherPages
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +22,13 @@ import org.junit.rules.TemporaryFolder
 import java.util.Locale
 
 class LanguageTest {
+    @Test
+    fun navigationKeepsResourceIdsInsteadOfResolvingLabelsAtStartup() {
+        assertEquals(R.string.home, LauncherPages.HOME.titleRes)
+        assertEquals(R.string.versions, LauncherPages.VERSIONS.titleRes)
+        assertEquals(R.string.settings, LauncherPages.SETTINGS.titleRes)
+    }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
@@ -50,24 +57,5 @@ class LanguageTest {
         assertEquals("fr_fr", open(Locale.CHINA))
         file.writeText("""{"version":{"defaultGameLanguage":""}}""")
         assertEquals("", open(Locale.US))
-    }
-
-    @Test
-    fun navigationAndFormattedMessagesFollowLanguageChanges() {
-        val original = Locale.getDefault()
-        try {
-            val page = LauncherPages.HOME
-            Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
-            assertEquals("首页", page.title)
-            assertEquals("操作失败：demo", Messages.operationFailedWithReason("demo"))
-            Locale.setDefault(Locale.US)
-            assertEquals("Home", page.title)
-            assertEquals("Operation failed: demo", Messages.operationFailedWithReason("demo"))
-            assertEquals("No value for \${demo} in arguments. Using an empty string.", Messages.unresolvedArgument("demo"))
-            Locale.setDefault(Locale.JAPAN)
-            assertEquals("Home", page.title)
-        } finally {
-            Locale.setDefault(original)
-        }
     }
 }

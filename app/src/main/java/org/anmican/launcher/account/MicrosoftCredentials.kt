@@ -19,7 +19,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 
 internal class MicrosoftCredentials(private val context: Context) {
     suspend fun read(id: String): String? = withContext(Dispatchers.IO) {
@@ -54,7 +54,7 @@ internal class MicrosoftCredentials(private val context: Context) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
         cipher.updateAAD(id.encodeToByteArray())
-        check(cipher.iv.size == IV_SIZE) { Messages.cannotEncryptMicrosoftCredentials }
+        check(cipher.iv.size == IV_SIZE) { context.getString(R.string.cannot_encrypt_microsoft_credentials) }
         val bytes = cipher.iv + cipher.doFinal(token.encodeToByteArray())
         val stream = target.startWrite()
         try {
@@ -71,11 +71,11 @@ internal class MicrosoftCredentials(private val context: Context) {
         target.delete()
         check(listOf("", ".bak", ".new").all { suffix ->
             java.nio.file.Files.notExists(target.baseFile.toPath().resolveSibling(id + suffix))
-        }) { Messages.microsoftCleanupPending }
+        }) { context.getString(R.string.microsoft_cleanup_pending) }
     }
 
     private fun file(id: String): AtomicFile {
-        require(accountId.matches(id)) { Messages.invalidMicrosoftPlayerUuid }
+        require(accountId.matches(id)) { context.getString(R.string.invalid_microsoft_player_uuid) }
         return AtomicFile(context.noBackupFilesDir.resolve("microsoft-accounts/$id"))
     }
 

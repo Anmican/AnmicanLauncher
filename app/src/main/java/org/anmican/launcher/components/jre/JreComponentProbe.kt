@@ -6,20 +6,21 @@
 
 package org.anmican.launcher.components.jre
 
-import org.anmican.launcher.Messages
 import android.content.Context
+import java.nio.file.Files
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.probe.ProbeRequest
 import org.anmican.launcher.game.utils.NativeLibraries
 import org.anmican.launcher.jre.JvmProbe
 import org.anmican.launcher.jre.JvmProbeResult
 import org.anmican.launcher.linkernsbypass.LinkerNamespace
-import java.nio.file.Files
 
 /** Called only in the disposable component probe process. */
 internal object JreComponentProbe {
@@ -31,7 +32,8 @@ internal object JreComponentProbe {
         val jre = storage.image(id)
         // A disposable probe process can still have JRE libraries loaded after the result.
         lease = storage.acquireUse(jre)
-        check(!Files.exists(jre.home.resolve(".importing"))) { Messages.jreImportIncomplete }
+        if (Files.exists(jre.home.resolve(".importing")))
+            throw InvalidState(R.string.jre_import_incomplete)
         val apkLibraryDir =
             NativeLibraries.directPath(context, "libc++_shared.so").substringBeforeLast('/')
         val namespace = LinkerNamespace.create(

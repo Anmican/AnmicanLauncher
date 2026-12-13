@@ -6,9 +6,11 @@
 
 package org.anmican.launcher.account
 
+import androidx.annotation.StringRes
 import java.util.UUID
 import kotlinx.serialization.Serializable
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
 
 /** Account metadata and selection. Microsoft credentials belong in a separate store. */
 @Serializable
@@ -20,21 +22,22 @@ data class AccountCatalog(
     val selected: LauncherAccount? get() = entries.firstOrNull { it.id == selectedId }
 
     internal fun select(id: String): AccountCatalog {
-        require(entries.any { it.id == id }) { Messages.accountDoesNotExist }
+        if (entries.none { it.id == id }) throw InvalidInput(R.string.account_does_not_exist)
         return copy(selectedId = id)
     }
 
-    fun offlineNameError(id: String?, name: String): String? {
+    @StringRes
+    fun offlineNameError(id: String?, name: String): Int? {
         val normalized = name.trim()
         return when {
-            normalized.isEmpty() || name.any { it.isISOControl() } -> Messages.enterAValidPlayerName
-            entries.any { it.id != id && it.type == AccountType.OFFLINE && it.name == normalized } -> Messages.duplicateOfflineName
+            normalized.isEmpty() || name.any { it.isISOControl() } -> R.string.enter_a_valid_player_name
+            entries.any { it.id != id && it.type == AccountType.OFFLINE && it.name == normalized } -> R.string.duplicate_offline_name
             else -> null
         }
     }
 
     internal fun saveOffline(id: String?, name: String): AccountCatalog {
-        offlineNameError(id, name)?.let { throw IllegalArgumentException(it) }
+        offlineNameError(id, name)?.let { throw InvalidInput(it) }
         val normalized = name.trim()
         if (id == null) {
             return copy(
@@ -45,7 +48,8 @@ data class AccountCatalog(
                 )
             )
         }
-        require(entries.any { it.id == id && it.type == AccountType.OFFLINE }) { Messages.offlineAccountMissing }
+        if (entries.none { it.id == id && it.type == AccountType.OFFLINE })
+            throw InvalidInput(R.string.offline_account_missing)
         return copy(entries = entries.map { if (it.id == id) it.copy(name = normalized) else it })
     }
 

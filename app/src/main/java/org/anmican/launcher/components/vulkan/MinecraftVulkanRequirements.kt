@@ -6,7 +6,8 @@
 
 package org.anmican.launcher.components.vulkan
 
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.VulkanProbe
 
@@ -41,10 +42,10 @@ internal object MinecraftVulkanRequirements {
         val deviceMissing = caps.devices.map { device ->
             buildList {
                 if (device.hasError) {
-                    add(device.failure?.let { Messages.deviceReadFailure(it.operation.toString()) } ?: device.error)
+                    add(device.failure?.let { appString(R.string.device_read_failure, it.operation) } ?: device.error)
                 } else {
                     if (!supports(device.apiVersion, 2)) add("Vulkan API ≥ 1.2")
-                    if (!device.graphicsComputeQueue) add(Messages.graphicsComputeQueue)
+                    if (!device.graphicsComputeQueue) add(appString(R.string.graphics_compute_queue))
                     addAll(extensions - device.extensions.toSet())
                     addAll(features - device.features.toSet())
                 }
@@ -52,12 +53,12 @@ internal object MinecraftVulkanRequirements {
         }
         check(loaderMissing.isEmpty() && deviceMissing.any { it.isEmpty() }) {
             buildString {
-                append(Messages.unsupportedDriver(version.toString()))
+                append(appString(R.string.unsupported_driver, version.toString()))
                 if (loaderMissing.isNotEmpty()) {
-                    append(Messages.missingLoaderPrefix + loaderMissing.joinToString(Messages.listSeparator))
+                    append(appString(R.string.missing_loader_prefix) + loaderMissing.joinToString(appString(R.string.list_separator)))
                 }
                 for ((device, missing) in caps.devices.zip(deviceMissing)) {
-                    if (missing.isNotEmpty()) append("\n${device.name}: ${missing.joinToString(Messages.listSeparator)}")
+                    if (missing.isNotEmpty()) append("\n${device.name}: ${missing.joinToString(appString(R.string.list_separator))}")
                 }
             }
         }

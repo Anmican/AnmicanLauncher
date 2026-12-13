@@ -10,7 +10,8 @@ import android.app.ActivityManager
 import android.content.Context
 import java.io.File
 import java.io.IOException
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
 
 /** Android RAM and Linux swap readings in MiB. */
 object DeviceMemory {
@@ -26,7 +27,7 @@ object DeviceMemory {
         val info = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(info)
         val total = toMiB(info.totalMem)
-        require(total > 0) { Messages.cannotDetermineTotalDeviceMemory }
+        if (total <= 0) throw InvalidInput(R.string.cannot_determine_total_device_memory)
         return Ram(
             total,
             toMiB(info.availMem).coerceAtMost(total),

@@ -1,8 +1,10 @@
 package org.anmican.launcher.version
 
+import java.nio.file.Files
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
 import org.junit.Assert.assertEquals
@@ -10,9 +12,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.nio.file.Files
 
-class VersionJsonSerializerTest {
+class VersionJsonSerializerTest : StringResourceTest() {
     @get:Rule val temp = TemporaryFolder()
 
     @Test fun readAndSavePreservesFullRawJsonIncludingExtensions() {

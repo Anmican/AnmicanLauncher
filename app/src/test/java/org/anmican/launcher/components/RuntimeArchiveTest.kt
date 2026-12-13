@@ -3,6 +3,7 @@ package org.anmican.launcher.components
 
 
 
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.jre.JreStorage
 import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.components.natives.RuntimeNativePackages
@@ -10,22 +11,22 @@ import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.jre.*
 
 import com.github.luben.zstd.ZstdOutputStreamNoFinalizer
-import org.apache.commons.compress.archivers.tar.TarArchiveEntry
-import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
-import org.apache.commons.compress.archivers.tar.TarConstants
-import org.tukaani.xz.LZMA2Options
-import org.tukaani.xz.XZOutputStream
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.*
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.archivers.tar.TarConstants
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 
-class RuntimeArchiveTest {
+class RuntimeArchiveTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
     private fun root() = temporary.newFolder().toPath()
     private fun elf(machine: Int = 183) = ByteArray(20).apply {
@@ -81,7 +82,7 @@ class RuntimeArchiveTest {
                 override fun read(bytes: ByteArray, offset: Int, length: Int) = super.read(bytes, offset, minOf(length, 7))
             }
             assertTrue(JreStorage(root).importArchive(stream, "java25").inspect().ok)
-            assertEquals(25, JreImage(home).readRelease()!!.majorVersion)
+            assertEquals(25, testJreImage(home).readRelease()!!.majorVersion)
             assertEquals(setOf("java25", ".java25.lock"), Files.list(root).use { it.map { it.fileName.toString() }.toList().toSet() })
         }
     }
@@ -193,3 +194,5 @@ class RuntimeArchiveTest {
         )
     }
 }
+
+private fun testJreImage(home: java.nio.file.Path) = JreImage(home) { id, args -> "$id: ${args.joinToString()}" }

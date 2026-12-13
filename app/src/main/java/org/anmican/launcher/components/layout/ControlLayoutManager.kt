@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.settings.RuntimeGameSettings
 
 internal data class ControlLayoutUiState(
@@ -83,7 +83,7 @@ internal class ControlLayoutManager private constructor(
             it.copy(
                 loaded = true,
                 layouts = refreshed,
-                message = Messages.importedLayout(imported.displayName),
+                message = app.getString(R.string.imported_layout, imported.displayName),
             )
         }
     }
@@ -102,7 +102,7 @@ internal class ControlLayoutManager private constructor(
             it.copy(
                 loaded = true,
                 layouts = refreshed,
-                message = Messages.renamedTo(updated.displayName),
+                message = app.getString(R.string.renamed_to, updated.displayName),
             )
         }
     }
@@ -120,7 +120,7 @@ internal class ControlLayoutManager private constructor(
             it.copy(
                 loaded = true,
                 layouts = refreshed,
-                message = Messages.layoutDeleted,
+                message = app.getString(R.string.layout_deleted),
             )
         }
     }
@@ -130,10 +130,10 @@ internal class ControlLayoutManager private constructor(
     fun export(id: String, uri: Uri, format: ExportFormat) = runOperation(clearMessage = true) {
         withContext(Dispatchers.IO) {
             val stream = app.contentResolver.openOutputStream(uri)
-                ?: error(Messages.cannotWriteToSelectedLocation)
+                ?: error(app.getString(R.string.cannot_write_to_selected_location))
             stream.use { storage.exportTo(id, it) }
         }
-        val label = if (format == ExportFormat.ZIP) Messages.layoutZipExported else Messages.layoutJsonExported
+        val label = if (format == ExportFormat.ZIP) app.getString(R.string.layout_zip_exported) else app.getString(R.string.layout_json_exported)
         mutableState.update { it.copy(message = label) }
     }
 
@@ -154,7 +154,7 @@ internal class ControlLayoutManager private constructor(
                 throw cancelled
             } catch (error: Exception) {
                 mutableState.update {
-                    it.copy(message = error.message ?: Messages.operationFailed)
+                    it.copy(message = error.message ?: app.getString(R.string.operation_failed))
                 }
             } finally {
                 mutableState.update { it.copy(busy = false) }
@@ -171,7 +171,7 @@ internal class ControlLayoutManager private constructor(
 
     private fun readBoundedBytes(uri: Uri): ByteArray {
         val stream = app.contentResolver.openInputStream(uri)
-            ?: error(Messages.cannotReadSelectedFile)
+            ?: error(app.getString(R.string.cannot_read_selected_file))
         stream.use { input ->
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -181,7 +181,7 @@ internal class ControlLayoutManager private constructor(
                 if (read < 0) break
                 total += read
                 if (total > MAX_ZIP_BYTES) {
-                    throw IllegalArgumentException(Messages.fileExceeds16Mib)
+                    throw IllegalArgumentException(app.getString(R.string.file_exceeds_16_mib))
                 }
                 out.write(buffer, 0, read)
             }

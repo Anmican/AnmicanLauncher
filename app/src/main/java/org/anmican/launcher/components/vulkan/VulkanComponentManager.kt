@@ -6,11 +6,12 @@
 
 package org.anmican.launcher.components.vulkan
 
-import org.anmican.launcher.Messages
 import android.app.Application
 import android.net.Uri
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.R
 import org.anmican.launcher.components.common.operation.ComponentOperations
 import org.anmican.launcher.components.common.operation.ComponentTasks
 import org.anmican.launcher.components.common.probe.ComponentProbeClient
@@ -19,7 +20,6 @@ import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.utils.environmentFingerprint
 import org.anmican.vulkan.DriverBinary
 import org.anmican.vulkan.KnownVulkanDrivers
-import java.util.UUID
 
 internal class VulkanComponentManager private constructor(
     private val app: Application,
@@ -43,7 +43,7 @@ internal class VulkanComponentManager private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                jobs.initializationProblem(Messages.cannotCleanUpPendingVulkanOperation(record.name, error.message))
+                jobs.initializationProblem(app.getString(R.string.cannot_clean_up_pending_vulkan_operation, record.name, error.message))
             }
         }
         val previous = store.read().records.associateBy { it.id }
@@ -60,36 +60,36 @@ internal class VulkanComponentManager private constructor(
             jobs.load(::syncCatalog)
             return
         }
-        jobs.run(Messages.verifyingComponentFiles) {
+        jobs.run(app.getString(R.string.verifying_component_files)) {
             jobs.initializationProblem(null)
             syncCatalog()
-            Messages.done
+            app.getString(R.string.done)
         }
     }
 
-    fun select(id: String) = jobs.run(Messages.selecting) {
+    fun select(id: String) = jobs.run(app.getString(R.string.selecting)) {
         store.select(id, environment)
-        Messages.done
+        app.getString(R.string.done)
     }
 
-    fun rename(id: String, name: String) = jobs.run(Messages.renaming) {
+    fun rename(id: String, name: String) = jobs.run(app.getString(R.string.renaming)) {
         store.rename(id, name)
-        Messages.done
+        app.getString(R.string.done)
     }
 
-    fun remove(id: String) = jobs.run(Messages.deleting) {
+    fun remove(id: String) = jobs.run(app.getString(R.string.deleting)) {
         val record = store.record(id)
         operations.delete(record) { deleteFiles(record) }
-        Messages.done
+        app.getString(R.string.done)
     }
 
     private fun scanCatalog(): List<VulkanRecord> = buildList {
-        add(VulkanRecord("vulkan:system", Messages.systemVulkan, VulkanDetails(VulkanSource.SYSTEM)))
+        add(VulkanRecord("vulkan:system", app.getString(R.string.system_vulkan), VulkanDetails(VulkanSource.SYSTEM)))
         if (BundledVulkanDriver.find(app) != null)
             add(
                 VulkanRecord(
                     "vulkan:bundled",
-                    Messages.bundledVulkan,
+                    app.getString(R.string.bundled_vulkan),
                     VulkanDetails(VulkanSource.BUNDLED)
                 )
             )
@@ -97,7 +97,7 @@ internal class VulkanComponentManager private constructor(
             add(
                 VulkanRecord(
                     id,
-                    Messages.importedVulkanDriver(id),
+                    app.getString(R.string.imported_vulkan_driver, id),
                     VulkanDetails(VulkanSource.IMPORTED)
                 )
             )
@@ -106,31 +106,31 @@ internal class VulkanComponentManager private constructor(
 
     fun importDriver(uri: Uri, approve: suspend (KnownVulkanDrivers.Identity) -> Boolean) =
         jobs.run(
-            Messages.importing, Messages.vulkanImportTitle,
+            app.getString(R.string.importing), app.getString(R.string.vulkan_import_title),
         ) { progress ->
             val record = VulkanRecord(
-                UUID.randomUUID().toString(), Messages.vulkanDrivers, VulkanDetails(VulkanSource.IMPORTED),
+                UUID.randomUUID().toString(), app.getString(R.string.vulkan_drivers), VulkanDetails(VulkanSource.IMPORTED),
             )
             operations.install(record, removeFiles = { storage.remove(record.id) }) {
                 val imported = storage.importDriver(app, uri, record.id, record.name)
                 val identity = KnownVulkanDrivers.identify(app, imported.name, imported.sha256)
                 if (!identity.known) {
-                    progress(Messages.pendingDriverConfirmation)
-                    if (!approve(identity)) throw CancellationException(Messages.importCanceled)
+                    progress(app.getString(R.string.pending_driver_confirmation))
+                    if (!approve(identity)) throw CancellationException(app.getString(R.string.import_canceled))
                 }
                 snapshot(record.copy(name = imported.name, sha256 = imported.sha256))
             }
-            Messages.importCheckRequired
+            app.getString(R.string.import_check_required)
         }
 
-    fun testDriver(id: String, selectAfter: Boolean) = jobs.run(Messages.checking, probeId = id) {
+    fun testDriver(id: String, selectAfter: Boolean) = jobs.run(app.getString(R.string.checking), probeId = id) {
         storage.acquireUse(id).use {
             val checked = snapshot(store.record(id))
             operations.check(checked, environment, selectAfter) {
                 ComponentProbeClient.run(app, VulkanProbeRequest(checked.id, checked.details.source, checked.sha256))
             }
         }
-        Messages.done
+        app.getString(R.string.done)
     }
 
     private fun snapshot(record: VulkanRecord) = record.readFiles {
@@ -141,9 +141,9 @@ internal class VulkanComponentManager private constructor(
         val details = record.details
         if (details.source == VulkanSource.IMPORTED) {
             val file = storage.file(record.id)
-            check(file.isFile) { Messages.importedDriverFileMissing }
-            check(record.sha256 != null) { Messages.driverRecordMissingImportAgain }
-            check(DriverBinary.sha256(file) == record.sha256) { Messages.driverReimport }
+            check(file.isFile) { app.getString(R.string.imported_driver_file_missing) }
+            check(record.sha256 != null) { app.getString(R.string.driver_record_missing_import_again) }
+            check(DriverBinary.sha256(file) == record.sha256) { app.getString(R.string.driver_reimport) }
             return record.copy(sizeBytes = file.length())
         }
         if (details.source == VulkanSource.SYSTEM) return record

@@ -43,12 +43,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.utils.ScreenEdges
 
 @Composable
@@ -56,6 +57,7 @@ fun GamePaddingCalibration(
     value: Int, defaultPadding: Int,
     onSave: (Int) -> Unit, onClose: () -> Unit
 ) {
+    val labels = androidx.compose.ui.platform.LocalResources.current
     var padding by rememberSaveable(value) { mutableIntStateOf(value) }
     BackHandler(onBack = onClose)
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
@@ -118,25 +120,25 @@ fun GamePaddingCalibration(
                 }
             }
             Text(
-                Messages.topLeft, color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.top_left), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .absolutePadding(left = sideDp + 8.dp, top = 6.dp)
             )
             Text(
-                Messages.topRight, color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.top_right), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .absolutePadding(right = sideDp + 8.dp, top = 6.dp)
             )
             Text(
-                Messages.bottomLeft, color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.bottom_left), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .absolutePadding(left = sideDp + 8.dp, bottom = 6.dp)
             )
             Text(
-                Messages.bottomRight, color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.bottom_right), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .absolutePadding(right = sideDp + 8.dp, bottom = 6.dp)
@@ -148,12 +150,12 @@ fun GamePaddingCalibration(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    Messages.gameViewport,
+                    stringResource(R.string.game_viewport),
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    Messages.paddingPreviewHint(sidePx), color = frame,
+                    stringResource(R.string.padding_preview_hint, sidePx), color = frame,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -175,7 +177,7 @@ fun GamePaddingCalibration(
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            Messages.pxPerSide(sidePx),
+                            stringResource(R.string.px_per_side, sidePx),
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f)
                         )
@@ -192,7 +194,7 @@ fun GamePaddingCalibration(
                             onClick = { padding = sidePx - 1 }, enabled = sidePx > 0,
                             modifier = Modifier
                                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = Messages.decreasePadding }) { Text("−") }
+                                .semantics { contentDescription = labels.getString(R.string.decrease_padding) }) { Text("−") }
                         Slider(
                             state = paddingSliderState,
                             onValueChange = { padding = it.roundToInt() },
@@ -200,23 +202,23 @@ fun GamePaddingCalibration(
                             modifier = Modifier
                                 .weight(1f)
                                 .semantics {
-                                    contentDescription = Messages.sidePadding; stateDescription =
+                                    contentDescription = labels.getString(R.string.side_padding); stateDescription =
                                     "$sidePx px"
                                 })
                         OutlinedButton(
                             onClick = { padding = sidePx + 1 }, enabled = sidePx < maximum,
                             modifier = Modifier
                                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = Messages.increasePadding }) { Text("+") }
+                                .semantics { contentDescription = labels.getString(R.string.increase_padding) }) { Text("+") }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { padding = defaultPadding }) { Text(Messages.reset) }
+                        TextButton(onClick = { padding = defaultPadding }) { Text(stringResource(R.string.reset)) }
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onClose) { Text(Messages.cancel) }
-                        Button(onClick = { onSave(sidePx) }) { Text(Messages.save) }
+                        TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
+                        Button(onClick = { onSave(sidePx) }) { Text(stringResource(R.string.save)) }
                     }
                     Text(
-                        Messages.paddingHint,
+                        stringResource(R.string.padding_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

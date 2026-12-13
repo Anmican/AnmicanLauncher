@@ -11,7 +11,7 @@ import android.util.Log
 import java.nio.file.Files
 import java.nio.file.Path
 import org.anmican.launcher.AnmicanApplication
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.components.vulkan.VulkanDriverStorage
@@ -74,28 +74,28 @@ internal class GameSession(
         try {
             runGame(buildPlan())
         } catch (error: Exception) {
-            Log.e(TAG, Messages.launchFailed, error)
+            Log.e(TAG, context.getString(R.string.launch_failed), error)
         }
     }
 
     private fun runGame(plan: LaunchPlan) {
-        Log.i(TAG, Messages.gameVersionMainClass(plan.instanceId, plan.mainClass) +
-            Messages.launchArgumentCounts(plan.jvmArgs.size, plan.gameArgs.size, plan.classpath.size))
+        Log.i(TAG, context.getString(R.string.game_version_main_class, plan.instanceId, plan.mainClass) +
+            context.getString(R.string.launch_argument_counts, plan.jvmArgs.size, plan.gameArgs.size, plan.classpath.size))
         val tmpDir = Files.createDirectories(context.cacheDir.toPath().resolve("jvm-tmp"))
-        val driverName = (vulkanDriver as? VulkanDriver.Custom)?.path ?: Messages.system
+        val driverName = (vulkanDriver as? VulkanDriver.Custom)?.path ?: context.getString(R.string.system)
 
         try {
             nativeRuntime.installVulkanDriver(context, vulkanDriver)
         } catch (error: Exception) {
-            Log.e(TAG, Messages.driverBindingFailed(driverName), error)
-            Log.e(TAG, Messages.jvmStartupFailed)
+            Log.e(TAG, context.getString(R.string.driver_binding_failed, driverName), error)
+            Log.e(TAG, context.getString(R.string.jvm_startup_failed))
             return
         }
-        Log.i(TAG, Messages.vulkanLoadedDriver(driverName))
+        Log.i(TAG, context.getString(R.string.vulkan_loaded_driver, driverName))
 
         val arguments = plan.argv()
-        Log.i(TAG, Messages.launchArgumentsMainClass(arguments.size, plan.mainClass))
-        Log.i(TAG, Messages.graphicsBackend)
+        Log.i(TAG, context.getString(R.string.launch_arguments_main_class, arguments.size, plan.mainClass))
+        Log.i(TAG, context.getString(R.string.graphics_backend))
         plan.jvmArgs.filter {
             it.startsWith("-Dorg.lwjgl.") || it.startsWith("-Djna.") ||
                 it.startsWith("-Xms") || it.startsWith("-Xmx") ||
@@ -108,8 +108,8 @@ internal class GameSession(
             argv = arguments,
             linkerNamespace = nativeRuntime.linkerNamespace.handle,
         ))
-        if (exitCode == 0) Log.i(TAG, Messages.gameNormalExit)
-        else Log.e(TAG, Messages.gameAbnormalExit(exitCode))
+        if (exitCode == 0) Log.i(TAG, context.getString(R.string.game_normal_exit))
+        else Log.e(TAG, context.getString(R.string.game_abnormal_exit, exitCode))
     }
 
     fun buildLaunchPlan(request: GameRequest, windowSize: WindowSize): LaunchPlan {
@@ -125,7 +125,7 @@ internal class GameSession(
             NativeLibraries.directPath(context, "libanmican_sdl_input.so"),
         )
         val plan = LaunchPlanBuilder.build(files, windowSize, request, heap, runtime)
-        plan.notes.filter { it.contains(Messages.unresolvedArgumentPrefix) }.forEach { Log.w(TAG, "[plan] $it") }
+        plan.notes.filter { it.contains(context.getString(R.string.unresolved_argument_prefix)) }.forEach { Log.w(TAG, "[plan] $it") }
         return plan
     }
 

@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
 import org.anmican.launcher.download.HashAlgorithm
 import org.anmican.launcher.version.metadata.MavenLibrary
@@ -67,7 +70,7 @@ internal object RuntimeNativeLibraries {
                 if (key !in filenames) continue
                 val previous = put(key, library.version)
                 check(previous == null || previous == library.version) {
-                    Messages.libraryVersionConflict(key, previous, library.version)
+                    appString(R.string.library_version_conflict, key, previous, library.version)
                 }
             }
         }
@@ -75,8 +78,8 @@ internal object RuntimeNativeLibraries {
 }
 
 internal class NativePackagesMissing(val requirements: List<String>) : IllegalStateException(
-    Messages.missingNativeLibraries +
-        requirements.joinToString("\n") + Messages.nativeLibraryImportHint,
+    appString(R.string.missing_native_libraries) +
+        requirements.joinToString("\n") + appString(R.string.native_library_import_hint),
 )
 
 @Serializable
@@ -106,11 +109,11 @@ internal data class NativePackageManifest(
 
     fun validate(deviceApi: Int) {
         require(schemaVersion == SCHEMA_VERSION && abi == ABI && minAndroidApi in MIN_API..deviceApi) {
-            Messages.incompatibleNativeZip
+            appString(R.string.incompatible_native_zip)
         }
-        require(libraries.isNotEmpty()) { Messages.noLibrariesInZip }
+        if (libraries.isEmpty()) throw InvalidInput(R.string.no_libraries_in_zip)
         require(libraries.map { it.artifact }.distinct().size == libraries.size) {
-            Messages.duplicateLibraryCoordinatesInZip
+            appString(R.string.duplicate_library_coordinates_in_zip)
         }
         for (library in libraries) {
             validateLibraryFields(
@@ -146,21 +149,26 @@ internal data class NativePackageManifest(
             group: Group?,
             replaces: Replaces?,
         ) {
-            require(name.isNotBlank() && name.length <= 160) { Messages.invalidNativeLibraryName }
-            val resolvedFilename = requireNotNull(filename) { Messages.unsupportedNativeLibraryCoordinates(artifact) }
-            require(expectedPath == "$ABI/$resolvedFilename") { Messages.libraryPathDoesNotMatchCoordinates(expectedPath) }
+            if (name.isBlank() || name.length > 160)
+                throw InvalidInput(R.string.invalid_native_library_name)
+            val resolvedFilename = filename ?: throw InvalidInput(R.string.unsupported_native_library_coordinates, artifact)
+            if (expectedPath != "$ABI/$resolvedFilename")
+                throw InvalidInput(R.string.library_path_does_not_match_coordinates, expectedPath)
             require(compatibleVersions.isNotEmpty() && compatibleVersions.all(VERSION::matches)) {
-                Messages.invalidCompatibilityVersionInZip
+                appString(R.string.invalid_compatibility_version_in_zip)
             }
-            require(size in 64..MAX_LIBRARY && SHA256.matches(sha256)) { Messages.invalidLibrarySizeOrDigest(artifact) }
+            if (size !in 64..MAX_LIBRARY || !SHA256.matches(sha256))
+                throw InvalidInput(R.string.invalid_library_size_or_digest, artifact)
             group?.let {
                 require(it.name.isNotBlank() && it.name.length <= 80 && it.version.isNotBlank() && it.version.length <= 80) {
-                    Messages.invalidLibraryGroup
+                    appString(R.string.invalid_library_group)
                 }
             }
             replaces?.let {
-                require(it.sha256.isNotEmpty() && it.sha256.all(SHA256::matches)) { Messages.invalidRetirementList }
-                require(it.reason.isNotBlank() && it.reason.length <= 500) { Messages.invalidLibraryRetirementReason }
+                if (it.sha256.isEmpty() || !it.sha256.all(SHA256::matches))
+                    throw InvalidInput(R.string.invalid_retirement_list)
+                if (it.reason.isBlank() || it.reason.length > 500)
+                    throw InvalidInput(R.string.invalid_library_retirement_reason)
             }
         }
     }
@@ -186,8 +194,8 @@ internal data class InstalledLibraryRecord(
             schemaVersion == NativePackageManifest.SCHEMA_VERSION &&
                 abi == NativePackageManifest.ABI &&
                 minAndroidApi in NativePackageManifest.MIN_API..deviceApi,
-        ) { Messages.installedLibrariesIncompatibleWithThisDevice }
-        check(sha256 == expectedId) { Messages.libraryRecordIdMismatchImportAgain }
+        ) { appString(R.string.installed_libraries_incompatible_with_this_device) }
+        if (sha256 != expectedId) throw InvalidState(R.string.library_record_id_mismatch_import_again)
         NativePackageManifest.validateLibraryFields(
             name = name,
             artifact = artifact,
@@ -236,7 +244,8 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
     fun bundledArchives(assets: AssetManager): List<String> = bundledArchiveNames(assets.list(ASSETS_DIR))
 
     fun installBundled(assets: AssetManager, fileName: String): ImportResult {
-        require(fileName in bundledArchives(assets)) { Messages.bundledLibraryMissing(fileName) }
+        if (fileName !in bundledArchives(assets))
+            throw InvalidInput(R.string.bundled_library_missing, fileName)
         return assets.open("$ASSETS_DIR/$fileName").use(::importArchive)
     }
 
@@ -269,8 +278,9 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 val decoded = inspectArchive(zip)
                 // 全部条目校验通过后才写入正式存储目录，避免半成品残留。
                 for (library in decoded.libraries) {
-                    val entry = checkNotNull(zip.getEntry(library.path)) { Messages.zipMissing(library.path) }
-                    require(entry.size == library.size) { Messages.sizeDiffersFromManifest(library.path) }
+                    val entry = zip.getEntry(library.path) ?: throw InvalidState(R.string.zip_missing, library.path)
+                    if (entry.size != library.size)
+                        throw InvalidInput(R.string.size_differs_from_manifest, library.path)
                     val staged = staging.resolve(library.sha256)
                     zip.getInputStream(entry).use { source ->
                         Files.newOutputStream(staged).use { copyBounded(source, it, library.size) }
@@ -379,22 +389,25 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         val home = directoryStorage(id).home
         val path = home.resolve(LIBRARY_RECORD)
         check(!Files.exists(home.resolve(".importing")) && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
-            Messages.nativeLibrariesRemovedOrImportIncomplete
+            appString(R.string.native_libraries_removed_or_import_incomplete)
         }
-        check(Files.size(path) in 1..MAX_MANIFEST) { Messages.invalidLibraryRecordSize }
+        if (Files.size(path) !in 1..MAX_MANIFEST)
+            throw InvalidState(R.string.invalid_library_record_size)
         val record = json.decodeFromString(InstalledLibraryRecord.serializer(), Files.readAllBytes(path).decodeToString())
         record.validate(id, deviceApi)
         return InstalledLibrary(id, home, record)
     }
 
     private fun directoryStorage(id: String): ComponentDirectoryStorage {
-        require(NativePackageManifest.SHA256.matches(id)) { Messages.invalidLibraryComponentId }
+        if (!NativePackageManifest.SHA256.matches(id))
+            throw InvalidInput(R.string.invalid_library_component_id)
         return ComponentDirectoryStorage(root.resolve(id))
     }
 
     fun inspectArchive(zip: ZipFile): NativePackageManifest {
-        val manifestEntry = checkNotNull(zip.getEntry(MANIFEST)) { Messages.zipMissingManifest(MANIFEST) }
-        require(manifestEntry.size in 1..MAX_MANIFEST) { Messages.invalidZipManifestSize }
+        val manifestEntry = zip.getEntry(MANIFEST) ?: throw InvalidState(R.string.zip_missing_manifest, MANIFEST)
+        if (manifestEntry.size !in 1..MAX_MANIFEST)
+            throw InvalidInput(R.string.invalid_zip_manifest_size)
         val raw = zip.getInputStream(manifestEntry).use { source ->
             ByteArrayOutputStream().also { copyBounded(source, it, MAX_MANIFEST) }.toByteArray()
         }
@@ -409,7 +422,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
             Files.isRegularFile(path, NOFOLLOW_LINKS) &&
                 Files.size(path) == expectedSize &&
                 HashAlgorithm.SHA256.matches(path.toFile(), expectedSha256),
-        ) { Messages.libraryVerificationFailed(path.fileName) }
+        ) { appString(R.string.library_verification_failed, path.fileName) }
         Files.newInputStream(path).use { stream ->
             val header = ByteArray(20)
             DataInputStream(stream).readFully(header)
@@ -417,7 +430,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 header.take(6) == listOf<Byte>(0x7f, 0x45, 0x4c, 0x46, 2, 1) &&
                     header[16] == 3.toByte() && header[17] == 0.toByte() &&
                     header[18] == 0xb7.toByte() && header[19] == 0.toByte(),
-            ) { Messages.invalidArm64SharedLibrary(path.fileName) }
+            ) { appString(R.string.invalid_arm64_shared_library, path.fileName) }
         }
     }
 
@@ -458,7 +471,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 val count = input.read(buffer)
                 if (count < 0) return
                 total += count
-                require(total <= maximum) { Messages.libraryExceedsSizeLimit }
+                if (total > maximum) throw InvalidInput(R.string.library_exceeds_size_limit)
                 output.write(buffer, 0, count)
             }
         }

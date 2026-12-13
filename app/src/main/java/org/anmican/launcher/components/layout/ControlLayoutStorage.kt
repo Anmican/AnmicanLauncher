@@ -23,7 +23,10 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.serialization.SerializationException
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.overlay.io.LayoutResourcePath
 import org.anmican.overlay.model.ControlLayout
 import org.anmican.overlay.model.ControlLayoutSerializer
@@ -110,7 +113,7 @@ internal class ControlLayoutStorage(
         if (isZipArchive(rawBytes)) readZip(rawBytes).first else readJson(rawBytes)
 
     private fun readJson(rawBytes: ByteArray): ControlLayout {
-        require(rawBytes.size <= MAX_JSON_BYTES) { Messages.jsonExceeds4Mib }
+        if (rawBytes.size > MAX_JSON_BYTES) throw InvalidInput(R.string.json_exceeds_4_mib)
         return decodeLayoutOrThrow(rawBytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
     }
 
@@ -125,7 +128,8 @@ internal class ControlLayoutStorage(
         ensureRootDir()
         val stagingDir = File(rootDir, ".staging-${UUID.randomUUID()}")
         try {
-            check(stagingDir.mkdirs()) { Messages.cannotCreateTemporaryLayoutDirectory }
+            if (!stagingDir.mkdirs())
+                throw InvalidState(R.string.cannot_create_temporary_layout_directory)
             File(stagingDir, "layout.json").writeBytes(rawBytes)
             val targetDir = File(rootDir, folderName)
             moveDirectory(stagingDir.toPath(), targetDir.toPath())
@@ -137,7 +141,7 @@ internal class ControlLayoutStorage(
     }
 
     private fun readZip(rawBytes: ByteArray): Pair<ControlLayout, Map<List<String>, ByteArray>> {
-        require(rawBytes.size <= MAX_ZIP_BYTES) { Messages.zipExceeds16Mib }
+        if (rawBytes.size > MAX_ZIP_BYTES) throw InvalidInput(R.string.zip_exceeds_16_mib)
         val rawEntries = LinkedHashMap<List<String>, ByteArray>()
         var totalUncompressed = 0L
         var entryCount = 0
@@ -146,33 +150,37 @@ internal class ControlLayoutStorage(
             val buffer = ByteArray(8192)
             while (true) {
                 val entry: ZipEntry = zis.nextEntry ?: break
-                require(++entryCount <= MAX_ZIP_ENTRIES) { Messages.archiveExceedsEntries(MAX_ZIP_ENTRIES) }
+                if (++entryCount > MAX_ZIP_ENTRIES)
+                    throw InvalidInput(R.string.archive_exceeds_entries, MAX_ZIP_ENTRIES)
                 val rawEntryName = entry.name
                 val segments = if (entry.isDirectory) null else
                     LayoutResourcePath.normalizeRelativePath(rawEntryName)
-                        ?: throw IllegalArgumentException(Messages.invalidArchivePath(rawEntryName))
+                        ?: throw InvalidInput(R.string.invalid_archive_path, rawEntryName)
                 val out = if (segments != null && !isIgnoredArchiveMetadata(segments)) ByteArrayOutputStream() else null
                 while (true) {
                     val read = zis.read(buffer)
                     if (read < 0) break
                     totalUncompressed += read
-                    require(totalUncompressed <= MAX_UNZIPPED_BYTES) { Messages.unpackedSizeExceeds32Mib }
+                    if (totalUncompressed > MAX_UNZIPPED_BYTES)
+                        throw InvalidInput(R.string.unpacked_size_exceeds_32_mib)
                     out?.write(buffer, 0, read)
                 }
                 zis.closeEntry()
                 if (segments != null && out != null) {
-                    require(!rawEntries.containsKey(segments)) { Messages.duplicateArchivePath(rawEntryName) }
+                    if (rawEntries.containsKey(segments))
+                        throw InvalidInput(R.string.duplicate_archive_path, rawEntryName)
                     rawEntries[segments] = out.toByteArray()
                 }
             }
         }
 
-        require(rawEntries.isNotEmpty()) { Messages.emptyArchive }
+        if (rawEntries.isEmpty()) throw InvalidInput(R.string.empty_archive)
         val unwrapped = unwrapSingleRootFolder(rawEntries)
         val mainEntry = findRootMainJsonEntry(unwrapped.keys)
-            ?: throw IllegalArgumentException(Messages.layoutRootInvalid)
+            ?: throw InvalidInput(R.string.layout_root_invalid)
         val mainBytes = unwrapped.getValue(mainEntry)
-        require(mainBytes.size <= MAX_JSON_BYTES) { Messages.mainLayoutJsonExceeds4Mib }
+        if (mainBytes.size > MAX_JSON_BYTES)
+            throw InvalidInput(R.string.main_layout_json_exceeds_4_mib)
         return readJson(mainBytes) to unwrapped
     }
 
@@ -186,7 +194,8 @@ internal class ControlLayoutStorage(
         ensureRootDir()
         val stagingDir = File(rootDir, ".staging-${UUID.randomUUID()}")
         try {
-            check(stagingDir.mkdirs()) { Messages.cannotCreateTemporaryLayoutDirectory }
+            if (!stagingDir.mkdirs())
+                throw InvalidState(R.string.cannot_create_temporary_layout_directory)
             for ((segments, content) in unwrapped) {
                 var target = stagingDir.toPath()
                 for (segment in segments) {
@@ -211,13 +220,13 @@ internal class ControlLayoutStorage(
     ): StoredControlLayout {
         val currentDir = requireImportedDir(id)
         val sanitized = sanitizeFolderName(newName)
-            ?: throw IllegalArgumentException(Messages.emptyOrInvalidLayoutName)
+            ?: throw InvalidInput(R.string.empty_or_invalid_layout_name)
         if (sanitized == id) {
             return inspectDirectory(currentDir, locale)
         }
         val targetDir = File(rootDir, sanitized)
         require(!Files.exists(targetDir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-            Messages.layoutAlreadyExists(sanitized)
+            appString(R.string.layout_already_exists, sanitized)
         }
         moveDirectory(currentDir.toPath(), targetDir.toPath())
         return inspectDirectory(targetDir, locale)
@@ -244,7 +253,7 @@ internal class ControlLayoutStorage(
         }
         val dir = requireImportedDir(id)
         val (mainJson, files) = collectDirectoryFilesNoFollow(dir)
-        require(mainJson != null) { Messages.noValidJsonInLayoutDirectory }
+        if (mainJson == null) throw InvalidInput(R.string.no_valid_json_in_layout_directory)
         val isSingleJsonOnly = files.size == 1 && files[0].second.toPath() == mainJson.toPath()
         return if (isSingleJsonOnly) {
             ExportSpec(
@@ -268,7 +277,7 @@ internal class ControlLayoutStorage(
         }
         val dir = requireImportedDir(id)
         val (mainJson, files) = collectDirectoryFilesNoFollow(dir)
-        require(mainJson != null) { Messages.noValidJsonInLayoutDirectory }
+        if (mainJson == null) throw InvalidInput(R.string.no_valid_json_in_layout_directory)
 
         val isSingleJsonOnly = files.size == 1 && files[0].second.toPath() == mainJson.toPath()
         if (isSingleJsonOnly) {
@@ -320,7 +329,7 @@ internal class ControlLayoutStorage(
         val layout = loadBuiltInLayout()
         return toStored(
             id = BUILTIN_LAYOUT_ID,
-            displayName = layout.info.name.resolve(locale).ifBlank { Messages.builtInDefaultLayout },
+            displayName = layout.info.name.resolve(locale).ifBlank { appString(R.string.built_in_default_layout) },
             layout = layout,
             resourceFileCount = DefaultOverlayLayout.DEFAULT_SVG_ICONS.size,
             builtIn = true,
@@ -382,7 +391,7 @@ internal class ControlLayoutStorage(
                 resourceFileCount = allFiles.size,
                 builtIn = false,
                 valid = false,
-                errorMessage = Messages.noValidLayoutJsonFound,
+                errorMessage = appString(R.string.no_valid_layout_json_found),
             )
         }
         val extraCount = (allFiles.size - 1).coerceAtLeast(0)
@@ -522,20 +531,21 @@ internal class ControlLayoutStorage(
     }
 
     private fun requireImportedDir(id: String): File {
-        require(isValidImportedId(id)) { Messages.invalidLayoutId }
+        if (!isValidImportedId(id)) throw InvalidInput(R.string.invalid_layout_id)
         val dir = File(rootDir, id)
         val p = dir.toPath()
         require(Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(p)) {
-            Messages.layoutDirectoryMissing
+            appString(R.string.layout_directory_missing)
         }
         return dir
     }
 
     private fun ensureRootDir() {
         val rootPath = rootDir.toPath()
-        require(!Files.isSymbolicLink(rootPath)) { Messages.layoutRootIsSymlink }
+        if (Files.isSymbolicLink(rootPath)) throw InvalidInput(R.string.layout_root_is_symlink)
         if (!rootDir.exists()) {
-            check(rootDir.mkdirs() || rootDir.isDirectory) { Messages.cannotCreateControlLayoutDirectory }
+            if (!rootDir.mkdirs() && !rootDir.isDirectory)
+                throw InvalidState(R.string.cannot_create_control_layout_directory)
         }
     }
 
@@ -587,9 +597,9 @@ internal class ControlLayoutStorage(
     private fun friendlyParseError(error: Throwable): String {
         val msg = error.message.orEmpty()
         return when {
-            msg.contains("editorVersion", ignoreCase = true) -> Messages.unsupportedLayoutVersion
-            error is SerializationException -> Messages.invalidV12ControlLayoutJson
-            else -> msg.ifBlank { Messages.invalidV12ControlLayoutJson }
+            msg.contains("editorVersion", ignoreCase = true) -> appString(R.string.unsupported_layout_version)
+            error is SerializationException -> appString(R.string.invalid_v12_control_layout_json)
+            else -> msg.ifBlank { appString(R.string.invalid_v12_control_layout_json) }
         }
     }
 

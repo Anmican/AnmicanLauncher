@@ -4,6 +4,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.files.VersionFileKind
 import org.anmican.launcher.version.files.VersionFileResolver
 import org.anmican.launcher.version.metadata.OsRule
@@ -12,7 +13,7 @@ import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
 
 /** 安装计划是纯计算，断言可以写得很死。 */
-class VersionFilesTest {
+class VersionFilesTest : StringResourceTest() {
 
     private val profile = VersionRuleContext.ANDROID_ARM64
 

@@ -39,13 +39,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.random.Random
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.ui.versions.VersionIcon
 import org.anmican.launcher.version.InstalledInstance
 
@@ -189,7 +190,7 @@ internal fun InstanceCover(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClickLabel = Messages.selectVersion,
+                    onClickLabel = stringResource(R.string.select_version),
                     onClick = onClick,
                 ),
         ) {
@@ -265,7 +266,7 @@ internal fun SwipeableInstanceCover(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClickLabel = Messages.selectVersion,
+                            onClickLabel = stringResource(R.string.select_version),
                             onClick = onClick,
                         ),
                 ) {
@@ -309,7 +310,7 @@ private fun CoverCaption(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                version?.id ?: Messages.selectGameVersion,
+                version?.id ?: stringResource(R.string.select_game_version),
                 Modifier.weight(1f),
                 color = Color.White,
                 style = MaterialTheme.typography.headlineSmall,

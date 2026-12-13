@@ -9,7 +9,9 @@ package org.anmican.launcher.version
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.CancellationException
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.version.metadata.SupportedVersions
@@ -40,7 +42,7 @@ class InstanceManager(
         val validation = runCatching {
             instance.metadataError?.let { throw it }
             checkNotNull(version) {
-                if (Files.notExists(instance.jsonPath)) Messages.missingVersionJson else Messages.cannotReadVersionJson
+                if (Files.notExists(instance.jsonPath)) appString(R.string.missing_version_json) else appString(R.string.cannot_read_version_json)
             }.validate()
         }
         return InstalledInstance(
@@ -153,7 +155,7 @@ class InstanceManager(
             if (old == name) return
             val source = instanceDir(old)
             val destination = availableInstanceDir(name)
-            check(Files.isDirectory(source)) { Messages.versionDirectoryMissing }
+            if (!Files.isDirectory(source)) throw InvalidState(R.string.version_directory_missing)
             val split = get(old).isSplit
             InstanceSettings.close(source)
             try {

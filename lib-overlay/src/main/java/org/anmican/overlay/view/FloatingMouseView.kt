@@ -18,7 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.roundToInt
-import org.anmican.overlay.Messages
+import org.anmican.overlay.R
 import org.anmican.overlay.input.MouseButton
 import org.anmican.overlay.math.FloatingMouseController
 import org.anmican.overlay.math.FloatingMouseEvent
@@ -107,8 +107,8 @@ class FloatingMouseView(
         bottomCornerPx, bottomCornerPx,
     )
 
-    private val leftLabel = Messages.leftLabel
-    private val rightLabel = Messages.rightLabel
+    private val leftLabel = context.getString(R.string.overlay_left_label)
+    private val rightLabel = context.getString(R.string.overlay_right_label)
 
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var lastReportedExpanded = false
@@ -116,7 +116,7 @@ class FloatingMouseView(
     init {
         isFocusable = false
         isFocusableInTouchMode = false
-        contentDescription = Messages.floatingMouse
+        contentDescription = context.getString(R.string.overlay_floating_mouse)
     }
 
     fun updateBounds(

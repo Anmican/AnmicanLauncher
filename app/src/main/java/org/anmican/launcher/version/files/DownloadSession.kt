@@ -12,7 +12,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.DownloadHandle
 import org.anmican.launcher.download.DownloadItem
@@ -41,7 +42,7 @@ class DownloadSession(
     }
 
     fun checkActive() {
-        if (cancelled) throw kotlinx.coroutines.CancellationException(Messages.canceled)
+        if (cancelled) throw kotlinx.coroutines.CancellationException(appString(R.string.canceled))
     }
 
     fun metadataPath(url: String): Path = cacheDir.resolve("version-metadata")
@@ -67,7 +68,7 @@ class DownloadSession(
             val result = download(DownloadTask(listOf(DownloadItem(url, target, hash))))
             checkActive()
             check(result.ok) {
-                result.items.firstNotNullOfOrNull { it.error } ?: Messages.metadataDownloadFailed(url)
+                result.items.firstNotNullOfOrNull { it.error } ?: appString(R.string.metadata_download_failed, url)
             }
         }
         return Files.readAllBytes(target)

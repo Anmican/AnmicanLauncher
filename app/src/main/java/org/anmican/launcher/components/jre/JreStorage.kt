@@ -6,22 +6,25 @@
 
 package org.anmican.launcher.components.jre
 
-import org.anmican.launcher.Messages
-import org.anmican.launcher.jre.JreArchive
-import org.anmican.launcher.jre.JreImage
-
 import android.content.res.AssetManager
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
+import org.anmican.launcher.jre.JreArchive
+import org.anmican.launcher.jre.JreImage
+import org.anmican.launcher.resolveString
 
 internal class JreStorage(private val root: Path) {
     fun image(id: String): JreImage {
-        require(validId(id)) { Messages.invalidJreName }
-        return JreImage(root.resolve(id))
+        if (!validId(id)) throw InvalidInput(R.string.invalid_jre_name)
+        return JreImage(root.resolve(id), resolveString)
     }
 
     fun installedIds(): List<String> = entries { path ->
@@ -33,7 +36,8 @@ internal class JreStorage(private val root: Path) {
     fun acquireForLaunch(image: JreImage, minimumJavaVersion: Int): AutoCloseable {
         val lease = acquireUse(image)
         try {
-            check(!Files.exists(image.home.resolve(".importing"))) { Messages.jreImportIncomplete }
+            if (Files.exists(image.home.resolve(".importing")))
+                throw InvalidState(R.string.jre_import_incomplete)
             image.requireLaunchable(minimumJavaVersion)
             return lease
         } catch (error: Throwable) {
@@ -50,14 +54,14 @@ internal class JreStorage(private val root: Path) {
         bundledArchiveEntries(assets.list("jre")).keys.toList()
 
     fun installBundled(assets: AssetManager, name: String, id: String, progress: (String) -> Unit) {
-        val assetPath = requireNotNull(bundledArchiveEntries(assets.list("jre"))[name]) { Messages.bundledJreNotFound }
+        val assetPath = requireNotNull(bundledArchiveEntries(assets.list("jre"))[name]) { appString(R.string.bundled_jre_not_found) }
         assets.open(assetPath).use { input ->
             importArchive(input, id, progress)
         }
     }
 
     fun importArchive(input: InputStream, id: String, progress: (String) -> Unit = {}): JreImage =
-        install(id) { JreArchive.unpackInto(input, it, progress) }
+        install(id) { JreArchive.unpackInto(input, it, resolveString, progress) }
 
     private fun install(id: String, populate: (Path) -> Unit): JreImage {
         val image = image(id)
@@ -65,7 +69,8 @@ internal class JreStorage(private val root: Path) {
             val name = path.fileName.toString()
             !name.startsWith('.') && !Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)
         }
-        check(occupied.none { it.equals(id, ignoreCase = true) }) { Messages.nameAlreadyInUse }
+        if (occupied.any { it.equals(id, ignoreCase = true) })
+            throw InvalidState(R.string.name_already_in_use)
         ComponentDirectoryStorage(image.home).create(populate)
         return image
     }

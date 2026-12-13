@@ -6,13 +6,13 @@
 
 package org.anmican.launcher.vulkanprobe
 
-import org.anmican.vulkan.DriverBinary
-
 import java.io.File
 import java.io.InputStream
+import org.anmican.vulkan.DriverBinary
 
 /** 单个驱动 SO；依赖额外私有库的驱动包需要另行适配，不能假定所有厂商共用一份驱动。 */
 object ProbeDriverImport {
+    class DestinationExists : IllegalArgumentException()
     private const val MAX_BYTES = 128L * 1024 * 1024
 
     /**
@@ -22,7 +22,7 @@ object ProbeDriverImport {
      * 格式检查不代表依赖齐全或设备兼容；实际加载仍交给独立 probe 进程。
      */
     fun copy(input: InputStream, destination: File, direct: Boolean = false): String {
-        if (direct) require(!destination.exists()) { Messages.driverAlreadyExists }
+        if (direct && destination.exists()) throw DestinationExists()
         java.nio.file.Files.createDirectories(destination.parentFile!!.toPath())
         val part =
             if (direct) destination else File(destination.parentFile, destination.name + ".part")

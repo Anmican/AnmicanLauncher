@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,7 +49,7 @@ import androidx.navigation3.scene.rememberSceneState
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
@@ -118,7 +119,7 @@ fun LauncherApp(
             windowInsets = windowInsets,
             page = LauncherPages.forDestination(destination),
             tasks = tasks,
-            title = if (destination == VersionRoute.Install) Messages.installVersion else "",
+            title = if (destination == VersionRoute.Install) stringResource(R.string.install_version) else "",
             canGoBack = backStack.size > 1,
             showTasks = showTasks,
             onNavigate = backStack::selectPrimaryPage,
@@ -140,7 +141,7 @@ fun LauncherApp(
                         androidx.compose.material3.TextButton(
                             enabled = !state.busy && !installation.versionBusy && !state.scanningInstalled,
                             onClick = { installationVm.repair(log.instance, directory) },
-                        ) { Text(Messages.repairInstance) }
+                        ) { Text(stringResource(R.string.repair_instance)) }
                     }
                 }
             },

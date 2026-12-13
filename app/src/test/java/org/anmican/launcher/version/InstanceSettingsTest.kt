@@ -5,18 +5,19 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
-import org.anmican.launcher.settings.*
+import org.anmican.launcher.game.InstanceGameSettingsData
 import org.anmican.launcher.game.MemoryPolicy
 import org.anmican.launcher.game.PreTouchPolicy
-import org.anmican.launcher.game.GameSettingsData
-import org.anmican.launcher.game.InstanceGameSettingsData
+import org.anmican.launcher.settings.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class InstanceSettingsTest {
+class InstanceSettingsTest : StringResourceTest() {
     @get:Rule val temp = TemporaryFolder()
 
     private class Source<T>(initial: T) : DataStore<T> {

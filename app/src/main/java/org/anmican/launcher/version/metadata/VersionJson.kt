@@ -23,7 +23,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 /**
  * 启动器关心的标准版本字段只读视图。
@@ -49,7 +52,8 @@ data class VersionJson(
 
     /** Mojang may reuse an index ID for different contents. */
     fun assetIndexName(): String? = assetIndex?.sha1?.let {
-        require(Regex("[0-9a-fA-F]{40}").matches(it)) { Messages.invalidAssetIndexSha1 }
+        if (!(Regex("[0-9a-fA-F]{40}").matches(it)))
+            throw InvalidInput(R.string.invalid_asset_index_sha1)
         it.lowercase()
     }
 
@@ -77,7 +81,7 @@ data class VersionJson(
             when (RuleEngine.applicability(library.rules, context, notes)) {
                 RuleApplicability.COMMON -> common += ResolvedLibrary(index, library)
                 RuleApplicability.LINUX -> linux += ResolvedLibrary(index, library)
-                RuleApplicability.EXCLUDED -> notes?.add(Messages.skipExcludedByProfileRules(name))
+                RuleApplicability.EXCLUDED -> notes?.add(appString(R.string.skip_excluded_by_profile_rules, name))
             }
         }
         return ResolvedLibraries(common, linux)
@@ -85,10 +89,14 @@ data class VersionJson(
 
     /** Local JSON may be incomplete; it must pass this check before install or launch. */
     fun validate() {
-        require(id?.isNotBlank() == true && type != null && mainClass?.isNotBlank() == true) { Messages.versionDetailsMissing }
-        require(downloads?.client?.url != null && downloads.client.sha1 != null) { Messages.clientDownloadInformationMissing }
-        require(assetIndex?.id != null && assetIndex.url != null && assetIndex.sha1 != null) { Messages.assetIndexInformationMissing }
-        require(arguments != null && libraries != null) { Messages.missingArgumentsOrDependencies }
+        if (id.isNullOrBlank() || type == null || mainClass.isNullOrBlank())
+            throw InvalidInput(R.string.version_details_missing)
+        if (downloads?.client?.url == null || downloads.client.sha1 == null)
+            throw InvalidInput(R.string.client_download_information_missing)
+        if (assetIndex?.id == null || assetIndex.url == null || assetIndex.sha1 == null)
+            throw InvalidInput(R.string.asset_index_information_missing)
+        if (arguments == null || libraries == null)
+            throw InvalidInput(R.string.missing_arguments_or_dependencies)
     }
 
     companion object {
@@ -135,19 +143,21 @@ data class VersionJson(
         val size: Long? = null,
     ) {
         internal fun artifactPath(): String = downloads?.artifact?.let {
-            requireNotNull(it.path) { Messages.dependencyMissingArtifactPath(name) }
-        } ?: MavenLibrary.parse(checkNotNull(name) { Messages.missingMavenCoordinates }).path
+            it.path ?: throw InvalidInput(R.string.dependency_missing_artifact_path, name)
+        } ?: MavenLibrary.parse((name ?: throw InvalidState(R.string.missing_maven_coordinates))).path
 
         /** Mojang artifact or Maven repository metadata; hashes may be resolved during preparation. */
         fun artifact(): Artifact {
             downloads?.artifact?.let {
-                require(it.path != null && it.url != null && it.sha1 != null) { Messages.dependencyMissingArtifactDownloadInformation(name) }
+                if (it.path == null || it.url == null || it.sha1 == null)
+                    throw InvalidInput(R.string.dependency_missing_artifact_download_information, name)
                 return it
             }
             val path = artifactPath()
             val repository = (url ?: "https://libraries.minecraft.net/").toHttpUrl()
             val jar = repository.newBuilder().addPathSegments(path).build()
-            require(jar.isHttps && jar.username.isEmpty() && jar.password.isEmpty()) { Messages.invalidDownloadUrlFor(name) }
+            if (!jar.isHttps || jar.username.isNotEmpty() || jar.password.isNotEmpty())
+                throw InvalidInput(R.string.invalid_download_url_for, name)
             return Artifact(path, sha1, size, jar.toString())
         }
     }
@@ -191,14 +201,14 @@ object VersionArgumentSerializer : KSerializer<VersionArgument> {
     override val descriptor = JsonElement.serializer().descriptor
 
     override fun deserialize(decoder: Decoder): VersionArgument {
-        val input = decoder as? JsonDecoder ?: throw SerializationException(Messages.expectedJsonArguments)
+        val input = decoder as? JsonDecoder ?: throw SerializationException(appString(R.string.expected_json_arguments))
         fun string(value: JsonElement): String =
             (value as? JsonPrimitive)?.takeIf { it.isString }?.content
-                ?: throw SerializationException(Messages.argumentValueMustBeAString)
+                ?: throw SerializationException(appString(R.string.argument_value_must_be_a_string))
         return when (val element = input.decodeJsonElement()) {
             is JsonPrimitive -> VersionArgument(listOf(string(element)))
             is JsonObject -> {
-                val value = element["value"] ?: throw SerializationException(Messages.argumentObjectMissingValue)
+                val value = element["value"] ?: throw SerializationException(appString(R.string.argument_object_missing_value))
                 val values = if (value is JsonArray) value.map(::string) else listOf(string(value))
                 val rules = element["rules"]?.let {
                     input.json.decodeFromJsonElement(ListSerializer(Rule.serializer()), it)
@@ -206,12 +216,12 @@ object VersionArgumentSerializer : KSerializer<VersionArgument> {
                 VersionArgument(values, rules)
             }
 
-            else -> throw SerializationException(Messages.expectedAStringOrObjectArgument)
+            else -> throw SerializationException(appString(R.string.expected_a_string_or_object_argument))
         }
     }
 
     override fun serialize(encoder: Encoder, value: VersionArgument) {
-        throw UnsupportedOperationException(Messages.readOnlyVersionArgument)
+        throw UnsupportedOperationException(appString(R.string.read_only_version_argument))
     }
 }
 
@@ -246,7 +256,7 @@ internal data class MavenLibrary(
             require(
                 coordinate.size in 3..4 && coordinate.all(::safe) && safe(extension) &&
                         coordinate.first().split('.').all(::safe)
-            ) { Messages.invalidMavenCoordinates(name) }
+            ) { appString(R.string.invalid_maven_coordinates, name) }
             return MavenLibrary(
                 coordinate[0],
                 coordinate[1],

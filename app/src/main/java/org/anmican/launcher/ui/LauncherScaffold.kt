@@ -71,6 +71,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -82,7 +83,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
@@ -105,6 +105,7 @@ internal fun LauncherScaffold(
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
+    val taskTitle = stringResource(R.string.background_tasks)
     val margins = with(density) {
         val padding = ScreenEdges.launcherPaddingPx(
             insets = windowInsets,
@@ -136,7 +137,7 @@ internal fun LauncherScaffold(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (canGoBack) IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), Messages.back)
+                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
                 }
                 Box(Modifier.weight(1f)) {
                     if (title.isNotEmpty()) Crossfade(title, label = "page title") {
@@ -146,7 +147,7 @@ internal fun LauncherScaffold(
                         )
                     }
                 }
-                FloatingControl(Messages.backgroundTasks, onTasks) { TaskStatusIcon(tasks) }
+                FloatingControl(taskTitle, onTasks) { TaskStatusIcon(tasks) }
                 Spacer(Modifier.width(8.dp))
                 FloatingMenu(page, labels, onNavigate)
             }
@@ -169,7 +170,7 @@ internal fun LauncherScaffold(
                     .clickable(
                         interactionSource = null,
                         indication = null,
-                        onClickLabel = Messages.dismissTask
+                        onClickLabel = stringResource(R.string.dismiss_task)
                     ) {
                         onCloseTasks()
                     })
@@ -208,7 +209,7 @@ internal fun LauncherScaffold(
                             }
                         }
                     )
-                    .semantics { paneTitle = Messages.backgroundTasks },
+                    .semantics { paneTitle = taskTitle },
                 shape = MaterialTheme.shapes.extraLarge
             ) {
                 Box(Modifier.padding(16.dp)) { taskContent() }
@@ -328,7 +329,7 @@ private fun FloatingMenu(
                     ) {
                         Icon(
                             painterResource(page.icon),
-                            page.title,
+                            stringResource(page.titleRes),
                             Modifier.size(22.dp),
                             tint = tint
                         )
@@ -340,7 +341,7 @@ private fun FloatingMenu(
                                     .clearAndSetSemantics {}, contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    page.title,
+                                    stringResource(page.titleRes),
                                     Modifier
                                         .wrapContentWidth(unbounded = true)
                                         .padding(start = 6.dp),
@@ -378,16 +379,16 @@ internal fun TaskStatusIcon(tasks: List<TaskSnapshot>) {
             else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
         } else if (active.isNotEmpty()) Icon(
             painterResource(R.drawable.ic_list_alt),
-            Messages.confirmationNeeded
+            stringResource(R.string.confirmation_needed)
         ) else if (failed) Icon(
             painterResource(R.drawable.ic_warning),
-            Messages.taskFailed,
+            stringResource(R.string.task_failed),
             tint = MaterialTheme.colorScheme.error
         )
         else if (tasks.any { it.state is TaskState.Succeeded })
             Icon(
                 painterResource(R.drawable.ic_check),
-                Messages.taskComplete,
+                stringResource(R.string.task_complete),
                 tint = MaterialTheme.colorScheme.success
             )
         else Icon(painterResource(R.drawable.ic_list_alt), contentDescription = null)

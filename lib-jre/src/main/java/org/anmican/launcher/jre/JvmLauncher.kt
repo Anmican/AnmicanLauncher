@@ -28,10 +28,10 @@ object JvmLauncher {
     /** 返回 JLI_Launch 的退出码。 */
     fun launch(runtime: JreImage, request: JvmLaunchRequest): Int {
         val version = requireNotNull(runtime.requireLaunchable().javaVersion)
-        require(request.linkerNamespace != 0L) { Messages.createLinkerNamespaceFirst }
-        require(request.argv.isNotEmpty() && request.argv.first().isNotBlank()) { Messages.missingArgv0 }
-        require(request.argv.none { '\u0000' in it }) { Messages.launchArgumentContainsNul }
-        require(Files.isDirectory(request.workingDirectory)) { Messages.workingDirectoryMissing }
+        require(request.linkerNamespace != 0L) { runtime.getString(R.string.jre_create_linker_namespace_first) }
+        require(request.argv.isNotEmpty() && request.argv.first().isNotBlank()) { runtime.getString(R.string.jre_missing_argv0) }
+        require(request.argv.none { '\u0000' in it }) { runtime.getString(R.string.jre_launch_argument_contains_nul) }
+        require(Files.isDirectory(request.workingDirectory)) { runtime.getString(R.string.jre_working_directory_missing) }
         Files.createDirectories(request.temporaryDirectory)
         processJvmUse.claim("launch " + runtime.home)
         return launchPrepared(runtime, version, request)
@@ -72,7 +72,7 @@ internal class JvmProcessUse {
 
     @Synchronized
     fun claim(description: String) {
-        check(owner == null) { Messages.processAlreadyUsed(owner) }
+        check(owner == null) { "JVM process already used by $owner" }
         owner = description
     }
 }

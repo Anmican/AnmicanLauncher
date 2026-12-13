@@ -1,17 +1,5 @@
 package org.anmican.launcher.download
 
-import mockwebserver3.MockResponse
-import mockwebserver3.MockResponseBody
-import mockwebserver3.MockWebServer
-import okio.Buffer
-import okio.BufferedSink
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -22,8 +10,21 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.BufferedSink
+import org.anmican.launcher.StringResourceTest
 
-class DownloadEngineTest {
+class DownloadEngineTest : StringResourceTest() {
     private val payload = ByteArray(300_000) { (it % 251).toByte() }
     private val hash = ExpectedHash.sha1(Sha1.hex(payload))
     private val root = createTempDirectory("anmican-download-test")

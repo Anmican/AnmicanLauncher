@@ -17,7 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.roundToInt
-import org.anmican.overlay.Messages
+import org.anmican.overlay.R
 
 enum class OnboardingStage {
     MENU,
@@ -220,27 +220,27 @@ internal class OverlayOnboardingView(
         rowsContainer.removeAllViews()
         when (stage) {
             OnboardingStage.MENU -> {
-                badgeView.text = Messages.quickStartMenus
-                titleView.text = Messages.welcomeToAnmicanLauncher
-                subtitleView.text = Messages.menuIntroduction
-                addGestureRow(Messages.tap, Messages.tapMenu)
-                addGestureRow(Messages.swipe, Messages.dragMenu)
-                addGestureRow(Messages.longPress, Messages.holdMenu)
-                addGestureRow(Messages.swipeVertical, Messages.scrollThroughModsWorldsOrSettings)
-                tipView.text = Messages.keyboardHint
-                confirmButton.text = Messages.gotIt
+                badgeView.text = context.getString(R.string.overlay_quick_start_menus)
+                titleView.text = context.getString(R.string.overlay_welcome_to_anmican_launcher)
+                subtitleView.text = context.getString(R.string.overlay_menu_introduction)
+                addGestureRow(context.getString(R.string.overlay_tap), context.getString(R.string.overlay_tap_menu))
+                addGestureRow(context.getString(R.string.overlay_swipe), context.getString(R.string.overlay_drag_menu))
+                addGestureRow(context.getString(R.string.overlay_long_press), context.getString(R.string.overlay_hold_menu))
+                addGestureRow(context.getString(R.string.overlay_swipe_vertical), context.getString(R.string.overlay_scroll_through_mods_worlds_or_settings))
+                tipView.text = context.getString(R.string.overlay_keyboard_hint)
+                confirmButton.text = context.getString(R.string.overlay_got_it)
             }
 
             OnboardingStage.GAMEPLAY -> {
-                badgeView.text = Messages.quickStartInGame
-                titleView.text = Messages.playingInAWorld
-                subtitleView.text = Messages.worldIntroduction
-                addGestureRow(Messages.tap, Messages.tapWorld)
-                addGestureRow(Messages.swipe, Messages.lookAround)
-                addGestureRow(Messages.longPress, Messages.holdWorld)
-                addGestureRow(Messages.swipeSidewaysWithTwoFingers, Messages.switchHotbar)
-                tipView.text = Messages.miningHint
-                confirmButton.text = Messages.play
+                badgeView.text = context.getString(R.string.overlay_quick_start_in_game)
+                titleView.text = context.getString(R.string.overlay_playing_in_aworld)
+                subtitleView.text = context.getString(R.string.overlay_world_introduction)
+                addGestureRow(context.getString(R.string.overlay_tap), context.getString(R.string.overlay_tap_world))
+                addGestureRow(context.getString(R.string.overlay_swipe), context.getString(R.string.overlay_look_around))
+                addGestureRow(context.getString(R.string.overlay_long_press), context.getString(R.string.overlay_hold_world))
+                addGestureRow(context.getString(R.string.overlay_swipe_sideways_with_two_fingers), context.getString(R.string.overlay_switch_hotbar))
+                tipView.text = context.getString(R.string.overlay_mining_hint)
+                confirmButton.text = context.getString(R.string.overlay_play)
             }
         }
     }

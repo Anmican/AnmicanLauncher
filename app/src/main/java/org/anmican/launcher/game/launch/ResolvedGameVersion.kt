@@ -7,7 +7,8 @@
 package org.anmican.launcher.game.launch
 
 import java.nio.file.Path
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.files.VersionFileResolver
 import org.anmican.launcher.version.metadata.VersionJson
@@ -26,7 +27,8 @@ internal data class ResolvedGameVersion(
 ) {
     fun requireClasspathFiles() {
         val missing = classpath.filterNot { java.nio.file.Files.isRegularFile(Path.of(it)) }
-        check(missing.isEmpty()) { Messages.classpathMissingFilesIncluding(missing.size, missing.first()) }
+        if (missing.isNotEmpty())
+            throw InvalidState(R.string.classpath_missing_files_including, missing.size, missing.first())
     }
 
     companion object {

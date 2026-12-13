@@ -49,10 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.version.GameInstance
@@ -70,9 +70,9 @@ internal fun InstallVersionPage(
 ) {
     val state by vm.state.collectAsState()
     val nameError = when {
-        !snapshotReady -> Messages.readingExistingVersionNames
-        else -> GameInstance.validateName(state.instanceName)?.message()
-            ?: INSTANCE_NAME_OCCUPIED_MESSAGE.takeIf { directory.isNameOccupied(state.instanceName) }
+        !snapshotReady -> R.string.reading_existing_version_names
+        else -> GameInstance.validateName(state.instanceName)?.messageRes()
+            ?: R.string.name_already_in_use.takeIf { directory.isNameOccupied(state.instanceName) }
     }
     val onInstall: () -> Unit = { if (storageAccess) vm.install() else onStoragePermission() }
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -103,19 +103,19 @@ internal fun InstallVersionPage(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             VersionIcon(null, 32.dp)
-                            Text(state.installTarget?.id?.let { "Minecraft $it" } ?: Messages.selectGameVersion,
+                            Text(state.installTarget?.id?.let { "Minecraft $it" } ?: stringResource(R.string.select_game_version),
                                 Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Icon(painterResource(R.drawable.ic_down), null)
                         }
                     }
-                    TextButton(onClick = onDownloadSettings) { Text(Messages.downloadSource) }
+                    TextButton(onClick = onDownloadSettings) { Text(stringResource(R.string.download_source)) }
                     FilledTonalIconButton(
                         onClick = vm::refreshVersions,
                         enabled = !state.versionBusy
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_refresh),
-                            contentDescription = Messages.refreshVersions
+                            contentDescription = stringResource(R.string.refresh_versions)
                         )
                     }
                 }
@@ -130,7 +130,7 @@ internal fun InstallVersionPage(
                                 onClick = { vm.selectLoader(loader) },
                                 enabled = !state.versionBusy,
                                 leadingIcon = { VersionIcon(loader?.displayName, 20.dp) },
-                                label = { Text(loader?.displayName ?: Messages.vanilla) }
+                                label = { Text(loader?.displayName ?: stringResource(R.string.vanilla)) }
                             )
                         }
                         if (state.loader != null) Column { LoaderBuildPicker(state, vm) }
@@ -138,24 +138,24 @@ internal fun InstallVersionPage(
                     OutlinedTextField(
                         value = state.instanceName,
                         onValueChange = vm::setInstanceName,
-                        label = { Text(Messages.instanceName) },
+                        label = { Text(stringResource(R.string.instance_name)) },
                         singleLine = true,
                         enabled = !state.versionBusy,
                         isError = snapshotReady && nameError != null,
-                        supportingText = if (nameError != null) ({ Text(nameError) }) else null,
+                        supportingText = if (nameError != null) ({ Text(stringResource(nameError)) }) else null,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             } else if (!state.versionBusy && state.versions.isEmpty() && state.task == VersionInstallTaskState.Idle) {
-                Text(Messages.noVersionsHint)
+                Text(stringResource(R.string.no_versions_hint))
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (latest != null) TextButton(onClick = { vm.reopenModal(latest.id) }) { Text(Messages.taskLog) }
+            if (latest != null) TextButton(onClick = { vm.reopenModal(latest.id) }) { Text(stringResource(R.string.task_log)) }
             if (state.log.isNotEmpty()) TextButton(onClick = {
                 showLog = true
-            }) { Text(Messages.versionLookupLog) }
+            }) { Text(stringResource(R.string.version_lookup_log)) }
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = onInstall,
@@ -163,12 +163,12 @@ internal fun InstallVersionPage(
                 modifier = Modifier
                     .widthIn(min = 168.dp)
                     .heightIn(min = 48.dp)
-            ) { Text(if (storageAccess) Messages.installThisVersion else Messages.grantFileAccess) }
+            ) { Text(if (storageAccess) stringResource(R.string.install_this_version) else stringResource(R.string.grant_file_access)) }
         }
     }
     if (choosing) AlertDialog(
         onDismissRequest = { choosing = false },
-        title = { Text(Messages.selectMinecraftVersion, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(stringResource(R.string.select_minecraft_version), style = MaterialTheme.typography.titleMedium) },
         text = {
             val index =
                 state.versions.indexOfFirst { it.id == state.installTarget?.id }.coerceAtLeast(0)
@@ -194,11 +194,11 @@ internal fun InstallVersionPage(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { choosing = false }) { Text(Messages.cancel) } }
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } }
     )
     if (showLog) AlertDialog(
         onDismissRequest = { showLog = false },
-        title = { Text(Messages.versionLookupLog, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(stringResource(R.string.version_lookup_log), style = MaterialTheme.typography.titleMedium) },
         text = {
             LazyColumn {
                 items(state.log) {
@@ -209,7 +209,7 @@ internal fun InstallVersionPage(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { showLog = false }) { Text(Messages.close) } }
+        confirmButton = { TextButton(onClick = { showLog = false }) { Text(stringResource(R.string.close)) } }
     )
 }
 
@@ -217,24 +217,24 @@ internal fun InstallVersionPage(
 private fun LoaderBuildPicker(state: VersionInstallUiState, vm: VersionInstallViewModel) {
     when (val catalogue = state.loaderCatalogue) {
         LoaderCatalogue.Loading -> {
-            Text(Messages.loadingVersions(state.loader?.displayName))
+            Text(stringResource(R.string.loading_versions, state.loader?.displayName.orEmpty()))
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
 
         is LoaderCatalogue.Failed -> {
             Text(
-                Messages.failedToLoadVersions(state.loader?.displayName, catalogue.message),
+                stringResource(R.string.failed_to_load_versions, state.loader?.displayName.orEmpty(), catalogue.message),
                 color = MaterialTheme.colorScheme.error
             )
-            TextButton(onClick = vm::refreshLoader, enabled = !state.versionBusy) { Text(Messages.retry) }
+            TextButton(onClick = vm::refreshLoader, enabled = !state.versionBusy) { Text(stringResource(R.string.retry)) }
         }
 
         is LoaderCatalogue.Available -> if (catalogue.builds.isEmpty()) {
-            Text(Messages.noLoaderForThisMinecraftVersion(state.loader?.displayName))
+            Text(stringResource(R.string.no_loader_for_this_minecraft_version, state.loader?.displayName.orEmpty()))
             TextButton(
                 onClick = vm::refreshLoader,
                 enabled = !state.versionBusy
-            ) { Text(Messages.refreshLoaders) }
+            ) { Text(stringResource(R.string.refresh_loaders)) }
         } else {
             var expanded by remember { mutableStateOf(false) }
             Box {
@@ -248,7 +248,7 @@ private fun LoaderBuildPicker(state: VersionInstallUiState, vm: VersionInstallVi
                 ) {
                     catalogue.builds.forEach { build ->
                         DropdownMenuItem(
-                            text = { Text(Messages.loaderVersion(build.version, if (build.stable) Messages.stable else Messages.preview)) },
+                            text = { Text(stringResource(R.string.loader_version, build.version, if (build.stable) stringResource(R.string.stable) else stringResource(R.string.preview))) },
                             onClick = { vm.selectLoaderBuild(build); expanded = false })
                     }
                 }
@@ -267,7 +267,7 @@ internal fun VersionInstallStatus(
 ) {
     when (val task = state.task) {
         VersionInstallTaskState.LoadingVersions -> {
-            Text(Messages.loadingVersionManifest, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.loading_version_manifest), style = MaterialTheme.typography.bodySmall)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
 
@@ -279,10 +279,10 @@ internal fun VersionInstallStatus(
                 progress = { fraction },
                 modifier = Modifier.fillMaxWidth()
             )
-            Text(Messages.backgroundProgressHint, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.background_progress_hint), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onOpenTasks) { Text(Messages.viewBackgroundTasks) }
-                TextButton(onClick = onCancel) { Text(Messages.cancelTask) }
+                TextButton(onClick = onOpenTasks) { Text(stringResource(R.string.view_background_tasks)) }
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel_task)) }
             }
         }
 

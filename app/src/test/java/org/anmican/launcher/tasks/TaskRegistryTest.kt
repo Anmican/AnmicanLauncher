@@ -1,11 +1,12 @@
 package org.anmican.launcher.tasks
 
-import org.junit.Assert.*
-import org.junit.Test
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import org.anmican.launcher.StringResourceTest
+import org.junit.Assert.*
+import org.junit.Test
 
-class TaskRegistryTest {
+class TaskRegistryTest : StringResourceTest() {
     @Test fun modalQueueFollowsCreationAndTransitionsInPlace() {
         val tasks = TaskRegistry()
         val details = object : TaskDetails {}

@@ -11,13 +11,13 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Process
 import android.widget.TextView
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import kotlin.concurrent.thread
 import org.anmican.vulkan.DriverBinary
 import org.anmican.vulkan.KnownVulkanDrivers
 import org.anmican.vulkan.VulkanDriver
 import org.anmican.vulkan.VulkanProbe
-import java.io.File
-import java.util.concurrent.CompletableFuture
-import kotlin.concurrent.thread
 
 class ProbeActivity : Activity() {
     private var pendingApproval: CompletableFuture<Boolean>? = null
@@ -26,7 +26,7 @@ class ProbeActivity : Activity() {
         super.onCreate(savedInstanceState)
         val mode = intent.getStringExtra("mode") ?: "host"
         setContentView(TextView(this).apply {
-            text = Messages.checkingDriver(Reports.modes.getValue(mode))
+            text = getString(R.string.probe_checking_driver, getString(Reports.modes.getValue(mode)))
             textSize = 18f; setPadding(24, 48, 24, 24)
         })
         thread(name = "vulkan-probe") {
@@ -39,35 +39,39 @@ class ProbeActivity : Activity() {
                         val dir = noBackupFilesDir.resolve("probe-drivers").apply { mkdirs() }
                         val file = File.createTempFile("libvulkan-", ".so", dir)
                         try {
-                            val name = if (bundled) "libvulkan_freedreno.so" else Messages.selectedVulkanDriver
+                            val name = if (bundled) "libvulkan_freedreno.so" else getString(R.string.probe_selected_vulkan_driver)
                             val input =
                                 if (bundled) assets.open(name) else contentResolver.openInputStream(
-                                    requireNotNull(intent.data) { Messages.noDriverFileSelected })
+                                    requireNotNull(intent.data) { getString(R.string.probe_no_driver_file_selected) })
                             val hash = checkNotNull(input).use { ProbeDriverImport.copy(it, file) }
                             val imported = KnownVulkanDrivers.identify(this, name, hash)
-                            if (!bundled && !approve(imported, Messages.importLabel)) throw DriverCancelled()
+                            if (!bundled && !approve(imported, getString(R.string.probe_import_label))) throw DriverCancelled()
                             val loading = KnownVulkanDrivers.identify(this, file, name)
                             identity =
-                                Messages.driverSource(name, loading.source ?: intent.data ?: Messages.unknown, loading.sha256)
-                            if (!approve(loading, Messages.loadAndCheck)) throw DriverCancelled()
-                            check(DriverBinary.sha256(file) == loading.sha256) { Messages.driverChanged }
+                                getString(R.string.probe_driver_source, name, loading.source ?: intent.data ?: getString(R.string.probe_unknown), loading.sha256)
+                            if (!approve(loading, getString(R.string.probe_load_and_check))) throw DriverCancelled()
+                            check(DriverBinary.sha256(file) == loading.sha256) { getString(R.string.probe_driver_changed) }
                             VulkanProbe.inspect(this, VulkanDriver.Custom(file))
                         } finally {
                             file.delete()
                         }
                     }
 
-                    else -> error(Messages.unknownCheckMode(mode))
+                    else -> error(getString(R.string.probe_unknown_check_mode, mode))
                 }
                 caps.report(this)
             } catch (_: DriverCancelled) {
-                Messages.driverOperationCanceled
+                getString(R.string.probe_driver_operation_canceled)
+            } catch (error: DriverBinary.InvalidDriver) {
+                getString(error.reason)
+            } catch (_: ProbeDriverImport.DestinationExists) {
+                getString(R.string.probe_driver_already_exists)
             } catch (t: Throwable) {
-                android.util.Log.e("AnmicanLauncher/VulkanProbe", Messages.checkFailed, t)
-                Messages.checkFailedIncompleteResults(t.stackTraceToString())
+                android.util.Log.e("AnmicanLauncher/VulkanProbe", getString(R.string.probe_check_failed), t)
+                getString(R.string.probe_check_failed_incomplete_results, t.stackTraceToString())
             }
             try {
-                Reports.write(this, mode, Reports.report(mode, identity + body))
+                Reports.write(this, mode, Reports.report(this, mode, identity + body))
             } finally {
                 runOnUiThread { finish() }
             }
@@ -84,10 +88,10 @@ class ProbeActivity : Activity() {
             }
             pendingApproval = decision
             AlertDialog.Builder(this)
-                .setTitle(Messages.unknownVulkanDriver)
-                .setMessage(Messages.driverWarning(identity.name, identity.sha256, action))
-                .setPositiveButton(Messages.acceptRiskAndContinue) { _, _ -> decision.complete(true) }
-                .setNegativeButton(Messages.cancel) { _, _ -> decision.complete(false) }
+                .setTitle(getString(R.string.probe_unknown_vulkan_driver))
+                .setMessage(getString(R.string.probe_driver_warning, identity.name, identity.sha256, action))
+                .setPositiveButton(getString(R.string.probe_accept_risk_and_continue)) { _, _ -> decision.complete(true) }
+                .setNegativeButton(getString(R.string.probe_cancel)) { _, _ -> decision.complete(false) }
                 .setOnDismissListener {
                     decision.complete(false)
                     if (pendingApproval === decision) pendingApproval = null

@@ -30,12 +30,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import org.anmican.launcher.Messages
 import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.jre.JreState
 import org.anmican.launcher.components.vulkan.VulkanState
 import org.anmican.launcher.ui.LaunchError
@@ -49,20 +50,20 @@ internal fun formatResourceIssueSummary(issues: List<ResourceVerificationIssue>)
     return if (singleCategory != null) {
         val kinds = issues.map { it.kind }.distinct()
         if (kinds.size == 1) {
-            Messages.singleIssueSummary(issues.size, singleCategory.label, kinds.single().label)
+            appString(R.string.single_issue_summary, issues.size, singleCategory.label, kinds.single().label)
         } else {
             val breakdown = ResourceProblemKind.entries.mapNotNull { kind ->
                 val count = issues.count { it.kind == kind }
-                if (count > 0) Messages.issueKindCount(kind.label, count) else null
-            }.joinToString(Messages.listSeparator)
-            Messages.categoryIssueSummary(issues.size, singleCategory.label, breakdown)
+                if (count > 0) appString(R.string.issue_kind_count, kind.label, count) else null
+            }.joinToString(appString(R.string.list_separator))
+            appString(R.string.category_issue_summary, issues.size, singleCategory.label, breakdown)
         }
     } else {
         val breakdown = ResourceCategory.entries.mapNotNull { category ->
             val count = issues.count { it.category == category }
-            if (count > 0) Messages.issueCategoryCount(category.label, count) else null
-        }.joinToString(Messages.listSeparator)
-        Messages.issueSummary(issues.size, breakdown)
+            if (count > 0) appString(R.string.issue_category_count, category.label, count) else null
+        }.joinToString(appString(R.string.list_separator))
+        appString(R.string.issue_summary, issues.size, breakdown)
     }
 }
 
@@ -75,18 +76,18 @@ internal fun EnvironmentDetailsDialog(
     onVulkanSettings: () -> Unit,
 ) {
     val jreDetail = when {
-        !jre.loaded || jre.busy -> jre.progress ?: Messages.preparing
-        jre.usable -> jre.selected?.name ?: Messages.ready
+        !jre.loaded || jre.busy -> jre.progress ?: stringResource(R.string.preparing)
+        jre.usable -> jre.selected?.name ?: stringResource(R.string.ready)
         jre.initializationProblem != null -> jre.initializationProblem
-        jre.selected != null -> Messages.failedCheck(jre.selected!!.name)
-        else -> Messages.notConfigured
+        jre.selected != null -> stringResource(R.string.failed_check, jre.selected!!.name)
+        else -> stringResource(R.string.not_configured)
     }
     val vulkanDetail = when {
-        !vulkan.loaded || vulkan.busy -> vulkan.progress ?: Messages.preparing
-        vulkan.usable -> vulkan.selected?.name ?: Messages.checkPassed
+        !vulkan.loaded || vulkan.busy -> vulkan.progress ?: stringResource(R.string.preparing)
+        vulkan.usable -> vulkan.selected?.name ?: stringResource(R.string.check_passed)
         vulkan.initializationProblem != null -> vulkan.initializationProblem
-        vulkan.selected != null -> Messages.failedDriverCheck(vulkan.selected!!.name)
-        else -> Messages.selectAVerifiedDriver
+        vulkan.selected != null -> stringResource(R.string.failed_driver_check, vulkan.selected!!.name)
+        else -> stringResource(R.string.select_a_verified_driver)
     }
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -94,25 +95,25 @@ internal fun EnvironmentDetailsDialog(
             .widthIn(max = 440.dp)
             .fillMaxWidth(.92f),
         onDismissRequest = onDismiss,
-        title = { Text(Messages.environmentDetails) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(Messages.close) } },
+        title = { Text(stringResource(R.string.environment_details)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 EnvironmentRow(
-                    title = Messages.javaRuntime,
+                    title = stringResource(R.string.java_runtime),
                     detail = jreDetail,
                     ready = jre.usable,
-                    action = Messages.manage,
+                    action = stringResource(R.string.manage),
                     onAction = onJavaSettings,
                 )
                 EnvironmentRow(
-                    title = Messages.vulkanDrivers,
+                    title = stringResource(R.string.vulkan_drivers),
                     detail = vulkanDetail,
                     ready = vulkan.usable,
-                    action = Messages.manage,
+                    action = stringResource(R.string.manage),
                     onAction = onVulkanSettings,
                 )
             }
@@ -148,7 +149,7 @@ private fun EnvironmentRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(onClick = onAction) { Text(if (ready) Messages.view else action) }
+            TextButton(onClick = onAction) { Text(if (ready) stringResource(R.string.view) else action) }
         }
     }
 }
@@ -221,7 +222,7 @@ internal fun ResourceErrorDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    "${issue.category.label} · ${issue.reason}",
+                                    "${stringResource(issue.category.labelRes)} · ${issue.reason}",
                                     style = type.bodySmall,
                                     color = colors.error,
                                 )
@@ -245,9 +246,9 @@ internal fun ResourceErrorDialog(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
-                    TextButton(onClick = onDismiss) { Text(Messages.close) }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
                     if (canRepair) {
-                        FilledTonalButton(onClick = onRepair) { Text(Messages.repairVersion) }
+                        FilledTonalButton(onClick = onRepair) { Text(stringResource(R.string.repair_version)) }
                     }
                 }
             }
@@ -266,8 +267,8 @@ internal fun GeneralLaunchErrorDialog(
             .widthIn(max = 480.dp)
             .fillMaxWidth(.92f),
         onDismissRequest = onDismiss,
-        title = { Text(Messages.launchFailed) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(Messages.close) } },
+        title = { Text(stringResource(R.string.launch_failed)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         text = {
             SelectionContainer {
                 Text(

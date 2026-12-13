@@ -19,7 +19,7 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.roundToInt
-import org.anmican.overlay.Messages
+import org.anmican.overlay.R
 import org.anmican.overlay.model.ButtonShape
 import org.anmican.overlay.model.ButtonStyle
 import org.anmican.overlay.model.DefaultOverlayLayout
@@ -408,7 +408,7 @@ class OverlayButtonView private constructor(
                 textItalic = false,
                 textUnderline = false,
                 iconDrawable = iconDrawable,
-                contentDesc = Messages.toggleKeyboard,
+                contentDesc = context.getString(R.string.overlay_toggle_keyboard),
             )
         }
     }

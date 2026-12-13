@@ -13,6 +13,8 @@ import java.security.MessageDigest
 
 /** Validates, copies, and hashes Vulkan driver binaries. */
 object DriverBinary {
+    class InvalidDriver(val reason: Int) : IllegalArgumentException()
+
     private const val ELF_HEADER_BYTES = 64
     private const val MAX_BYTES = 128L * 1024 * 1024
 
@@ -42,12 +44,10 @@ object DriverBinary {
         var read = 0
         while (read < header.size) {
             val count = input.read(header, read, header.size - read)
-            require(count > 0) { Messages.incompleteDriverFile }
+            if (count <= 0) throw InvalidDriver(R.string.driver_incomplete_file)
             read += count
         }
-        require(matchesHeader(header)) {
-            Messages.driverFormatHint
-        }
+        if (!matchesHeader(header)) throw InvalidDriver(R.string.driver_format_hint)
         output.write(header)
         digest.update(header)
         var total = header.size.toLong()
@@ -56,7 +56,7 @@ object DriverBinary {
             val count = input.read(buffer)
             if (count < 0) break
             total += count
-            require(total <= MAX_BYTES) { Messages.driverExceeds128Mib }
+            if (total > MAX_BYTES) throw InvalidDriver(R.string.driver_exceeds_128_mib)
             output.write(buffer, 0, count)
             digest.update(buffer, 0, count)
         }

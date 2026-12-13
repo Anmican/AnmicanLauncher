@@ -6,10 +6,11 @@
 
 package org.anmican.launcher.components.common
 
-import org.anmican.launcher.Messages
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 enum class CheckState { UNTESTED, PASSED, STALE, MISSING }
 
@@ -67,5 +68,5 @@ internal inline fun <D : ComponentDetails> ComponentRecord<D>.readFiles(inspect:
             probe = probe.takeIf { current.sha256 == sha256 },
         )
     } catch (error: Exception) {
-        copy(probe = null, files = FileState.MISSING, fileProblem = error.message ?: Messages.cannotReadComponent)
+        copy(probe = null, files = FileState.MISSING, fileProblem = error.message ?: appString(R.string.cannot_read_component))
     }

@@ -9,7 +9,10 @@ package org.anmican.launcher.version
 import android.os.Environment
 import java.nio.file.Files
 import java.nio.file.Path
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 internal data class GameDirectory(val root: Path, val versions: Path) {
     fun manager() = InstanceManager(root, versions)
@@ -18,7 +21,7 @@ internal data class GameDirectory(val root: Path, val versions: Path) {
         for (dir in listOf(root, versions)) {
             Files.createDirectories(dir)
             check(Files.isDirectory(dir) && Files.isReadable(dir) && Files.isWritable(dir)) {
-                Messages.gameDirectoryNotReadableOrWritable(dir)
+                appString(R.string.game_directory_not_readable_or_writable, dir)
             }
         }
     }
@@ -28,9 +31,10 @@ internal data class GameDirectory(val root: Path, val versions: Path) {
 
         fun resolve(context: android.content.Context, configured: String?): GameDirectory {
             val root =
-                checkNotNull(context.getExternalFilesDir(null)) { Messages.externalAppStorageUnavailable }.toPath()
+                (context.getExternalFilesDir(null) ?: throw InvalidState(R.string.external_app_storage_unavailable)).toPath()
             if (!configured.isNullOrBlank()) {
-                check(Environment.isExternalStorageManager()) { Messages.customFolderPermissionRequired }
+                if (!Environment.isExternalStorageManager())
+                    throw InvalidState(R.string.custom_folder_permission_required)
             }
             return layout(root, configured)
         }
@@ -38,10 +42,11 @@ internal data class GameDirectory(val root: Path, val versions: Path) {
         fun layout(root: Path, configured: String?): GameDirectory {
             if (configured.isNullOrBlank()) return GameDirectory(root, root.resolve("versions"))
             val path = Path.of(configured)
-            require(path.isAbsolute) { Messages.instanceFolderPathMustBeAbsolute }
+            if (!path.isAbsolute) throw InvalidInput(R.string.instance_folder_path_must_be_absolute)
             val custom = path.toFile().canonicalFile.toPath()
             val app = root.toFile().canonicalFile.toPath()
-            require(!app.startsWith(custom) && !custom.startsWith(app)) { Messages.instanceFolderInsideApp }
+            if (app.startsWith(custom) || custom.startsWith(app))
+                throw InvalidInput(R.string.instance_folder_inside_app)
             return GameDirectory(root, custom)
         }
     }

@@ -9,6 +9,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.game.launch.ResolvedGameVersion
@@ -25,7 +26,7 @@ import org.anmican.launcher.version.metadata.VersionManifest
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
-class FabricLoaderTest {
+class FabricLoaderTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
     private fun resource(name: String) = javaClass.getResource("/version/$name")!!.readText()
     private fun json(text: String) = MinecraftJson.parseToJsonElement(text).jsonObject

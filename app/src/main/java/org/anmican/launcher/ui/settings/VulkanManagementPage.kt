@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.ui.settings
 
-import org.anmican.launcher.Messages
 import android.app.Application
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +15,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import org.anmican.launcher.R
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.components.vulkan.vulkanCapabilities
 import org.anmican.launcher.ui.LauncherViewModel
@@ -46,7 +47,7 @@ internal fun VulkanManagementPage(vm: LauncherViewModel) {
                 probing = state.operating && state.probeId == record.id,
                 probeError = state.operationMessage.takeIf { state.probeId == record.id },
                 environment = state.environment,
-                passedLabel = Messages.capsCollected,
+                passedLabel = stringResource(R.string.caps_collected),
                 probeReport = caps?.let { { it.report(context) } },
                 selected = state.selectedId == record.id,
                 enabled = !state.busy,

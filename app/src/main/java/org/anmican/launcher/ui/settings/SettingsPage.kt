@@ -11,6 +11,7 @@ import android.app.LocaleManager
 import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
@@ -64,7 +65,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
@@ -78,16 +78,14 @@ import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.version.GameDirectory
 
-internal enum class SettingsCategory(private val titleProvider: () -> String) {
-    Game({ Messages.globalGameSettings }),
-    Controls({ Messages.controlLayouts }),
-    Java({ Messages.javaRuntime }),
-    Vulkan({ Messages.vulkanDrivers }),
-    Natives({ Messages.nativeLibraries }),
-    Settings({ Messages.launcherSettings }),
-    About({ Messages.about });
-
-    val title get() = titleProvider()
+internal enum class SettingsCategory(@StringRes val titleRes: Int) {
+    Game(R.string.global_game_settings),
+    Controls(R.string.control_layouts),
+    Java(R.string.java_runtime),
+    Vulkan(R.string.vulkan_drivers),
+    Natives(R.string.native_libraries),
+    Settings(R.string.launcher_settings),
+    About(R.string.about),
 }
 
 @Composable
@@ -141,15 +139,15 @@ internal fun SettingsPage(
                     FilledTonalButton(onClick = onImport, enabled = loaded && !busy) {
                         Icon(painterResource(R.drawable.ic_import), null)
                         Spacer(Modifier.width(6.dp))
-                        Text(Messages.importLabel)
+                        Text(stringResource(R.string.import_label))
                     }
                 } else {
                     FilledTonalIconButton(onClick = onImport, enabled = loaded && !busy) {
-                        Icon(painterResource(R.drawable.ic_import), Messages.importLabel)
+                        Icon(painterResource(R.drawable.ic_import), stringResource(R.string.import_label))
                     }
                 }
                 IconButton(onClick = onRefresh, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_refresh), Messages.refreshFileStatus)
+                    Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_file_status))
                 }
             }
         } else {
@@ -199,7 +197,7 @@ internal fun SettingsPage(
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
                                     Text(
-                                        item.title,
+                                        stringResource(item.titleRes),
                                         style = MaterialTheme.typography.titleSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -237,7 +235,7 @@ internal fun SettingsPage(
                             FilterChip(
                                 selected = category == item,
                                 onClick = { category = item },
-                                label = { Text(item.title) },
+                                label = { Text(stringResource(item.titleRes)) },
                             )
                         }
                     }
@@ -298,18 +296,18 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
         val root = LocalContext.current.getExternalFilesDir(null)?.toPath()
         val current = saved.version.gameDirectory.orEmpty()
         var path by rememberSaveable(current) { mutableStateOf(current) }
-        val error = if (root == null) Messages.externalAppStorageUnavailable else runCatching {
+        val error = if (root == null) stringResource(R.string.external_app_storage_unavailable) else runCatching {
             GameDirectory.layout(root, path.trim())
         }.exceptionOrNull()?.message
 
         Panel {
-            Text(Messages.instanceFolder, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.instance_folder), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = path,
                 onValueChange = { path = it },
                 singleLine = true,
-                label = { Text(Messages.instanceFolderHint) },
-                supportingText = { Text(error ?: Messages.defaultInstancePath(root)) },
+                label = { Text(stringResource(R.string.instance_folder_hint)) },
+                supportingText = { Text(error ?: stringResource(R.string.default_instance_path, root.toString())) },
                 isError = error != null,
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {
@@ -325,11 +323,11 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                                 )
                             }
                         }
-                    }) { Text(Messages.save) }
+                    }) { Text(stringResource(R.string.save)) }
                 },
             )
             Text(
-                Messages.instanceFolderWarning,
+                stringResource(R.string.instance_folder_warning),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -346,12 +344,12 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            Messages.customInstanceFolder,
+                            stringResource(R.string.custom_instance_folder),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            Messages.allowAllFilesAccess,
+                            stringResource(R.string.allow_all_files_access),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -361,13 +359,13 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
         }
         Panel {
             val runtimeState by RuntimeGameSettings.data.collectAsState(initial = null)
-            Text(Messages.quickStartAndTroubleshooting, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.quick_start_and_troubleshooting), style = MaterialTheme.typography.titleMedium)
             Text(
                 buildString {
-                    appendLine(Messages.quickStartAccounts)
-                    appendLine(Messages.quickStartEnvironment)
-                    appendLine(Messages.quickStartTouch)
-                    append(Messages.quickStartLogs)
+                    appendLine(stringResource(R.string.quick_start_accounts))
+                    appendLine(stringResource(R.string.quick_start_environment))
+                    appendLine(stringResource(R.string.quick_start_touch))
+                    append(stringResource(R.string.quick_start_logs))
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -383,7 +381,7 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                     }
                 },
             ) {
-                Text(if (alreadyReset) Messages.tutorialReset else Messages.resetTouchTutorial)
+                Text(if (alreadyReset) stringResource(R.string.tutorial_reset) else stringResource(R.string.reset_touch_tutorial))
             }
         }
         Panel {
@@ -406,9 +404,9 @@ private fun LauncherLanguageSettings() {
     val manager = LocalContext.current.getSystemService(LocaleManager::class.java) ?: return
     var selected by remember(manager) { mutableStateOf(manager.applicationLocales.get(0)?.language.orEmpty()) }
     Panel {
-        Text(Messages.launcherLanguage, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.launcher_language), style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("" to Messages.followSystem, "en" to "English", "zh-CN" to "简体中文").forEach { (tag, label) ->
+            listOf("" to stringResource(R.string.follow_system), "en" to "English", "zh-CN" to "简体中文").forEach { (tag, label) ->
                 FilterChip(
                     selected = selected == tag.substringBefore('-'),
                     onClick = {
@@ -428,13 +426,13 @@ private fun LanguageSettings() {
         val scope = LocalLifecycleOwner.current.lifecycleScope
         val saved = loadedSettings() ?: return@Panel
         var draft by rememberSaveable { mutableStateOf<String?>(null) }
-        Text(Messages.fillInGameOptions, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.fill_in_game_options), style = MaterialTheme.typography.titleMedium)
         Text(
-            Messages.fillGameOptionsHint,
+            stringResource(R.string.fill_game_options_hint),
             style = MaterialTheme.typography.bodySmall,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Messages.gameLanguage, Modifier.weight(1f))
+            Text(stringResource(R.string.game_language), Modifier.weight(1f))
             Switch(saved.version.autoFillLanguage, { enabled ->
                 scope.launch {
                     Settings.updateData {
@@ -469,18 +467,18 @@ private fun LanguageSettings() {
                                 }
                             }
                             draft = null
-                        }) { Text(Messages.save) }
+                        }) { Text(stringResource(R.string.save)) }
                     }
                 },
-                label = { Text(Messages.gameLanguageCode) },
-                supportingText = { Text(if (valid) Messages.languageCodeHint else Messages.invalidLanguageCharacters) },
+                label = { Text(stringResource(R.string.game_language_code)) },
+                supportingText = { Text(if (valid) stringResource(R.string.language_code_hint) else stringResource(R.string.invalid_language_characters)) },
                 singleLine = true,
                 isError = !valid,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Messages.enableFullscreen, Modifier.weight(1f))
+            Text(stringResource(R.string.enable_fullscreen), Modifier.weight(1f))
             Switch(saved.version.autoFillFullscreen, { enabled ->
                 scope.launch {
                     Settings.updateData {
@@ -499,7 +497,7 @@ private fun LanguageSettings() {
 @Composable
 private fun loadedSettings(): SettingsData? {
     val saved by Settings.data.collectAsStateWithLifecycle(initialValue = null)
-    if (saved == null) Text(Messages.loadingSettings)
+    if (saved == null) Text(stringResource(R.string.loading_settings))
     return saved
 }
 
@@ -517,14 +515,14 @@ internal fun DownloadSourceSettings() {
             LauncherLanguageSettings()
         }
         Panel {
-            Text(Messages.downloadSources, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.download_sources), style = MaterialTheme.typography.titleMedium)
             Text(
-                Messages.downloadSourceHint,
+                stringResource(R.string.download_source_hint),
                 style = MaterialTheme.typography.bodySmall,
             )
             val entries: List<Triple<String, DownloadSource, (DownloadSource) -> Unit>> = listOf(
                 Triple(
-                    Messages.baseGame,
+                    stringResource(R.string.base_game),
                     state.download.game
                 ) { source ->
                     scope.launch {
@@ -584,7 +582,7 @@ internal fun DownloadSourceSettings() {
                             FilterChip(
                                 selected = selected == source,
                                 onClick = { change(source) },
-                                label = { Text(source.label) },
+                                label = { Text(stringResource(source.labelRes)) },
                             )
                         }
                     }

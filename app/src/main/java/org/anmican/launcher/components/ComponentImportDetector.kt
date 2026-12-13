@@ -11,7 +11,8 @@ import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.ZipFile
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
 import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.components.layout.MAX_JSON_BYTES
 import org.anmican.launcher.components.layout.MAX_ZIP_BYTES
@@ -93,7 +94,7 @@ internal class ComponentImportDetector(
             val read = read(buffer)
             if (read < 0) return total
             total += read
-            require(total <= maximum) { Messages.zipExceedsSizeLimit }
+            if (total > maximum) throw InvalidInput(R.string.zip_exceeds_size_limit)
             output.write(buffer, 0, read)
         }
     }

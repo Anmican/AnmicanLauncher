@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.ui.settings
 
-import org.anmican.launcher.Messages
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +58,7 @@ internal fun ComponentRecordItem(
     probing: Boolean,
     probeError: String?,
     versionLabel: String? = null,
-    passedLabel: String = Messages.checkPassed,
+    passedLabel: String = stringResource(R.string.check_passed),
     probeReport: (() -> String)? = null,
     onSelect: () -> Unit,
     onTest: (Boolean) -> Unit,
@@ -69,15 +69,15 @@ internal fun ComponentRecordItem(
     var renameText by rememberSaveable { mutableStateOf("") }
     val dismiss = { dialog = null }
     val check = record.effectiveState(environment)
-    val status = if (probing) Messages.checkingProgress else when (record.operation) {
-        ComponentOperation.IMPORTING -> Messages.importInProgress
-        ComponentOperation.CHECKING -> Messages.checkInProgress
-        ComponentOperation.DELETING -> Messages.deletionInProgress
+    val status = if (probing) stringResource(R.string.checking_progress) else when (record.operation) {
+        ComponentOperation.IMPORTING -> stringResource(R.string.import_in_progress)
+        ComponentOperation.CHECKING -> stringResource(R.string.check_in_progress)
+        ComponentOperation.DELETING -> stringResource(R.string.deletion_in_progress)
         null -> when (check) {
-            CheckState.UNTESTED -> Messages.unchecked
+            CheckState.UNTESTED -> stringResource(R.string.unchecked)
             CheckState.PASSED -> passedLabel
-            CheckState.STALE -> Messages.recheckNeeded
-            CheckState.MISSING -> Messages.filesMissing
+            CheckState.STALE -> stringResource(R.string.recheck_needed)
+            CheckState.MISSING -> stringResource(R.string.files_missing)
         }
     }
     ComponentRecordCard(
@@ -92,10 +92,10 @@ internal fun ComponentRecordItem(
         },
     ) {
         IconButton(onClick = { dialog = RecordDialog.Test }, enabled = enabled) {
-            Icon(painterResource(R.drawable.ic_probe), contentDescription = Messages.check)
+            Icon(painterResource(R.drawable.ic_probe), contentDescription = stringResource(R.string.check))
         }
         IconButton(onClick = { dialog = RecordDialog.Detail }) {
-            Icon(painterResource(R.drawable.ic_info), contentDescription = Messages.details)
+            Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
         }
         if (record.removable) {
             IconButton(
@@ -105,7 +105,7 @@ internal fun ComponentRecordItem(
                 },
                 enabled = enabled,
             ) {
-                Icon(painterResource(R.drawable.ic_edit), contentDescription = Messages.rename)
+                Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.rename))
             }
             IconButton(
                 onClick = { dialog = RecordDialog.Delete },
@@ -113,7 +113,7 @@ internal fun ComponentRecordItem(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_delete),
-                    contentDescription = Messages.delete,
+                    contentDescription = stringResource(R.string.delete),
                     tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
                 )
             }
@@ -123,44 +123,44 @@ internal fun ComponentRecordItem(
         val selectAfter = dialog == RecordDialog.Select
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(if (selectAfter) Messages.checkRequired else Messages.checkComponent) },
+            title = { Text(if (selectAfter) stringResource(R.string.check_required) else stringResource(R.string.check_component)) },
             text = {
                 Text(
                     record.name + "\n\n" + if (selectAfter)
-                        Messages.selectAfterCheck
-                    else Messages.checkWarning
+                        stringResource(R.string.select_after_check)
+                    else stringResource(R.string.check_warning)
                 )
             },
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
                     onTest(selectAfter)
                     dismiss()
-                }) { Text(Messages.runCheck) }
+                }) { Text(stringResource(R.string.run_check)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(Messages.cancel) } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Rename) {
         AlertDialog(
-            onDismissRequest = dismiss, title = { Text(Messages.editName) },
+            onDismissRequest = dismiss, title = { Text(stringResource(R.string.edit_name)) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
             confirmButton = {
                 TextButton(
                     enabled = renameText.isNotBlank() && renameText.length <= 160 && enabled,
-                    onClick = { onRename(renameText); dismiss() }) { Text(Messages.save) }
+                    onClick = { onRename(renameText); dismiss() }) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(Messages.cancel) } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Delete) {
         AlertDialog(
-            onDismissRequest = dismiss, title = { Text(Messages.deleteComponent) },
-            text = { Text(Messages.deleteComponentWarning) },
+            onDismissRequest = dismiss, title = { Text(stringResource(R.string.delete_component)) },
+            text = { Text(stringResource(R.string.delete_component_warning)) },
             confirmButton = {
                 TextButton(
                     enabled = enabled,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    onClick = { onRemove(); dismiss() }) { Text(Messages.delete) }
+                    onClick = { onRemove(); dismiss() }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(Messages.cancel) } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Detail) {
         AlertDialog(
@@ -172,7 +172,7 @@ internal fun ComponentRecordItem(
                     Modifier.verticalScroll(rememberScrollState())
                 )
             },
-            confirmButton = { TextButton(onClick = dismiss) { Text(Messages.close) } })
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } })
     }
 }
 
@@ -241,7 +241,7 @@ internal fun ComponentRecordCard(
                     if (showUnavailable) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            Messages.selectionUnavailable,
+                            stringResource(R.string.selection_unavailable),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

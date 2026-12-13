@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.download.ExpectedHash
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.utils.writeAtomically
@@ -73,12 +74,14 @@ class VersionManifestStore(
 
     private fun decode(bytes: ByteArray, sha1: String = Sha1.hex(bytes)): ManifestSlot.Ready {
         val manifest = VersionManifest.parse(bytes.decodeToString(throwOnInvalidSequence = true))
-        val versions = SupportedVersions.filter(checkNotNull(manifest.versions) { Messages.versionListMissingFromManifest })
+        val versions = SupportedVersions.filter((manifest.versions ?: throw InvalidState(R.string.version_list_missing_from_manifest)))
         for (entry in versions) {
-            check(!entry.url.isNullOrBlank()) { Messages.metadataUrlMissingFromManifest }
-            ExpectedHash.sha1(checkNotNull(entry.sha1) { Messages.metadataSha1MissingFromManifest })
+            if (entry.url.isNullOrBlank())
+                throw InvalidState(R.string.metadata_url_missing_from_manifest)
+            ExpectedHash.sha1((entry.sha1 ?: throw InvalidState(R.string.metadata_sha1_missing_from_manifest)))
         }
-        check(versions.distinctBy { it.id }.size == versions.size) { Messages.duplicateVersionInManifest }
+        if (versions.distinctBy { it.id }.size != versions.size)
+            throw InvalidState(R.string.duplicate_version_in_manifest)
         return ManifestSlot.Ready(sha1, manifest.copy(versions = versions))
     }
 }

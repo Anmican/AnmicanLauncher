@@ -6,9 +6,10 @@
 
 package org.anmican.launcher.components.vulkan
 
-import org.anmican.launcher.Messages
 import android.content.Context
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.vulkan.DriverBinary
 import org.anmican.vulkan.VulkanDriver
 
@@ -26,20 +27,20 @@ enum class VulkanSource {
         SYSTEM -> VulkanDriver.System
         BUNDLED -> {
             val bundled = BundledVulkanDriver.require(context)
-            checkNotNull(approvedSha256) { Messages.confirmDriver }
+            approvedSha256 ?: throw InvalidState(R.string.confirm_driver)
             checkApprovedDigest(bundled.inspect().sha256, approvedSha256)
             VulkanDriver.Custom(bundled.linkerPath)
         }
         IMPORTED -> {
             val file = VulkanDriverStorage(context.noBackupFilesDir).file(componentId).canonicalFile
-            check(file.isFile) { Messages.vulkanDriverFileMissing }
-            checkNotNull(approvedSha256) { Messages.confirmDriver }
+            if (!file.isFile) throw InvalidState(R.string.vulkan_driver_file_missing)
+            approvedSha256 ?: throw InvalidState(R.string.confirm_driver)
             checkApprovedDigest(DriverBinary.sha256(file), approvedSha256)
             VulkanDriver.Custom(file)
         }
     }
 
     private fun checkApprovedDigest(actual: String, approved: String) {
-        check(actual == approved) { Messages.driverChanged }
+        if (actual != approved) throw InvalidState(R.string.driver_changed)
     }
 }

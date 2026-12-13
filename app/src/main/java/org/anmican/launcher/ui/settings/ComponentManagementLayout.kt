@@ -18,8 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 
 @Composable
 internal fun ComponentManagementLayout(
@@ -39,7 +40,7 @@ internal fun ComponentManagementLayout(
                     if (busy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(
-                            progress ?: Messages.loadingRecords,
+                            progress ?: stringResource(R.string.loading_records),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

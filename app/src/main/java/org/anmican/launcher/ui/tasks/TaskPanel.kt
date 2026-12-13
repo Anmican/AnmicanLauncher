@@ -23,11 +23,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
@@ -50,7 +51,7 @@ internal fun TaskPanel(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                Messages.backgroundTasks,
+                stringResource(R.string.background_tasks),
                 modifier = Modifier
                     .weight(1f)
                     .semantics { heading() },
@@ -60,7 +61,7 @@ internal fun TaskPanel(
             )
             if (finished.isNotEmpty()) {
                 TextButton(onClick = { onClearFinished(finished.map { it.id }.toSet()) }) {
-                    Text(Messages.clearFinished)
+                    Text(stringResource(R.string.clear_finished))
                 }
             }
         }
@@ -71,14 +72,14 @@ internal fun TaskPanel(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (tasks.isEmpty()) {
-                item { Text(Messages.noBackgroundTasks, style = MaterialTheme.typography.bodyMedium) }
+                item { Text(stringResource(R.string.no_background_tasks), style = MaterialTheme.typography.bodyMedium) }
             }
             if (active.isNotEmpty()) {
-                item { Text(Messages.running, style = MaterialTheme.typography.labelLarge) }
+                item { Text(stringResource(R.string.running), style = MaterialTheme.typography.labelLarge) }
                 items(active, key = { it.id.value }) { TaskCard(it, onCancel, onOpenModal, actions) }
             }
             if (finished.isNotEmpty()) {
-                item { Text(Messages.finished, style = MaterialTheme.typography.labelLarge) }
+                item { Text(stringResource(R.string.finished), style = MaterialTheme.typography.labelLarge) }
                 items(finished.asReversed(), key = { it.id.value }) {
                     TaskCard(
                         it,
@@ -101,12 +102,12 @@ private fun TaskCard(
 ) {
     val state = task.state
     val (status, color) = when (state) {
-        is TaskState.PendingConfirmation -> Messages.pending to MaterialTheme.colorScheme.primary
-        is TaskState.Running -> Messages.running to MaterialTheme.colorScheme.primary
-        is TaskState.Cancelling -> Messages.canceling to MaterialTheme.colorScheme.onSurfaceVariant
-        is TaskState.Succeeded -> Messages.completed to MaterialTheme.colorScheme.success
-        is TaskState.Failed -> Messages.failed to MaterialTheme.colorScheme.error
-        is TaskState.Cancelled -> Messages.taskCanceled to MaterialTheme.colorScheme.onSurfaceVariant
+        is TaskState.PendingConfirmation -> stringResource(R.string.pending) to MaterialTheme.colorScheme.primary
+        is TaskState.Running -> stringResource(R.string.running) to MaterialTheme.colorScheme.primary
+        is TaskState.Cancelling -> stringResource(R.string.canceling) to MaterialTheme.colorScheme.onSurfaceVariant
+        is TaskState.Succeeded -> stringResource(R.string.completed) to MaterialTheme.colorScheme.success
+        is TaskState.Failed -> stringResource(R.string.failed) to MaterialTheme.colorScheme.error
+        is TaskState.Cancelled -> stringResource(R.string.task_canceled) to MaterialTheme.colorScheme.onSurfaceVariant
     }
     val (message, fraction) = when (state) {
         is TaskState.PendingConfirmation -> state.message to null
@@ -117,7 +118,7 @@ private fun TaskCard(
     val modifier = Modifier.fillMaxWidth()
     Card(
         if (task.modal is ComposeTaskModal) {
-            modifier.clickable(onClickLabel = Messages.openTaskDetails) { onOpenModal(task.id) }
+            modifier.clickable(onClickLabel = stringResource(R.string.open_task_details)) { onOpenModal(task.id) }
         } else modifier
     ) {
         Column(
@@ -135,11 +136,11 @@ private fun TaskCard(
             }
             if (!task.finished) {
                 task.stage?.let { stage ->
-                    Text(Messages.currentStage(stage), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.current_stage, stage), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (task.completedStages.isNotEmpty()) {
                     Text(
-                        Messages.completedStages + task.completedStages.joinToString(Messages.listSeparator),
+                        stringResource(R.string.completed_stages) + task.completedStages.joinToString(stringResource(R.string.list_separator)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -148,7 +149,7 @@ private fun TaskCard(
             if (state is TaskState.Failed) {
                 task.stage?.let {
                     Text(
-                        Messages.failedStage(it),
+                        stringResource(R.string.failed_stage, it),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -179,7 +180,7 @@ private fun TaskCard(
                     onClick = { onCancel(task.id) },
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text(Messages.cancelTask)
+                    Text(stringResource(R.string.cancel_task))
                 }
             }
         }

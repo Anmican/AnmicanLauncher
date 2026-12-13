@@ -8,7 +8,9 @@ package org.anmican.launcher.version.loader
 
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.InstallPhase
 import org.anmican.launcher.version.metadata.MinecraftJson
@@ -57,9 +59,9 @@ object Fabric : ModLoader {
         val bytes = operation.metadataBytes(url, refresh = false)
         val profile = VersionJson.parse(bytes.decodeToString(throwOnInvalidSequence = true))
         check(profile.inheritsFrom == gameVersion && matches(profile) && version(profile) == loaderVersion) {
-            Messages.fabricVersionMismatch
+            appString(R.string.fabric_version_mismatch)
         }
-        checkNotNull(profile.libraries) { Messages.fabricProfileMissingDependencies }.forEach { it.artifact() }
+        (profile.libraries ?: throw InvalidState(R.string.fabric_profile_missing_dependencies)).forEach { it.artifact() }
         return bytes
     }
 }

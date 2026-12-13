@@ -16,7 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
-import org.anmican.overlay.Messages
+import org.anmican.overlay.R
 
 @SuppressLint("ViewConstructor")
 internal class OverlayBackTestBannerView(
@@ -43,7 +43,7 @@ internal class OverlayBackTestBannerView(
         onModeChanged(usesCallback)
         render(triggered = false)
     }
-    private val saveButton = actionChip(Messages.worksSave) {
+    private val saveButton = actionChip(context.getString(R.string.overlay_works_save)) {
         onSave(usesCallback)
         onDismiss()
     }
@@ -59,7 +59,7 @@ internal class OverlayBackTestBannerView(
             orientation = HORIZONTAL
             addView(switchButton)
             addView(saveButton, spacedChipLayoutParams())
-            addView(actionChip(Messages.close, onDismiss), spacedChipLayoutParams())
+            addView(actionChip(context.getString(R.string.overlay_close), onDismiss), spacedChipLayoutParams())
         }
         addView(titleView)
         addView(messageView)
@@ -84,13 +84,13 @@ internal class OverlayBackTestBannerView(
     }
 
     private fun render(triggered: Boolean) {
-        val modeName = if (usesCallback) Messages.newCallback else Messages.legacyBackKey
-        val switchLabel = if (usesCallback) Messages.useLegacyBack else Messages.useNewCallback
-        val title = if (triggered) Messages.backReceived(modeName) else Messages.testBackMapping(modeName)
+        val modeName = if (usesCallback) context.getString(R.string.overlay_new_callback) else context.getString(R.string.overlay_legacy_back_key)
+        val switchLabel = if (usesCallback) context.getString(R.string.overlay_use_legacy_back) else context.getString(R.string.overlay_use_new_callback)
+        val title = if (triggered) context.getString(R.string.overlay_back_received, modeName) else context.getString(R.string.overlay_test_back_mapping, modeName)
         val message = if (triggered) {
-            Messages.backTestSuccess
+            context.getString(R.string.overlay_back_test_success)
         } else {
-            Messages.backTestInstructions
+            context.getString(R.string.overlay_back_test_instructions)
         }
         titleView.text = title
         messageView.text = message

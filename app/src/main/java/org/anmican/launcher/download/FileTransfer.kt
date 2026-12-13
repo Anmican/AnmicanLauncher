@@ -22,7 +22,8 @@ import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 internal class FileTransfer(private val client: OkHttpClient, private val attempts: Int) {
     init {
@@ -72,11 +73,11 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
             } catch (error: Exception) {
                 attempt.checkActive()
                 lastError = error
-                log(Messages.getFailed(item.url, index + 1, attempts, error.message))
+                log(appString(R.string.get_failed, item.url, index + 1, attempts, error.message))
                 if (index + 1 < attempts) delay(500L * (index + 1))
             }
         }
-        throw IOException(Messages.downloadFailed(item.url, target, lastError?.message), lastError)
+        throw IOException(appString(R.string.download_failed, item.url, target, lastError?.message), lastError)
     }
 
     private fun transfer(
@@ -118,7 +119,7 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
                 val finalUrl = response.request.url
                 val redirect =
                     if (finalUrl != call.request().url) " (302 → ${finalUrl.host})" else ""
-                val resumed = if (append) Messages.resumedFrom(offset) else ""
+                val resumed = if (append) appString(R.string.resumed_from, offset) else ""
                 log("GET ${item.url} -> ${item.destination.fileName} (HTTP ${response.code}$resumed)$redirect")
                 var done = if (append) offset else 0L
                 onProgress(done)
@@ -163,7 +164,7 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
         val size = Files.size(part)
         if (!matches(part, size, item, attempt)) {
             Files.deleteIfExists(part)
-            throw IOException(Messages.sizeOrHashMismatch(item.destination))
+            throw IOException(appString(R.string.size_or_hash_mismatch, item.destination))
         }
         attempt.checkActive()
         Files.move(part, item.destination, REPLACE_EXISTING)

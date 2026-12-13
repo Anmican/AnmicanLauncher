@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.game.launch.ResolvedGameVersion
 import org.anmican.launcher.game.testPlan
@@ -19,7 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class AssetIndexIsolationTest {
+class AssetIndexIsolationTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
     private val oldIndex = """{"objects":{}}"""
     private val newIndex = """{"objects":{} }"""

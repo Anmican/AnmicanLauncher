@@ -37,13 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.anmican.launcher.AnmicanApplication
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.ui.settings.GamePaddingCalibration
 import org.anmican.launcher.ui.theme.AnmicanLauncherTheme
@@ -130,11 +131,11 @@ class MainActivity : ComponentActivity() {
                     val prompt = launcherVm.driverRisk
                     AlertDialog(
                         onDismissRequest = { prompt.respond(risk, false) },
-                        title = { Text(Messages.unknownVulkanDriver) },
+                        title = { Text(stringResource(R.string.unknown_vulkan_driver)) },
                         text = {
                             Text(
                                 "${risk.identity.name}\nSHA-256: ${risk.identity.sha256}\n\n" +
-                                        Messages.unknownDriverWarning,
+                                        stringResource(R.string.unknown_driver_warning),
                                 modifier = Modifier.verticalScroll(rememberScrollState()),
                             )
                         },
@@ -144,10 +145,10 @@ class MainActivity : ComponentActivity() {
                                     risk,
                                     true
                                 )
-                            }) { Text(Messages.acceptRiskAndImport) }
+                            }) { Text(stringResource(R.string.accept_risk_and_import)) }
                         },
                         dismissButton = {
-                            TextButton(onClick = { prompt.respond(risk, false) }) { Text(Messages.cancel) }
+                            TextButton(onClick = { prompt.respond(risk, false) }) { Text(stringResource(R.string.cancel)) }
                         },
                     )
                 }
@@ -196,7 +197,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(
                 this,
-                Messages.grantLauncherFileAccess,
+                getString(R.string.grant_launcher_file_access),
                 Toast.LENGTH_LONG
             ).show()
         }

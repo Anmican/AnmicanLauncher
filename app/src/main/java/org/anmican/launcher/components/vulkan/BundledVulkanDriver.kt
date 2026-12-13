@@ -10,7 +10,8 @@ import android.content.Context
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.vulkan.DriverBinary
 
 internal class BundledVulkanDriver private constructor(private val apk: File) {
@@ -18,12 +19,12 @@ internal class BundledVulkanDriver private constructor(private val apk: File) {
     data class DriverInfo(val sha256: String, val sizeBytes: Long)
 
     fun inspect(): DriverInfo = ZipFile(apk).use { zip ->
-        val driver = checkNotNull(zip.getEntry(ENTRY)) { Messages.bundledVulkanDriverMissingFromApk }
+        val driver = zip.getEntry(ENTRY) ?: throw InvalidState(R.string.bundled_vulkan_driver_missing_from_apk)
         val digest = zip.getInputStream(driver).use(DriverBinary::sha256)
         val sidecar =
-            checkNotNull(zip.getEntry("$ENTRY.sha256")) { Messages.bundledDriverChecksumMissing }
+            zip.getEntry("$ENTRY.sha256") ?: throw InvalidState(R.string.bundled_driver_checksum_missing)
         val expected = zip.getInputStream(sidecar).bufferedReader().use { it.readText().trim() }
-        check(digest == expected) { Messages.bundledVulkanDriverChecksumMismatch }
+        if (digest != expected) throw InvalidState(R.string.bundled_vulkan_driver_checksum_mismatch)
         DriverInfo(digest, driver.size)
     }
 
@@ -31,7 +32,7 @@ internal class BundledVulkanDriver private constructor(private val apk: File) {
         private const val ENTRY = "assets/libvulkan_freedreno.so"
 
         fun require(context: Context): BundledVulkanDriver =
-            checkNotNull(find(context)) { Messages.bundledVulkanDriverMissingFromApk }
+            find(context) ?: throw InvalidState(R.string.bundled_vulkan_driver_missing_from_apk)
 
         fun find(context: Context): BundledVulkanDriver? {
             val info = context.applicationInfo
@@ -43,7 +44,8 @@ internal class BundledVulkanDriver private constructor(private val apk: File) {
             for (apk in apks) {
                 ZipFile(apk).use { zip ->
                     val entry = zip.getEntry(ENTRY) ?: return@use
-                    check(entry.method == ZipEntry.STORED) { Messages.bundledVulkanDriverMustBeUncompressed }
+                    if (entry.method != ZipEntry.STORED)
+                        throw InvalidState(R.string.bundled_vulkan_driver_must_be_uncompressed)
                     return BundledVulkanDriver(apk)
                 }
             }

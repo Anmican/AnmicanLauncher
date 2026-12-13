@@ -7,7 +7,7 @@
 package org.anmican.launcher.ui
 
 import androidx.annotation.DrawableRes
-import org.anmican.launcher.Messages
+import androidx.annotation.StringRes
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.settings.SettingsRoute
@@ -15,14 +15,12 @@ import org.anmican.launcher.ui.versions.VersionRoute
 
 internal enum class LauncherPages(
     val destination: Destination,
-    private val titleProvider: () -> String,
+    @StringRes val titleRes: Int,
     @DrawableRes val icon: Int,
 ) {
-    HOME(HomeRoute.Overview, { Messages.home }, R.drawable.ic_play_arrow),
-    VERSIONS(VersionRoute.Overview, { Messages.versions }, R.drawable.ic_layers),
-    SETTINGS(SettingsRoute.Overview, { Messages.settings }, R.drawable.ic_tune);
-
-    val title get() = titleProvider()
+    HOME(HomeRoute.Overview, R.string.home, R.drawable.ic_play_arrow),
+    VERSIONS(VersionRoute.Overview, R.string.versions, R.drawable.ic_layers),
+    SETTINGS(SettingsRoute.Overview, R.string.settings, R.drawable.ic_tune);
 
     companion object {
         fun forDestination(destination: Destination): LauncherPages =

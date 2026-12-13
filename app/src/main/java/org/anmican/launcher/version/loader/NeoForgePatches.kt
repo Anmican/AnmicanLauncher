@@ -15,7 +15,9 @@ import java.util.zip.Adler32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.tukaani.xz.LZMAInputStream
 
 /** Client subset of NFPATCHBUNDLE001. Stream entries to avoid holding the Minecraft jar in RAM. */
@@ -52,7 +54,7 @@ internal object NeoForgePatches {
                             input.bytes(16),
                             Charsets.US_ASCII
                         ) == "NFPATCHBUNDLE001"
-                    ) { Messages.unsupportedNeoforgePatchFormat }
+                    ) { appString(R.string.unsupported_neoforge_patch_format) }
                     val count = input.readInt()
                     require(count in 1..100000 && input.readUnsignedByte() and 1 != 0)
                     var total = 0L
@@ -68,14 +70,17 @@ internal object NeoForgePatches {
                         total += data.size
                         require(total <= 128L * 1024 * 1024)
                         if (flags and 1 == 0) return@repeat
-                        require(changed.add(path)) { Messages.duplicateClientPatch(path) }
+                        if (!changed.add(path))
+                            throw InvalidInput(R.string.duplicate_client_patch, path)
                         val entry = source.getEntry(path)
-                        require((op == 0) == (entry == null)) { Messages.incompatibleClientAndPatch(path) }
+                        if ((op == 0) != (entry == null))
+                            throw InvalidInput(R.string.incompatible_client_and_patch, path)
                         if (op == 16) return@repeat
                         val result = if (entry == null) data else {
                             require(entry.size in 0..LIMIT.toLong())
                             val base = source.getInputStream(entry).use { it.readBytes() }
-                            require(Adler32().apply { update(base) }.value.toInt() == checksum) { Messages.patchSourceVerificationFailed(path) }
+                            if (Adler32().apply { update(base) }.value.toInt() != checksum)
+                                throw InvalidInput(R.string.patch_source_verification_failed, path)
                             gdiff(base, data)
                         }
                         begin(path)

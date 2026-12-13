@@ -20,7 +20,7 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import org.anmican.overlay.Messages
+import org.anmican.overlay.R
 import org.anmican.overlay.math.JoystickMath
 import org.anmican.overlay.model.JoystickData
 import org.anmican.overlay.model.JoystickDirection
@@ -96,7 +96,7 @@ class VirtualJoystickView(
     init {
         isFocusable = false
         isFocusableInTouchMode = false
-        contentDescription = Messages.movementJoystick
+        contentDescription = context.getString(R.string.overlay_movement_joystick)
     }
 
     fun setDiameterPx(nextDiameterPx: Int) {

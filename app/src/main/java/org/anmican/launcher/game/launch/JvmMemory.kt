@@ -6,7 +6,9 @@
 
 package org.anmican.launcher.game.launch
 
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.game.MemoryPolicy
 import org.anmican.launcher.utils.DeviceMemory
 
@@ -52,14 +54,15 @@ object JvmMemory {
         val jvmXmx = if (manualXmxMb != null) {
             val manualLimit = manualLimitMb(limit, heap.thresholdMb)
             require(normalizeManual(manualXmxMb, manualLimit) == manualXmxMb) {
-                Messages.heapRangeHint(manualLimit)
+                appString(R.string.heap_range_hint, manualLimit)
             }
             require(manualXmxMb >= minimumXmx) {
-                Messages.heapMinimumHint(minimumXmx)
+                appString(R.string.heap_minimum_hint, minimumXmx)
             }
             manualXmxMb
         } else {
-            require(minimumXmx <= limit) { Messages.heapExceedsDeviceMemory(minimumXmx) }
+            if (minimumXmx > limit)
+                throw InvalidInput(R.string.heap_exceeds_device_memory, minimumXmx)
             heap.budgetMb?.let { recommend(minOf(it, limit), minimumXmx) }
                 ?: FALLBACK_XMX_MB.coerceIn(minimumXmx, limit)
         }
@@ -116,7 +119,7 @@ object JvmMemory {
     // PCL's vanilla allocation bands, applied after reserving space for Android and native code.
     fun recommend(budgetMb: Int, minimumMb: Int): Int {
         require(budgetMb >= minimumMb) {
-            Messages.insufficientHeapMemory(budgetMb, minimumMb)
+            appString(R.string.insufficient_heap_memory, budgetMb, minimumMb)
         }
         var remaining = budgetMb.toDouble()
         var allocation = 0.0
@@ -140,7 +143,7 @@ object JvmMemory {
         val digits = if (multiplier == 1L) size else size.dropLast(1)
         val value = digits.toLongOrNull()
         require(value != null && value in 0..(Int.MAX_VALUE * BYTES_PER_MB / multiplier)) {
-            Messages.invalidHeapArgument(option)
+            appString(R.string.invalid_heap_argument, option)
         }
         return ((value * multiplier + BYTES_PER_MB - 1) / BYTES_PER_MB).toInt()
     }

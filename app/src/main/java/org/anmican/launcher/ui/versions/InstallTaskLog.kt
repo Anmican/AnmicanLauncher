@@ -11,7 +11,8 @@ import java.net.URI
 import java.nio.file.Path
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadItemStatus
 import org.anmican.launcher.download.DownloadResult
 import org.anmican.launcher.tasks.TaskDetails
@@ -61,14 +62,14 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
             it.status != DownloadItemStatus.Downloaded && it.status != DownloadItemStatus.Reused &&
                     it.status != DownloadItemStatus.Verified
         }
-        if (failed.isEmpty()) return failure(result.error ?: Messages.filePreparationIncomplete)
+        if (failed.isEmpty()) return failure(result.error ?: appString(R.string.file_preparation_incomplete))
         failures = failed.groupBy(
-            { reason(it.error ?: result.error ?: Messages.fileVerificationFailed, it.item.url) },
+            { reason(it.error ?: result.error ?: appString(R.string.file_verification_failed), it.item.url) },
             { "${it.item.destination}\n${it.error ?: it.item.url}" },
         ).entries.sortedByDescending { it.value.size }.associate { it.toPair() }
         result.error?.let(::append)
-        val more = if (failures.size > 1) Messages.acrossErrorTypes(failures.size) else ""
-        return Messages.fileSummary(result.items.size - failed.size, failed.size, failures.keys.first(), more)
+        val more = if (failures.size > 1) appString(R.string.across_error_types, failures.size) else ""
+        return appString(R.string.file_summary, result.items.size - failed.size, failed.size, failures.keys.first(), more)
     }
 
     private fun reason(message: String, url: String?): String {
@@ -80,8 +81,8 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
                     ).host
                 }.getOrNull()
         val server = when (host) {
-            "resources.download.minecraft.net" -> Messages.minecraftAssetServer
-            null -> Messages.server
+            "resources.download.minecraft.net" -> appString(R.string.minecraft_asset_server)
+            null -> appString(R.string.server)
             else -> host
         }
         val http = Regex("""(?i)HTTP[ :]+([45]\d\d)""").find(message)?.groupValues?.get(1)
@@ -89,16 +90,16 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
             message.contains("resolve host", true) || message.contains(
                 "UnknownHost",
                 true
-            ) -> if (server.endsWith(Messages.server)) Messages.cannotResolveAddress(server) else Messages.cannotResolveHostAddress(server)
+            ) -> if (server.endsWith(appString(R.string.server))) appString(R.string.cannot_resolve_address, server) else appString(R.string.cannot_resolve_host_address, server)
 
             message.contains("timed out", true) || message.contains(
                 "timeout",
                 true
-            ) -> Messages.connectionToTimedOut(server)
+            ) -> appString(R.string.connection_to_timed_out, server)
 
-            message.contains("failed to connect", true) -> Messages.cannotConnectTo(server)
-            http != null -> Messages.returnedHttp(server, http)
-            message.contains("No space left", true) -> Messages.insufficientStorage
+            message.contains("failed to connect", true) -> appString(R.string.cannot_connect_to, server)
+            http != null -> appString(R.string.returned_http, server, http)
+            message.contains("No space left", true) -> appString(R.string.insufficient_storage)
             else -> message.substringAfterLast("，").take(160)
         }
     }

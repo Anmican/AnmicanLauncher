@@ -25,7 +25,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.settings.Settings
 
 internal object AccountManager {
@@ -50,7 +52,7 @@ internal object AccountManager {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    android.util.Log.w("AccountManager", Messages.credentialCleanupWillRetryOnStartup, error)
+                    android.util.Log.w("AccountManager", appString(R.string.credential_cleanup_will_retry_on_startup), error)
                 }
             }
         }
@@ -112,8 +114,9 @@ internal object AccountManager {
             status.value = Operation.Verifying
         }
         val session = microsoftAuth.minecraft(tokens.accessToken)
-        check(expectedId == null || session.account.id == expectedId) { Messages.originalAccountRequired }
-        val refresh = checkNotNull(tokens.refreshToken) { Messages.refreshTokenMissing }
+        if (expectedId != null && session.account.id != expectedId)
+            throw InvalidState(R.string.original_account_required)
+        val refresh = tokens.refreshToken ?: throw InvalidState(R.string.refresh_token_missing)
         status.value = Operation.Saving
         withContext(NonCancellable) {
             val id = session.account.id
@@ -132,14 +135,16 @@ internal object AccountManager {
     }
 
     suspend fun refresh(account: LauncherAccount) = lock.withLock {
-        check(Settings.data.first().account.entries.any { it.id == account.id }) { Messages.accountRemoved }
+        if (Settings.data.first().account.entries.none { it.id == account.id })
+            throw InvalidState(R.string.account_removed)
         val refresh = checkNotNull(microsoftCredentials.read(account.id)) {
-            Messages.credentialsUnavailable
+            appString(R.string.credentials_unavailable)
         }
         val tokens = microsoftAuth.refresh(refresh)
         tokens.refreshToken?.let { microsoftCredentials.write(account.id, it) }
         microsoftAuth.minecraft(tokens.accessToken).also { session ->
-            check(session.account.id == account.id) { Messages.minecraftProfileMismatch }
+            if (session.account.id != account.id)
+                throw InvalidState(R.string.minecraft_profile_mismatch)
             if (session.account != account) {
                 update { it.saveMicrosoft(session.account) }
             }

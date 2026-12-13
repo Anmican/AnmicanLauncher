@@ -1,21 +1,22 @@
 package org.anmican.launcher.game
 
-import org.anmican.launcher.game.launch.LaunchPlan
-import org.anmican.launcher.game.launch.ResolvedGameVersion
-import org.anmican.launcher.version.files.VersionFileResolver
-import org.anmican.launcher.version.InstanceManager
-import org.anmican.launcher.version.metadata.VersionRuleContext
-import org.anmican.launcher.version.metadata.VersionJson
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.game.launch.LaunchPlan
+import org.anmican.launcher.game.launch.ResolvedGameVersion
+import org.anmican.launcher.version.InstanceManager
+import org.anmican.launcher.version.files.VersionFileResolver
+import org.anmican.launcher.version.metadata.VersionJson
+import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
-class InstanceLaunchTest {
+class InstanceLaunchTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
     private val json get() = javaClass.getResource("/version/26.3.json")!!.readText()
 

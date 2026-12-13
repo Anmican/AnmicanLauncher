@@ -8,6 +8,7 @@ package org.anmican.launcher
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.StringRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,7 @@ class AnmicanApplication : Application() {
     internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
     override fun onCreate() {
         super.onCreate()
+        resolveString = { id, args -> resources.getString(id, *args) }
         val processName = getProcessName()
         val launcherProcess = processName == applicationInfo.processName
         if (launcherProcess || processName == "${applicationInfo.processName}:game") {
@@ -54,9 +56,16 @@ class AnmicanApplication : Application() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Log.w("AnmicanLauncher", Messages.cannotRefreshVersionManifest, error)
+                    Log.w("AnmicanLauncher", getString(R.string.cannot_refresh_version_manifest), error)
                 }
             }
         }
     }
 }
+
+// Background operations that still publish plain strings use the process resources.
+// Resolve on demand so changes to the app locale are reflected in subsequent events.
+internal lateinit var resolveString: (Int, Array<out Any?>) -> String
+
+internal fun appString(@StringRes id: Int, vararg args: Any?): String =
+    resolveString(id, args)

@@ -13,15 +13,15 @@ import org.json.JSONObject
 
 object Reports {
     val modes = linkedMapOf(
-        "host" to Messages.systemDriver,
-        "bundled" to Messages.bundledTurnipDriver,
-        "custom" to Messages.manuallySelectedDriver
+        "host" to R.string.probe_system_driver,
+        "bundled" to R.string.probe_bundled_turnip_driver,
+        "custom" to R.string.probe_manually_selected_driver
     )
 
-    fun report(mode: String, body: String, running: Boolean = false): JSONObject = JSONObject()
+    fun report(context: Context, mode: String, body: String, running: Boolean = false): JSONObject = JSONObject()
         .put("mode", mode).put("running", running).put("time", System.currentTimeMillis())
         .put(
-            "report", "${modes.getValue(mode)}\n" +
+            "report", "${context.getString(modes.getValue(mode))}\n" +
                     "${Build.MANUFACTURER} ${Build.MODEL} / Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
                     "${Build.FINGERPRINT}\n\n$body"
         )

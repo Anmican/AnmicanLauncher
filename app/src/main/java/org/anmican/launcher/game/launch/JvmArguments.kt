@@ -7,7 +7,9 @@
 package org.anmican.launcher.game.launch
 
 import java.nio.file.Path
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.natives.RuntimeNativeLibraries
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.GameSettingsData
@@ -69,12 +71,12 @@ object JvmArguments {
         addAll(arguments)
         if (arguments.none { it.contains("-Djava.library.path=") }) {
             add("-Djava.library.path=$nativesDir")
-            notes += Messages.libraryPathFallback(nativesDir)
+            notes += appString(R.string.library_path_fallback, nativesDir)
         }
         if (arguments.none { it == "-cp" || it.startsWith("-cp=") || it == "-classpath" }) {
             add("-cp")
             add(classpath)
-            notes += Messages.classpathFallback
+            notes += appString(R.string.classpath_fallback)
         }
         if (modulePath != null) {
             add("--module-path")
@@ -83,7 +85,7 @@ object JvmArguments {
                 add("--add-modules")
                 add(it)
             }
-            notes += Messages.modulePath(modulePath) +
+            notes += appString(R.string.module_path, modulePath) +
                     (addModules?.let { " --add-modules $it" } ?: "")
         }
     }
@@ -120,7 +122,8 @@ object JvmArguments {
      */
     fun parseCustomArgs(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
-        require('\u0000' !in raw) { Messages.jvmArgumentsCannotContainNullCharacters }
+        if ('\u0000' in raw)
+            throw InvalidInput(R.string.jvm_arguments_cannot_contain_null_characters)
 
         val result = mutableListOf<String>()
         val current = StringBuilder()
@@ -172,7 +175,7 @@ object JvmArguments {
             i++
         }
 
-        require(quote == null) { Messages.unclosedQuoteInJvmArguments }
+        if (quote != null) throw InvalidInput(R.string.unclosed_quote_in_jvm_arguments)
         if (hasToken) {
             result += current.toString()
         }

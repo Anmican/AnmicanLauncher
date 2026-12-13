@@ -42,22 +42,22 @@ class MainActivity : Activity() {
         fun button(label: String, action: () -> Unit) {
             layout.addView(Button(this).apply { text = label; setOnClickListener { action() } })
         }
-        text(Messages.probeTitle)
-        text(Messages.systemDriverHint)
-        button(Messages.checkSystemDriver) { startProbe("host") }
+        text(getString(R.string.probe_title))
+        text(getString(R.string.probe_system_driver_hint))
+        button(getString(R.string.probe_check_system_driver)) { startProbe("host") }
         if ("libvulkan_freedreno.so" in assets.list("").orEmpty()) {
-            button(Messages.checkBundledTurnipSelectGpusOnly) { startProbe("bundled") }
+            button(getString(R.string.probe_check_bundled_turnip_select_gpus_only)) { startProbe("bundled") }
         }
-        button(Messages.chooseAndCheckAnotherSo) {
+        button(getString(R.string.probe_choose_and_check_another_so)) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE)
             }, 1)
         }
-        text(Messages.customDriverHint)
-        button(Messages.copyReport) {
+        text(getString(R.string.probe_custom_driver_hint))
+        button(getString(R.string.probe_copy_report)) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("VulkanProbe", reports.text))
-            Toast.makeText(this, Messages.reportCopied, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.probe_report_copied), Toast.LENGTH_SHORT).show()
         }
         reports = TextView(this).apply { setTextIsSelectable(true); textSize = 13f }
         layout.addView(reports)
@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         Reports.write(
             this,
             mode,
-            Reports.report(mode, Messages.checkingHint, true)
+            Reports.report(this, mode, getString(R.string.probe_checking_hint), true)
         )
         startActivity(Intent(this, ProbeActivity::class.java).putExtra("mode", mode).setData(data))
     }
@@ -88,14 +88,14 @@ class MainActivity : Activity() {
                 if (result.getBoolean("running")) {
                     result.put("running", false).put(
                         "report", result.getString("report") +
-                                Messages.interruptedCheck
+                                getString(R.string.probe_interrupted_check)
                     )
                     Reports.write(this, mode, result)
                 }
                 DateFormat.getDateTimeInstance()
                     .format(Date(result.getLong("time"))) + "\n" + result.getString("report")
             }
-        }.joinToString("\n\n────────────\n\n").ifEmpty { Messages.noReportYet }
+        }.joinToString("\n\n────────────\n\n").ifEmpty { getString(R.string.probe_no_report_yet) }
         // 选择器结果先于 onResume 送达；恢复后再启动，避免把刚写的运行标记误报为中断。
         pendingDriverUri?.let { uri -> pendingDriverUri = null; startProbe("custom", uri) }
     }

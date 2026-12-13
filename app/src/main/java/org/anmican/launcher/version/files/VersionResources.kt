@@ -6,13 +6,17 @@
 
 package org.anmican.launcher.version.files
 
+import androidx.annotation.StringRes
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadItem
 import org.anmican.launcher.download.DownloadResult
 import org.anmican.launcher.download.DownloadTask
@@ -25,17 +29,17 @@ import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
 
-enum class InstallPhase(private val labelProvider: () -> String) {
-    MANIFEST({ Messages.readingVersionManifest }),
-    VERSION_JSON({ Messages.readingVersionConfiguration }),
-    LOADER_METADATA({ Messages.readingModLoaderConfiguration }),
-    LIBRARIES({ Messages.clientAndLibraries }),
-    ASSET_INDEX({ Messages.readingAssetIndex }),
-    ASSETS({ Messages.gameAssetFiles }),
-    LOADER_FILES({ Messages.processingLoaderFiles }),
-    DONE({ Messages.installComplete });
+enum class InstallPhase(@StringRes val labelRes: Int) {
+    MANIFEST(R.string.reading_version_manifest),
+    VERSION_JSON(R.string.reading_version_configuration),
+    LOADER_METADATA(R.string.reading_mod_loader_configuration),
+    LIBRARIES(R.string.client_and_libraries),
+    ASSET_INDEX(R.string.reading_asset_index),
+    ASSETS(R.string.game_asset_files),
+    LOADER_FILES(R.string.processing_loader_files),
+    DONE(R.string.install_complete);
 
-    val label get() = labelProvider()
+    val label get() = appString(labelRes)
 }
 
 data class InstallSummary(
@@ -51,21 +55,21 @@ data class InstallSummary(
 }
 
 
-enum class ResourceCategory(private val labelProvider: () -> String) {
-    CLIENT({ Messages.clientFiles }),
-    LIBRARIES({ Messages.gameLibraries }),
-    ASSETS({ Messages.gameAssets }),
-    MOD_LOADER({ Messages.modLoaderFiles });
+enum class ResourceCategory(@StringRes val labelRes: Int) {
+    CLIENT(R.string.client_files),
+    LIBRARIES(R.string.game_libraries),
+    ASSETS(R.string.game_assets),
+    MOD_LOADER(R.string.mod_loader_files);
 
-    val label get() = labelProvider()
+    val label get() = appString(labelRes)
 }
 
-enum class ResourceProblemKind(private val labelProvider: () -> String) {
-    MISSING({ Messages.missing }),
-    CORRUPTED({ Messages.damaged }),
-    UNREADABLE({ Messages.unreadable });
+enum class ResourceProblemKind(@StringRes val labelRes: Int) {
+    MISSING(R.string.missing),
+    CORRUPTED(R.string.damaged),
+    UNREADABLE(R.string.unreadable);
 
-    val label get() = labelProvider()
+    val label get() = appString(labelRes)
 }
 
 data class ResourceVerificationIssue(
@@ -77,21 +81,21 @@ data class ResourceVerificationIssue(
 )
 
 fun List<ResourceVerificationIssue>.summaryTitle(): String {
-    val categoryLabel = map { it.category }.distinct().singleOrNull()?.label ?: Messages.gameFiles
+    val categoryLabel = map { it.category }.distinct().singleOrNull()?.label ?: appString(R.string.game_files)
     val hasMissing = any { it.kind == ResourceProblemKind.MISSING }
     val hasDamaged = any { it.kind != ResourceProblemKind.MISSING }
     val suffix = when {
-        hasMissing && hasDamaged -> Messages.missingOrDamaged
-        hasMissing -> Messages.missing
-        else -> Messages.damaged
+        hasMissing && hasDamaged -> appString(R.string.missing_or_damaged)
+        hasMissing -> appString(R.string.missing)
+        else -> appString(R.string.damaged)
     }
     return "$categoryLabel$suffix"
 }
 
 private fun formatExceptionMessage(issues: List<ResourceVerificationIssue>): String {
     val first = issues.first()
-    val extra = if (issues.size > 1) Messages.moreIssues(issues.size - 1) else ""
-    return Messages.gameFileCheckFailed(first.path, first.reason, extra)
+    val extra = if (issues.size > 1) appString(R.string.more_issues, issues.size - 1) else ""
+    return appString(R.string.game_file_check_failed, first.path, first.reason, extra)
 }
 
 internal class ResourceVerificationException(
@@ -132,9 +136,9 @@ object VersionResources {
                             (file.destination.fileName?.toString() ?: file.destination.toString())
 
                     VersionFileKind.ASSET_INDEX -> ResourceCategory.ASSETS to
-                            Messages.assetIndex(file.destination.fileName)
+                            appString(R.string.asset_index, file.destination.fileName)
 
-                    VersionFileKind.LOGGING_CONFIG -> ResourceCategory.ASSETS to Messages.loggingConfiguration
+                    VersionFileKind.LOGGING_CONFIG -> ResourceCategory.ASSETS to appString(R.string.logging_configuration)
                 }
                 verifyFile(
                     root,
@@ -150,10 +154,10 @@ object VersionResources {
 
         val indexId = version.assetIndexName()
         if (indexId == null) {
-            if (issues.isEmpty()) error(Messages.assetIndexHashMissing)
+            if (issues.isEmpty()) throw InvalidState(R.string.asset_index_hash_missing)
         } else if (!assetIndexFailed) {
             val indexPath = Path.of("assets/indexes/$indexId.json")
-            val indexDisplayName = Messages.assetIndexJson(indexId)
+            val indexDisplayName = appString(R.string.asset_index_json, indexId)
             val index = readAssetIndex(root, indexId, indexId)
             if (index == null) {
                 val exists = Files.isRegularFile(root.resolve(indexPath))
@@ -162,7 +166,7 @@ object VersionResources {
                     kind = if (exists) ResourceProblemKind.CORRUPTED else ResourceProblemKind.MISSING,
                     path = indexPath,
                     displayName = indexDisplayName,
-                    reason = if (exists) Messages.assetIndexDamagedOrUnreadable else Messages.assetIndexMissing,
+                    reason = if (exists) appString(R.string.asset_index_damaged_or_unreadable) else appString(R.string.asset_index_missing),
                 )
             } else if (!hasValidAssetObjects(index)) {
                 issues += ResourceVerificationIssue(
@@ -170,7 +174,7 @@ object VersionResources {
                     kind = ResourceProblemKind.CORRUPTED,
                     path = indexPath,
                     displayName = indexDisplayName,
-                    reason = Messages.invalidAssetIndexObject,
+                    reason = appString(R.string.invalid_asset_index_object),
                 )
             } else {
                 val namesByHash = linkedMapOf<String, MutableList<String>>()
@@ -182,7 +186,7 @@ object VersionResources {
                     val names = file.sha1?.let(namesByHash::get).orEmpty()
                     val displayName = when {
                         names.size == 1 -> names.first()
-                        names.size > 1 -> Messages.andOthersTotal(names.first(), names.size)
+                        names.size > 1 -> appString(R.string.and_others_total, names.first(), names.size)
                         else -> file.destination.fileName?.toString() ?: file.destination.toString()
                     }
                     verifyFile(root, file, ResourceCategory.ASSETS, displayName) {
@@ -213,22 +217,22 @@ object VersionResources {
         )
         return try {
             when {
-                !Files.isRegularFile(path) -> issue(ResourceProblemKind.MISSING, Messages.filesMissing)
+                !Files.isRegularFile(path) -> issue(ResourceProblemKind.MISSING, appString(R.string.files_missing))
                 file.expectedSize != null && Files.size(path) != file.expectedSize ->
-                    issue(ResourceProblemKind.CORRUPTED, Messages.fileSizeMismatch)
+                    issue(ResourceProblemKind.CORRUPTED, appString(R.string.file_size_mismatch))
 
                 else -> {
                     val sha1 = file.sha1 ?: cachedSha1(path)
-                    ?: return issue(ResourceProblemKind.CORRUPTED, Messages.localSha1Missing)
+                    ?: return issue(ResourceProblemKind.CORRUPTED, appString(R.string.local_sha1_missing))
                     if (!HashAlgorithm.SHA1.ofFile(path.toFile(), checkActive)
                             .equals(sha1, ignoreCase = true)
                     ) {
-                        issue(ResourceProblemKind.CORRUPTED, Messages.sha1Mismatch)
+                        issue(ResourceProblemKind.CORRUPTED, appString(R.string.sha1_mismatch))
                     } else null
                 }
             }
         } catch (_: IOException) {
-            issue(ResourceProblemKind.UNREADABLE, Messages.cannotReadFileOrChecksum)
+            issue(ResourceProblemKind.UNREADABLE, appString(R.string.cannot_read_file_or_checksum))
         }
     }
 
@@ -247,10 +251,10 @@ object VersionResources {
             includeAssets = true,
             onLog = operation.onLog
         )
-        operation.onLog(Messages.resourcesTargetFilesMb(plan.targets.size, plan.totalBytes / 1024 / 1024))
+        operation.onLog(appString(R.string.resources_target_files_mb, plan.targets.size, plan.totalBytes / 1024 / 1024))
         val first = prepareFiles(gameDir, plan.targets, InstallPhase.LIBRARIES, operation)
         operation.onLog(
-            Messages.installBatchSummary(first.reusedCount, first.downloadedCount),
+            appString(R.string.install_batch_summary, first.reusedCount, first.downloadedCount),
         )
         first.items.forEach { result ->
             result.error?.let { operation.onLog("[install] ✗ ${gameDir.relativize(result.item.destination)}: $it") }
@@ -261,7 +265,7 @@ object VersionResources {
         }
         val assetsResult = when {
             !first.ok -> {
-                operation.onLog(Messages.skippingAssets)
+                operation.onLog(appString(R.string.skipping_assets))
                 null
             }
 
@@ -277,29 +281,29 @@ object VersionResources {
         version: VersionJson,
         operation: DownloadSession,
     ): DownloadResult {
-        val indexId = checkNotNull(version.assetIndexName()) { Messages.assetIndexHashMissing }
+        val indexId = version.assetIndexName() ?: throw InvalidState(R.string.asset_index_hash_missing)
         operation.onPhase(InstallPhase.ASSET_INDEX)
         val index = readAssetIndex(gameDir, indexId, version.assetIndex?.sha1)
         if (index == null) {
-            operation.onLog(Messages.assetIndexReadFailure(indexId))
-            error(Messages.reinstallMissingAssets)
+            operation.onLog(appString(R.string.asset_index_read_failure, indexId))
+            throw InvalidState(R.string.reinstall_missing_assets)
         }
 
-        require(hasValidAssetObjects(index)) { Messages.invalidAssetIndexObject }
+        if (!hasValidAssetObjects(index)) throw InvalidInput(R.string.invalid_asset_index_object)
         val notes = mutableListOf<String>()
         val objects = VersionFileResolver.planAssetObjects(index, notes = notes)
         notes.forEach { operation.onLog("[assets] $it") }
         val totalBytes = objects.sumOf { it.expectedSize ?: 0 }
         operation.onLog(
-            Messages.assetIndexStats(indexId, objects.size, formatByteCount(totalBytes))
+            appString(R.string.asset_index_stats, indexId, objects.size, formatByteCount(totalBytes))
         )
         val result = executeDownload(
             gameDir, objects.map(::downloadItem), ASSET_CONCURRENCY,
             InstallPhase.ASSETS, operation
         )
         operation.onLog(
-            Messages.assetsReusedDownloaded(result.reusedCount, result.downloadedCount) +
-                    Messages.average(formatTransferRate(result.averageBytesPerSecond)),
+            appString(R.string.assets_reused_downloaded, result.reusedCount, result.downloadedCount) +
+                    appString(R.string.average, formatTransferRate(result.averageBytesPerSecond)),
         )
         result.items.forEach { file ->
             file.error?.let { operation.onLog("[assets] ✗ ${gameDir.relativize(file.item.destination)}: $it") }
@@ -318,7 +322,7 @@ object VersionResources {
             val checksum = checksumPath(file)
             val hash = cachedSha1(file)
                 ?: checkNotNull(parseSha1(operation.metadata(item.url + ".sha1"))) {
-                    Messages.invalidSha1For(item.destination)
+                    appString(R.string.invalid_sha1_for, item.destination)
                 }.also {
                     Files.createDirectories(checksum.parent)
                     val temporary = Files.createTempFile(checksum.parent, "checksum-", ".tmp")

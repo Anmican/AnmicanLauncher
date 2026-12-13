@@ -11,16 +11,16 @@ import android.content.Context
 import android.content.Intent
 import android.provider.DocumentsContract
 import java.nio.file.Files
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.version.GameDirectory
 
 internal object VersionFolderOpener {
     fun open(context: Context, folder: java.nio.file.Path) {
         check(context.getExternalFilesDir(null)?.let { folder.startsWith(it.toPath()) } != true) {
-            Messages.appStorageRestricted(folder)
+            context.getString(R.string.app_storage_restricted, folder)
         }
-        check(android.os.Environment.isExternalStorageManager()) { Messages.allowAllFilesAccessFirst }
-        check(Files.isDirectory(folder)) { Messages.versionFolderMissing }
+        check(android.os.Environment.isExternalStorageManager()) { context.getString(R.string.allow_all_files_access_first) }
+        check(Files.isDirectory(folder)) { context.getString(R.string.version_folder_missing) }
         val relative = GameDirectory.sharedRoot.relativize(folder)
             .joinToString("/") { it.toString() }
         val uri = DocumentsContract.buildDocumentUri(
@@ -46,6 +46,6 @@ internal object VersionFolderOpener {
                 failure = error
             }
         }
-        throw IllegalStateException(Messages.noFileManager(folder), failure)
+        throw IllegalStateException(context.getString(R.string.no_file_manager, folder), failure)
     }
 }

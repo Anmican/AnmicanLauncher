@@ -32,8 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.components.layout.ControlLayoutManager
 import org.anmican.launcher.components.layout.ExportFormat
@@ -88,7 +88,7 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
 
     ComponentManagementLayout(
         busy = state.busy,
-        progress = Messages.updatingControlLayouts,
+        progress = stringResource(R.string.updating_control_layouts),
         message = state.message,
     ) {
         items(state.layouts, key = { it.id }) { item ->
@@ -116,9 +116,9 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
             val layoutDirHint = "Android/data/${context.packageName}/files/control-layouts/"
             Text(
                 buildString {
-                    appendLine(Messages.builtInLayoutHint)
-                    appendLine(Messages.layoutImportHint)
-                    append(Messages.layoutStorageHint(layoutDirHint))
+                    appendLine(stringResource(R.string.built_in_layout_hint))
+                    appendLine(stringResource(R.string.layout_import_hint))
+                    append(stringResource(R.string.layout_storage_hint, layoutDirHint))
                 },
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
@@ -143,14 +143,14 @@ private fun ControlLayoutItem(
     val dismiss = { dialog = null }
 
     val status = if (!item.valid) {
-        Messages.fileUnavailable
+        stringResource(R.string.file_unavailable)
     } else {
         buildList {
-            add(if (item.builtIn) Messages.builtIn else "v12")
-            add(Messages.layers(item.layerCount))
-            add(Messages.buttons(item.buttonCount))
-            if (item.joystickCount > 0) add(Messages.joysticks(item.joystickCount))
-            if (item.resourceFileCount > 0) add(Messages.assets(item.resourceFileCount))
+            add(if (item.builtIn) stringResource(R.string.built_in) else "v12")
+            add(stringResource(R.string.layers, item.layerCount))
+            add(stringResource(R.string.buttons, item.buttonCount))
+            if (item.joystickCount > 0) add(stringResource(R.string.joysticks, item.joystickCount))
+            if (item.resourceFileCount > 0) add(stringResource(R.string.assets, item.resourceFileCount))
         }.joinToString(" · ")
     }
 
@@ -166,7 +166,7 @@ private fun ControlLayoutItem(
         },
     ) {
         IconButton(onClick = { dialog = LayoutDialog.Detail }) {
-            Icon(painterResource(R.drawable.ic_info), contentDescription = Messages.details)
+            Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
         }
         if (!item.builtIn) {
             if (item.valid) {
@@ -177,7 +177,7 @@ private fun ControlLayoutItem(
                     },
                     enabled = enabled,
                 ) {
-                    Icon(painterResource(R.drawable.ic_edit), contentDescription = Messages.rename)
+                    Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.rename))
                 }
             }
             IconButton(
@@ -186,7 +186,7 @@ private fun ControlLayoutItem(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_delete),
-                    contentDescription = Messages.delete,
+                    contentDescription = stringResource(R.string.delete),
                     tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
                 )
             }
@@ -195,23 +195,23 @@ private fun ControlLayoutItem(
 
     if (dialog == LayoutDialog.Detail) {
         val detailBody = if (!item.valid) {
-            item.errorMessage ?: Messages.cannotReadLayout
+            item.errorMessage ?: stringResource(R.string.cannot_read_layout)
         } else {
             buildString {
-                appendLine(Messages.source(if (item.builtIn) Messages.builtInDefaultLayout else Messages.externalV12Layout))
+                appendLine(stringResource(R.string.source, if (item.builtIn) stringResource(R.string.built_in_default_layout) else stringResource(R.string.external_v12_layout)))
                 if (item.internalName.isNotEmpty() && item.internalName != item.displayName) {
-                    appendLine(Messages.internalName(item.internalName))
+                    appendLine(stringResource(R.string.internal_name, item.internalName))
                 }
-                if (item.author.isNotEmpty()) appendLine(Messages.author(item.author))
-                if (item.versionName.isNotEmpty()) appendLine(Messages.version(item.versionName))
-                appendLine(Messages.layoutStats(item.layerCount, item.buttonCount, item.textBoxCount, item.joystickCount, item.resourceFileCount))
+                if (item.author.isNotEmpty()) appendLine(stringResource(R.string.author, item.author))
+                if (item.versionName.isNotEmpty()) appendLine(stringResource(R.string.version, item.versionName))
+                appendLine(stringResource(R.string.layout_stats, item.layerCount, item.buttonCount, item.textBoxCount, item.joystickCount, item.resourceFileCount))
                 if (item.description.isNotEmpty()) {
                     appendLine()
                     append(item.description)
                 }
             }.trim()
         }
-        val exportLabel = if (item.builtIn || item.resourceFileCount > 0) Messages.exportZip else Messages.exportJson
+        val exportLabel = if (item.builtIn || item.resourceFileCount > 0) stringResource(R.string.export_zip) else stringResource(R.string.export_json)
         AlertDialog(
             onDismissRequest = dismiss,
             title = { Text(item.displayName) },
@@ -219,7 +219,7 @@ private fun ControlLayoutItem(
                 Text(detailBody, Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
-                TextButton(onClick = dismiss) { Text(Messages.close) }
+                TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) }
             },
             dismissButton = if (item.valid) {
                 {
@@ -237,7 +237,7 @@ private fun ControlLayoutItem(
     if (dialog == LayoutDialog.Rename) {
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(Messages.renameLayoutFolder) },
+            title = { Text(stringResource(R.string.rename_layout_folder)) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
             confirmButton = {
                 TextButton(
@@ -246,17 +246,17 @@ private fun ControlLayoutItem(
                         onRename(renameText)
                         dismiss()
                     },
-                ) { Text(Messages.save) }
+                ) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(Messages.cancel) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
     if (dialog == LayoutDialog.Delete) {
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(Messages.deleteControlLayout) },
-            text = { Text(Messages.deleteLayoutWarning(item.displayName)) },
+            title = { Text(stringResource(R.string.delete_control_layout)) },
+            text = { Text(stringResource(R.string.delete_layout_warning, item.displayName)) },
             confirmButton = {
                 TextButton(
                     enabled = enabled,
@@ -265,9 +265,9 @@ private fun ControlLayoutItem(
                         onDelete()
                         dismiss()
                     },
-                ) { Text(Messages.delete) }
+                ) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(Messages.cancel) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

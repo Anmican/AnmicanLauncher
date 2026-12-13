@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.metadata.OsRule
 import org.anmican.launcher.version.metadata.Rule
 import org.anmican.launcher.version.metadata.VersionJson
@@ -12,7 +13,7 @@ import org.anmican.launcher.version.metadata.VersionRuleContext
 /**
  * Exercises version JSON rules through the resolved libraries.
  */
-class VersionRulesTest {
+class VersionRulesTest : StringResourceTest() {
 
     private val linux = VersionRuleContext("linux", "arm64")
     private val windows = VersionRuleContext("windows", "x86_64")

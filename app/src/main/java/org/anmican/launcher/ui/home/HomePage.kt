@@ -45,11 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountManager
@@ -108,25 +108,25 @@ internal fun HomePage(
     )
 
     val action = when {
-        state.launchProgress != null -> HomeAction(Messages.launching)
-        state.busy -> HomeAction(Messages.preparing)
-        !storageAccess -> HomeAction(Messages.grantFolderAccess, onStoragePermission)
-        state.scanningInstalled -> HomeAction(Messages.scanningVersions)
-        id == null -> HomeAction(Messages.selectVersion, pick)
-        repair -> HomeAction(Messages.repairVersion, { onRepair(checkNotNull(id)) })
-        catalog == null -> HomeAction(Messages.loadingAccounts)
-        accountBusy -> HomeAction(Messages.updatingAccount)
-        account == null -> HomeAction(Messages.selectAccount, onAccounts)
-        !idle -> HomeAction(Messages.preparingEnvironment)
-        !javaReady -> HomeAction(Messages.setUpJava, onJavaSettings)
-        !driverReady -> HomeAction(Messages.checkDriver, onVulkanSettings)
+        state.launchProgress != null -> HomeAction(stringResource(R.string.launching))
+        state.busy -> HomeAction(stringResource(R.string.preparing))
+        !storageAccess -> HomeAction(stringResource(R.string.grant_folder_access), onStoragePermission)
+        state.scanningInstalled -> HomeAction(stringResource(R.string.scanning_versions))
+        id == null -> HomeAction(stringResource(R.string.select_version), pick)
+        repair -> HomeAction(stringResource(R.string.repair_version), { onRepair(checkNotNull(id)) })
+        catalog == null -> HomeAction(stringResource(R.string.loading_accounts))
+        accountBusy -> HomeAction(stringResource(R.string.updating_account))
+        account == null -> HomeAction(stringResource(R.string.select_account), onAccounts)
+        !idle -> HomeAction(stringResource(R.string.preparing_environment))
+        !javaReady -> HomeAction(stringResource(R.string.set_up_java), onJavaSettings)
+        !driverReady -> HomeAction(stringResource(R.string.check_driver), onVulkanSettings)
         state.canLaunch(runtimesReady, true, accountBusy) -> HomeAction(
-            Messages.launch,
+            stringResource(R.string.launch),
             onLaunch,
             launch = true
         )
 
-        else -> HomeAction(Messages.preparing)
+        else -> HomeAction(stringResource(R.string.preparing))
     }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -182,7 +182,7 @@ internal fun HomePage(
                     )
                     AccountButton(catalog, Modifier.fillMaxWidth(), tight, onAccounts)
                     if (state.launchProgress != null) {
-                        Text(state.launchProgress, style = type.bodySmall)
+                        Text(stringResource(state.launchProgress), style = type.bodySmall)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {
                         val launchError = state.launchError
@@ -194,25 +194,25 @@ internal fun HomePage(
                             )
 
                             !storageAccess -> Triple(
-                                Messages.fileAccessRequired,
+                                stringResource(R.string.file_access_required),
                                 true,
                                 onStoragePermission,
                             )
 
                             idle && !javaReady -> Triple(
-                                jre.initializationProblem ?: Messages.selectAWorkingJavaRuntime,
+                                jre.initializationProblem ?: stringResource(R.string.select_a_working_java_runtime),
                                 true,
                                 { showEnvironmentDetails = true },
                             )
 
                             idle && !driverReady -> Triple(
-                                vulkan.initializationProblem ?: Messages.selectAVerifiedVulkanDriver,
+                                vulkan.initializationProblem ?: stringResource(R.string.select_a_verified_vulkan_driver),
                                 true,
                                 { showEnvironmentDetails = true },
                             )
 
                             else -> Triple(
-                                if (environmentReady) Messages.readyToLaunch else Messages.environmentDetails,
+                                if (environmentReady) stringResource(R.string.ready_to_launch) else stringResource(R.string.environment_details),
                                 false,
                                 { showEnvironmentDetails = true },
                             )
@@ -305,15 +305,15 @@ internal fun HomePage(
                 title = { Text(launchError.summary) },
                 text = {
                     Text(
-                        Messages.nativeLibraryMismatch +
+                        stringResource(R.string.native_library_mismatch) +
                             launchError.requirements.joinToString("\n"),
                     )
                 },
                 confirmButton = { TextButton(onClick = {
                     showLaunchErrorDetails = false
                     onNativeSettings()
-                }) { Text(Messages.manageLibraries) } },
-                dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text(Messages.close) } },
+                }) { Text(stringResource(R.string.manage_libraries)) } },
+                dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text(stringResource(R.string.close)) } },
             )
 
             null -> Unit
@@ -334,12 +334,13 @@ internal fun AccountButton(
     compact: Boolean,
     onAccounts: () -> Unit
 ) {
+    val accountLabel = stringResource(R.string.accounts)
     val account = catalog?.selected
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface(
         onClick = onAccounts,
-        modifier = modifier.semantics { contentDescription = Messages.accounts },
+        modifier = modifier.semantics { contentDescription = accountLabel },
         shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainerLow
     ) {
@@ -353,7 +354,7 @@ internal fun AccountButton(
             if (account != null) PlayerAvatar(account, 28.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    account?.name ?: if (catalog == null) Messages.loadingAccounts else Messages.selectAccount,
+                    account?.name ?: if (catalog == null) stringResource(R.string.loading_accounts) else stringResource(R.string.select_account),
                     style = type.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 if (account != null) Text(

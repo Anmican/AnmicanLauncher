@@ -19,7 +19,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import kotlin.math.roundToInt
-import org.anmican.overlay.Messages
+import org.anmican.overlay.R
 import org.anmican.overlay.model.OverlayTouchSettings
 
 /**
@@ -86,21 +86,21 @@ internal class OverlaySettingsPanelView(
         }
 
         val titleView = TextView(context).apply {
-            text = Messages.touchSettings
+            text = context.getString(R.string.overlay_touch_settings)
             textSize = 15f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
             isFocusable = false
         }
 
-        val resetChip = makeChip(Messages.reset) {
+        val resetChip = makeChip(context.getString(R.string.overlay_reset)) {
             val defaults = OverlayTouchSettings()
             currentSettings = defaults
             syncControls()
             onPreview(defaults)
             onCommit(defaults)
         }
-        val closeChip = makeChip(Messages.close) { close() }
+        val closeChip = makeChip(context.getString(R.string.overlay_close)) { close() }
 
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -181,8 +181,8 @@ internal class OverlaySettingsPanelView(
         }
 
         val [lookRow, lookVal, lookBar] = buildSliderRow(
-            title = Messages.lookSensitivity,
-            description = Messages.sensitivityHint,
+            title = context.getString(R.string.overlay_look_sensitivity),
+            description = context.getString(R.string.overlay_sensitivity_hint),
             maxSteps = OverlayTouchSettings.LOOK_STEPS,
             onStepChanged = { step, fromUser ->
                 if (!syncingUi && fromUser) {
@@ -199,8 +199,8 @@ internal class OverlaySettingsPanelView(
         lookSeekBar = lookBar
 
         val [holdRow, holdVal, holdBar] = buildSliderRow(
-            title = Messages.longPressDelay,
-            description = Messages.longPressHint,
+            title = context.getString(R.string.overlay_long_press_delay),
+            description = context.getString(R.string.overlay_long_press_hint),
             maxSteps = OverlayTouchSettings.HOLD_STEPS,
             onStepChanged = { step, fromUser ->
                 if (!syncingUi && fromUser) {
@@ -217,8 +217,8 @@ internal class OverlaySettingsPanelView(
         holdSeekBar = holdBar
 
         val [scrollRow, scrollVal, scrollBar] = buildSliderRow(
-            title = Messages.scrollSpeed,
-            description = Messages.scrollSpeedHint,
+            title = context.getString(R.string.overlay_scroll_speed),
+            description = context.getString(R.string.overlay_scroll_speed_hint),
             maxSteps = OverlayTouchSettings.SCROLL_STEPS,
             onStepChanged = { step, fromUser ->
                 if (!syncingUi && fromUser) {
@@ -236,9 +236,9 @@ internal class OverlaySettingsPanelView(
 
         val gestureGuideBody = TextView(context).apply {
             text = buildString {
-                appendLine(Messages.worldGestures)
-                appendLine(Messages.menuGestures)
-                append(Messages.miningTip)
+                appendLine(context.getString(R.string.overlay_world_gestures))
+                appendLine(context.getString(R.string.overlay_menu_gestures))
+                append(context.getString(R.string.overlay_mining_tip))
             }
             textSize = 11.5f
             setTextColor(0xD9FFFFFF.toInt())
@@ -253,14 +253,14 @@ internal class OverlaySettingsPanelView(
             isFocusable = false
         }
 
-        val gestureToggle = makeChip(Messages.gestures) {
+        val gestureToggle = makeChip(context.getString(R.string.overlay_gestures)) {
             val showing = gestureGuideBody.visibility == VISIBLE
             gestureGuideBody.visibility = if (showing) GONE else VISIBLE
         }.apply {
             setOnClickListener {
                 val showing = gestureGuideBody.visibility == VISIBLE
                 gestureGuideBody.visibility = if (showing) GONE else VISIBLE
-                text = if (showing) Messages.gestures else Messages.collapseGestures
+                text = if (showing) context.getString(R.string.overlay_gestures) else context.getString(R.string.overlay_collapse_gestures)
             }
         }
 

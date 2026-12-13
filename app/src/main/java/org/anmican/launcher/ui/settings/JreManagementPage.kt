@@ -25,7 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import org.anmican.launcher.Messages
+import androidx.compose.ui.res.stringResource
+import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.jre.probedJavaVersion
 import org.anmican.launcher.ui.LauncherViewModel
@@ -46,20 +47,20 @@ internal fun rememberJreImporter(vm: LauncherViewModel, busy: Boolean): () -> Un
                     null,
                     null,
                 )?.use { if (it.moveToFirst()) it.getString(0) else null }
-            }.getOrNull()?.substringBeforeLast(".tar.") ?: Messages.javaRuntime
+            }.getOrNull()?.substringBeforeLast(".tar.") ?: context.getString(R.string.java_runtime)
         }
     }
     importUri?.let { uri ->
         AlertDialog(
             onDismissRequest = { importUri = null },
-            title = { Text(Messages.importJre) },
+            title = { Text(stringResource(R.string.import_jre)) },
             text = {
                 Column {
-                    Text(Messages.jreImportHint)
+                    Text(stringResource(R.string.jre_import_hint))
                     OutlinedTextField(
                         importName,
                         { importName = it },
-                        label = { Text(Messages.name) },
+                        label = { Text(stringResource(R.string.name)) },
                         singleLine = true,
                     )
                 }
@@ -71,9 +72,9 @@ internal fun rememberJreImporter(vm: LauncherViewModel, busy: Boolean): () -> Un
                         vm.importJre(Uri.parse(uri), importName)
                         importUri = null
                     },
-                ) { Text(Messages.importLabel) }
+                ) { Text(stringResource(R.string.import_label)) }
             },
-            dismissButton = { TextButton(onClick = { importUri = null }) { Text(Messages.cancel) } },
+            dismissButton = { TextButton(onClick = { importUri = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     return { picker.launch(arrayOf("*/*")) }
@@ -99,7 +100,7 @@ internal fun JreManagementPage(vm: LauncherViewModel) {
                 selected = state.selectedId == record.id,
                 enabled = !state.busy,
                 versionLabel = record.details.version?.let { "Java $it" },
-                probeReport = record.probe?.probedJavaVersion?.let { { Messages.jvmStartedJava + it } },
+                probeReport = record.probe?.probedJavaVersion?.let { { context.getString(R.string.jvm_started_java, it) } },
                 onSelect = { vm.selectJre(record.id) },
                 onTest = { selectAfter -> vm.testJre(record.id, selectAfter) },
                 onRename = { vm.renameJre(record.id, it) },
@@ -111,7 +112,7 @@ internal fun JreManagementPage(vm: LauncherViewModel) {
                 onClick = { vm.installBundledJre(name) },
                 enabled = state.loaded && !state.busy
             ) {
-                Text(Messages.importBundledJre(name))
+                Text(stringResource(R.string.import_bundled_jre, name))
             }
         }
     }

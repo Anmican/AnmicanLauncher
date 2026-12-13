@@ -32,7 +32,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.anmican.launcher.Messages
+import org.anmican.launcher.R
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.sidePadding
@@ -73,7 +73,7 @@ class GameActivity : SDLActivity() {
             val runtimeSettings = try {
                 RuntimeGameSettings.data.first()
             } catch (error: IOException) {
-                Log.e("AnmicanLauncher/Game", Messages.cannotReadGameSettings, error)
+                Log.e("AnmicanLauncher/Game", getString(R.string.cannot_read_game_settings), error)
                 RuntimeGameSettingsData()
             }
             val binding = GameOverlayBinding(
@@ -152,7 +152,7 @@ class GameActivity : SDLActivity() {
 
     private fun launchRequest() = requireNotNull(
             IntentCompat.getParcelableExtra(intent, EXTRA_REQUEST, GameRequest::class.java)
-        ) { Messages.missingGameLaunchRequest }
+        ) { getString(R.string.missing_game_launch_request) }
 
     override fun loadLibraries() {
         session.prepareLaunch(launchRequest())

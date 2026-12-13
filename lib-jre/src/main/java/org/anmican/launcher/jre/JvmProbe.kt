@@ -23,8 +23,8 @@ object JvmProbe {
         options: List<String> = emptyList(),
     ): JvmProbeResult {
         val report = runtime.requireValid()
-        require(linkerNamespace != 0L) { Messages.createLinkerNamespaceFirst }
-        require(options.none { '\u0000' in it }) { Messages.jvmArgumentContainsNul }
+        require(linkerNamespace != 0L) { runtime.getString(R.string.jre_create_linker_namespace_first) }
+        require(options.none { '\u0000' in it }) { runtime.getString(R.string.jre_jvm_argument_contains_nul) }
         Files.createDirectories(temporaryDirectory)
         processJvmUse.claim("probe " + runtime.home)
         val home = runtime.home.toAbsolutePath().normalize().toString()
@@ -63,16 +63,16 @@ object JvmProbe {
             if (status != 0) throw JvmFailure(
                 "java-version",
                 status,
-                text.ifBlank { Messages.javaVersionFailed })
+                text.ifBlank { runtime.getString(R.string.jre_java_version_failed) })
             VERSION_LINE.find(text)?.groupValues?.get(1)
-                ?: throw JvmFailure("read-version", -1, Messages.cannotParseJavaVersionOutput(text))
+                ?: throw JvmFailure("read-version", -1, runtime.getString(R.string.jre_cannot_parse_java_version_output, text))
         } finally {
             Files.deleteIfExists(output)
         }
         val actual = javaMajorVersion(version)
         if (actual != report.info?.majorVersion) throw JvmFailure(
             "version", -1,
-            Messages.jvmVersionDiffersFromRelease(version)
+            runtime.getString(R.string.jre_jvm_version_differs_from_release, version)
         )
         return JvmProbeResult(version)
     }

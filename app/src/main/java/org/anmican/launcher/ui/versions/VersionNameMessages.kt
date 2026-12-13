@@ -6,23 +6,24 @@
 
 package org.anmican.launcher.ui.versions
 
-import org.anmican.launcher.Messages
+import androidx.annotation.StringRes
+import org.anmican.launcher.R
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.GameInstance.NameIssue
 import org.anmican.launcher.version.InstanceManager
 
-internal val INSTANCE_NAME_OCCUPIED_MESSAGE get() = Messages.nameAlreadyInUse
-
-internal fun NameIssue.message(): String = when (this) {
-    NameIssue.BLANK -> Messages.enterAVersionName
-    NameIssue.OUTER_WHITESPACE -> Messages.removeLeadingOrTrailingWhitespace
-    NameIssue.TRAILING_DOT -> Messages.nameCannotEndWithAPeriod
-    NameIssue.INVALID_CHARACTER -> Messages.invalidVersionNameCharacters
-    NameIssue.TOO_LONG -> Messages.nameTooLong
+@StringRes
+internal fun NameIssue.messageRes(): Int = when (this) {
+    NameIssue.BLANK -> R.string.enter_a_version_name
+    NameIssue.OUTER_WHITESPACE -> R.string.remove_leading_or_trailing_whitespace
+    NameIssue.TRAILING_DOT -> R.string.name_cannot_end_with_a_period
+    NameIssue.INVALID_CHARACTER -> R.string.invalid_version_name_characters
+    NameIssue.TOO_LONG -> R.string.name_too_long
 }
 
-internal fun Exception.instanceNameMessage(): String? = when (this) {
-    is GameInstance.InvalidNameException -> issue.message()
-    is InstanceManager.NameOccupiedException -> INSTANCE_NAME_OCCUPIED_MESSAGE
+@StringRes
+internal fun Exception.instanceNameMessageRes(): Int? = when (this) {
+    is GameInstance.InvalidNameException -> issue.messageRes()
+    is InstanceManager.NameOccupiedException -> R.string.name_already_in_use
     else -> null
 }

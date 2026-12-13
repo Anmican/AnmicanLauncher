@@ -16,7 +16,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -44,54 +46,54 @@ internal class MicrosoftAuth {
     private suspend fun microsoftToken(vararg fields: Pair<String, String>): MicrosoftTokens {
         val form = FormBody.Builder().add("client_id", ANMICAN_CLIENT_ID).add("scope", MICROSOFT_SCOPE)
         fields.forEach { (key, value) -> form.add(key, value) }
-        val result = request(Messages.microsoftSignIn, Request.Builder().url("$MICROSOFT_OAUTH/token").post(form.build())) {
-            _, body -> if (body?.optString("error") == "invalid_grant") Messages.authorizationExpired else null
+        val result = request(appString(R.string.microsoft_sign_in), Request.Builder().url("$MICROSOFT_OAUTH/token").post(form.build())) {
+            _, body -> if (body?.optString("error") == "invalid_grant") appString(R.string.authorization_expired) else null
         }
         return MicrosoftTokens(result.required("access_token", "Microsoft"), result.text("refresh_token"))
     }
 
     suspend fun minecraft(microsoftToken: String): MinecraftSession {
-        val xbox = request(Messages.xboxSignIn, post(
+        val xbox = request(appString(R.string.xbox_sign_in), post(
             "https://user.auth.xboxlive.com/user/authenticate",
             JSONObject().put("Properties", JSONObject()
                 .put("AuthMethod", "RPS").put("SiteName", "user.auth.xboxlive.com")
                 .put("RpsTicket", "d=$microsoftToken"))
                 .put("RelyingParty", "http://auth.xboxlive.com").put("TokenType", "JWT"),
         ).header("x-xbl-contract-version", "1"))
-        val xsts = request(Messages.xboxAuthorization, post(
+        val xsts = request(appString(R.string.xbox_authorization), post(
             "https://xsts.auth.xboxlive.com/xsts/authorize",
             JSONObject().put("Properties", JSONObject().put("SandboxId", "RETAIL")
                 .put("UserTokens", JSONArray().put(xbox.required("Token", "Xbox"))))
                 .put("RelyingParty", "rp://api.minecraftservices.com/").put("TokenType", "JWT"),
         ).header("x-xbl-contract-version", "1")) { _, body ->
             when (body?.optLong("XErr")) {
-                2148916233L -> Messages.xboxProfileRequired
-                2148916235L -> Messages.xboxRegionUnavailable
-                2148916238L -> Messages.xboxChildRestrictions
+                2148916233L -> appString(R.string.xbox_profile_required)
+                2148916235L -> appString(R.string.xbox_region_unavailable)
+                2148916238L -> appString(R.string.xbox_child_restrictions)
                 else -> null
             }
         }
-        val claims = xsts.xboxClaims() ?: error(Messages.xboxPlayerInfoMissing)
+        val claims = xsts.xboxClaims() ?: throw InvalidState(R.string.xbox_player_info_missing)
         val hash = claims.required("uhs", "Xbox")
-        check(hash == xbox.xboxClaims()?.text("uhs")) { Messages.xboxIdentityMismatch }
+        if (hash != xbox.xboxClaims()?.text("uhs")) throw InvalidState(R.string.xbox_identity_mismatch)
         val xstsToken = xsts.required("Token", "Xbox")
-        val login = request(Messages.minecraftSignIn, post(
+        val login = request(appString(R.string.minecraft_sign_in), post(
             "$MINECRAFT/launcher/login",
             JSONObject().put("xtoken", "XBL3.0 x=$hash;$xstsToken").put("platform", "PC_LAUNCHER"),
-        )) { status, _ -> if (status == 403) Messages.minecraftSignInForbidden else null }
+        )) { status, _ -> if (status == 403) appString(R.string.minecraft_sign_in_forbidden) else null }
         val token = login.required("access_token", "Minecraft")
         val requestId = UUID.randomUUID()
-        val entitlements = request(Messages.minecraftEntitlementCheck, bearer(
+        val entitlements = request(appString(R.string.minecraft_entitlement_check), bearer(
             "$MINECRAFT/entitlements/license?requestId=$requestId", token,
-        )).optJSONArray("items") ?: error(Messages.invalidMinecraftEntitlementResponse)
+        )).optJSONArray("items") ?: throw InvalidState(R.string.invalid_minecraft_entitlement_response)
         check((0 until entitlements.length()).any { index ->
             entitlements.optJSONObject(index)?.optString("name") in playableEntitlements
-        }) { Messages.minecraftAccessRequired }
-        val profile = request(Messages.minecraftProfileLookup, bearer("$MINECRAFT/minecraft/profile", token)) { status, _ ->
-            if (status == 404) Messages.minecraftProfileMissing else null
+        }) { appString(R.string.minecraft_access_required) }
+        val profile = request(appString(R.string.minecraft_profile_lookup), bearer("$MINECRAFT/minecraft/profile", token)) { status, _ ->
+            if (status == 404) appString(R.string.minecraft_profile_missing) else null
         }
         val uuid = profile.required("id", "Minecraft")
-        check(profileId.matches(uuid)) { Messages.invalidMinecraftPlayerUuid }
+        if (!profileId.matches(uuid)) throw InvalidState(R.string.invalid_minecraft_player_uuid)
         return MinecraftSession(
             LauncherAccount(uuid.lowercase(), profile.required("name", "Minecraft"), AccountType.MICROSOFT,
                 profile.optJSONArray("skins")?.let { skins ->
@@ -120,17 +122,17 @@ internal class MicrosoftAuth {
                 val status = response.code
                 val body = response.body.string()
                 val fields = runCatching { JSONObject(body) }.getOrNull()
-                check(response.isSuccessful) { describeError(status, fields) ?: Messages.failedHttp(label, status) }
-                fields ?: error(Messages.unreadableResponseFrom(label))
+                check(response.isSuccessful) { describeError(status, fields) ?: appString(R.string.failed_http, label, status) }
+                fields ?: throw InvalidState(R.string.unreadable_response_from, label)
             }
         } catch (_: IOException) {
-            error(Messages.networkError(label))
+            throw InvalidState(R.string.network_error, label)
         }
     }
 
     private fun JSONObject.xboxClaims() = optJSONObject("DisplayClaims")?.optJSONArray("xui")?.optJSONObject(0)
     private fun JSONObject.text(key: String) = (opt(key) as? String)?.takeIf(String::isNotBlank)
-    private fun JSONObject.required(key: String, service: String) = text(key) ?: error(Messages.missingInformationInTheResponse(service))
+    private fun JSONObject.required(key: String, service: String) = text(key) ?: throw InvalidState(R.string.missing_information_in_the_response, service)
 
     private companion object {
         const val MINECRAFT = "https://api.minecraftservices.com"

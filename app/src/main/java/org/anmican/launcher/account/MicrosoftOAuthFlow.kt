@@ -18,7 +18,8 @@ import java.util.Base64
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import org.anmican.launcher.Messages
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 
 internal object MicrosoftOAuthFlow {
     private data class Pending(val redirect: Uri, val state: String, val reply: CompletableDeferred<Uri>)
@@ -27,7 +28,7 @@ internal object MicrosoftOAuthFlow {
 
     // Accessed on the main thread by the ViewModel and redirect Activity.
     suspend fun authorize(context: Context, auth: MicrosoftAuth, onAuthorized: () -> Unit): MicrosoftTokens {
-        check(pending == null) { Messages.microsoftSignInAlreadyInProgress }
+        if (pending != null) throw InvalidState(R.string.microsoft_sign_in_already_in_progress)
         val redirect = redirectUri(context)
         val state = randomToken()
         val verifier = randomToken()
@@ -48,14 +49,14 @@ internal object MicrosoftOAuthFlow {
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: ActivityNotFoundException) {
-                error(Messages.browserUnavailable)
+                throw InvalidState(R.string.browser_unavailable)
             }
-            withTimeoutOrNull(300_000L.milliseconds) { attempt.reply.await() } ?: error(Messages.signInTimeout)
+            withTimeoutOrNull(300_000L.milliseconds) { attempt.reply.await() } ?: throw InvalidState(R.string.sign_in_timeout)
         } finally {
             pending = null
         }
         val code = response.getQueryParameters("code").singleOrNull()?.takeIf(String::isNotBlank)
-            ?: error(Messages.authorizationIncomplete)
+            ?: throw InvalidState(R.string.authorization_incomplete)
         onAuthorized()
         return auth.exchange(code, verifier, redirect.toString())
     }
@@ -71,7 +72,7 @@ internal object MicrosoftOAuthFlow {
         val certificate = context.packageManager
             .getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
             .signingInfo?.apkContentsSigners?.singleOrNull()
-            ?: error(Messages.signingCertificateMissing)
+            ?: throw InvalidState(R.string.signing_certificate_missing)
         val hash = MessageDigest.getInstance("SHA-1").digest(certificate.toByteArray())
         return Uri.Builder().scheme("msauth").authority(context.packageName)
             .appendPath(Base64.getEncoder().encodeToString(hash)).build()
