@@ -20,7 +20,7 @@ import java.io.File
 import java.util.Base64
 import java.util.Properties
 
-class ReleaseSigningPlugin : Plugin<Project> {
+class SigningPlugin : Plugin<Project> {
     override fun apply(project: Project) = with(project) {
         fun loadProperties(fileName: String): Properties {
             val propsFile = layout.projectDirectory.file(fileName)
@@ -98,7 +98,7 @@ class ReleaseSigningPlugin : Plugin<Project> {
                             storePassword = releaseStorePassword
                             keyAlias = alias
                             keyPassword = releaseKeyPassword
-                            storeType = releaseStoreType
+                            releaseStoreType?.let { storeType = it }
                         }
                         android.buildTypes.getByName("release").signingConfig = release
                     }
@@ -108,7 +108,7 @@ class ReleaseSigningPlugin : Plugin<Project> {
                             storePassword = debugStorePassword
                             keyAlias = debugAlias
                             keyPassword = debugKeyPassword
-                            storeType = debugStoreType
+                            debugStoreType?.let { storeType = it }
                         }
                         android.buildTypes.getByName("debug").signingConfig = customDebug
                     }

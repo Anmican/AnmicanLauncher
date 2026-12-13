@@ -40,7 +40,7 @@ Turnip，默认关闭。重复构建同一类型时会覆盖同名文件，其�
 
 ### Release 与 Debug 签名
 
-启动器（`:app`）的 Release 构建使用项目根目录下的 `keystore.properties` 或 `KEYSTORE_*` 环境变量（`keystore.properties` 由 Git 忽略）。[签名插件](src/main/kotlin/ReleaseSigning.kt)在 Release APK 打包前强制校验签名配置存在且有效。
+启动器（`:app`）的 Release 构建使用项目根目录下的 `keystore.properties` 或 `KEYSTORE_*` 环境变量（`keystore.properties` 由 Git 忽略）。[签名插件](src/main/kotlin/Signing.kt)在 Release APK 打包前强制校验签名配置存在且有效。
 
 ```properties
 storeFile=C:/path/to/your-release.p12
