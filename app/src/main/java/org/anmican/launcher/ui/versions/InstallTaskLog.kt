@@ -6,14 +6,15 @@
 
 package org.anmican.launcher.ui.versions
 
-import org.anmican.launcher.download.DownloadItemStatus
-import org.anmican.launcher.download.DownloadResult
-import org.anmican.launcher.tasks.TaskDetails
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.file.Path
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import org.anmican.launcher.Messages
+import org.anmican.launcher.download.DownloadItemStatus
+import org.anmican.launcher.download.DownloadResult
+import org.anmican.launcher.tasks.TaskDetails
 
 /** Owned by one task snapshot. Clearing/evicting the task releases its history. */
 internal class InstallTaskLog(val instance: String) : TaskDetails {
@@ -60,14 +61,14 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
             it.status != DownloadItemStatus.Downloaded && it.status != DownloadItemStatus.Reused &&
                     it.status != DownloadItemStatus.Verified
         }
-        if (failed.isEmpty()) return failure(result.error ?: "文件准备未完成")
+        if (failed.isEmpty()) return failure(result.error ?: Messages.filePreparationIncomplete)
         failures = failed.groupBy(
-            { reason(it.error ?: result.error ?: "文件校验失败", it.item.url) },
+            { reason(it.error ?: result.error ?: Messages.fileVerificationFailed, it.item.url) },
             { "${it.item.destination}\n${it.error ?: it.item.url}" },
         ).entries.sortedByDescending { it.value.size }.associate { it.toPair() }
         result.error?.let(::append)
-        val more = if (failures.size > 1) "等 ${failures.size} 类错误" else ""
-        return "${result.items.size - failed.size} 个已完成，${failed.size} 个未完成\n${failures.keys.first()}$more"
+        val more = if (failures.size > 1) Messages.acrossErrorTypes(failures.size) else ""
+        return Messages.fileSummary(result.items.size - failed.size, failed.size, failures.keys.first(), more)
     }
 
     private fun reason(message: String, url: String?): String {
@@ -79,8 +80,8 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
                     ).host
                 }.getOrNull()
         val server = when (host) {
-            "resources.download.minecraft.net" -> "Minecraft 资源服务器"
-            null -> "服务器"
+            "resources.download.minecraft.net" -> Messages.minecraftAssetServer
+            null -> Messages.server
             else -> host
         }
         val http = Regex("""(?i)HTTP[ :]+([45]\d\d)""").find(message)?.groupValues?.get(1)
@@ -88,16 +89,16 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
             message.contains("resolve host", true) || message.contains(
                 "UnknownHost",
                 true
-            ) -> if (server.endsWith("服务器")) "无法解析 ${server}地址" else "无法解析 $server 地址"
+            ) -> if (server.endsWith(Messages.server)) Messages.cannotResolveAddress(server) else Messages.cannotResolveHostAddress(server)
 
             message.contains("timed out", true) || message.contains(
                 "timeout",
                 true
-            ) -> "连接 $server 超时"
+            ) -> Messages.connectionToTimedOut(server)
 
-            message.contains("failed to connect", true) -> "无法连接 $server"
-            http != null -> "$server 返回 HTTP $http"
-            message.contains("No space left", true) -> "设备存储空间不足"
+            message.contains("failed to connect", true) -> Messages.cannotConnectTo(server)
+            http != null -> Messages.returnedHttp(server, http)
+            message.contains("No space left", true) -> Messages.insufficientStorage
             else -> message.substringAfterLast("，").take(160)
         }
     }

@@ -6,9 +6,13 @@
 
 package org.anmican.launcher.version.files
 
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import org.anmican.launcher.Messages
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.DownloadHandle
 import org.anmican.launcher.download.DownloadItem
@@ -17,9 +21,6 @@ import org.anmican.launcher.download.DownloadResult
 import org.anmican.launcher.download.DownloadTask
 import org.anmican.launcher.download.ExpectedHash
 import org.anmican.launcher.download.Sha1
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** One cancellable operation shared by metadata downloads and instance file preparation. */
 class DownloadSession(
@@ -40,7 +41,7 @@ class DownloadSession(
     }
 
     fun checkActive() {
-        if (cancelled) throw kotlinx.coroutines.CancellationException("操作已取消")
+        if (cancelled) throw kotlinx.coroutines.CancellationException(Messages.canceled)
     }
 
     fun metadataPath(url: String): Path = cacheDir.resolve("version-metadata")
@@ -66,7 +67,7 @@ class DownloadSession(
             val result = download(DownloadTask(listOf(DownloadItem(url, target, hash))))
             checkActive()
             check(result.ok) {
-                result.items.firstNotNullOfOrNull { it.error } ?: "元数据下载失败：$url"
+                result.items.firstNotNullOfOrNull { it.error } ?: Messages.metadataDownloadFailed(url)
             }
         }
         return Files.readAllBytes(target)

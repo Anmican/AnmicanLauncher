@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.vulkan
 
+import org.anmican.launcher.Messages
 import android.app.Application
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
@@ -42,7 +43,7 @@ internal class VulkanComponentManager private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                jobs.initializationProblem("未完成的 Vulkan 操作暂时无法清理，请退出游戏后刷新：${record.name}\n${error.message}")
+                jobs.initializationProblem(Messages.cannotCleanUpPendingVulkanOperation(record.name, error.message))
             }
         }
         val previous = store.read().records.associateBy { it.id }
@@ -59,36 +60,36 @@ internal class VulkanComponentManager private constructor(
             jobs.load(::syncCatalog)
             return
         }
-        jobs.run("正在核对组件文件") {
+        jobs.run(Messages.verifyingComponentFiles) {
             jobs.initializationProblem(null)
             syncCatalog()
-            "操作完成"
+            Messages.done
         }
     }
 
-    fun select(id: String) = jobs.run("正在选择") {
+    fun select(id: String) = jobs.run(Messages.selecting) {
         store.select(id, environment)
-        "操作完成"
+        Messages.done
     }
 
-    fun rename(id: String, name: String) = jobs.run("正在改名") {
+    fun rename(id: String, name: String) = jobs.run(Messages.renaming) {
         store.rename(id, name)
-        "操作完成"
+        Messages.done
     }
 
-    fun remove(id: String) = jobs.run("正在删除") {
+    fun remove(id: String) = jobs.run(Messages.deleting) {
         val record = store.record(id)
         operations.delete(record) { deleteFiles(record) }
-        "操作完成"
+        Messages.done
     }
 
     private fun scanCatalog(): List<VulkanRecord> = buildList {
-        add(VulkanRecord("vulkan:system", "系统 Vulkan", VulkanDetails(VulkanSource.SYSTEM)))
+        add(VulkanRecord("vulkan:system", Messages.systemVulkan, VulkanDetails(VulkanSource.SYSTEM)))
         if (BundledVulkanDriver.find(app) != null)
             add(
                 VulkanRecord(
                     "vulkan:bundled",
-                    "随包 Vulkan",
+                    Messages.bundledVulkan,
                     VulkanDetails(VulkanSource.BUNDLED)
                 )
             )
@@ -96,7 +97,7 @@ internal class VulkanComponentManager private constructor(
             add(
                 VulkanRecord(
                     id,
-                    "导入的 Vulkan 驱动 ($id)",
+                    Messages.importedVulkanDriver(id),
                     VulkanDetails(VulkanSource.IMPORTED)
                 )
             )
@@ -105,31 +106,31 @@ internal class VulkanComponentManager private constructor(
 
     fun importDriver(uri: Uri, approve: suspend (KnownVulkanDrivers.Identity) -> Boolean) =
         jobs.run(
-            "正在导入", "导入 VULKAN · Vulkan 驱动",
+            Messages.importing, Messages.vulkanImportTitle,
         ) { progress ->
             val record = VulkanRecord(
-                UUID.randomUUID().toString(), "Vulkan 驱动", VulkanDetails(VulkanSource.IMPORTED),
+                UUID.randomUUID().toString(), Messages.vulkanDrivers, VulkanDetails(VulkanSource.IMPORTED),
             )
             operations.install(record, removeFiles = { storage.remove(record.id) }) {
                 val imported = storage.importDriver(app, uri, record.id, record.name)
                 val identity = KnownVulkanDrivers.identify(app, imported.name, imported.sha256)
                 if (!identity.known) {
-                    progress("等待确认未知 Vulkan 驱动")
-                    if (!approve(identity)) throw CancellationException("已取消导入")
+                    progress(Messages.pendingDriverConfirmation)
+                    if (!approve(identity)) throw CancellationException(Messages.importCanceled)
                 }
                 snapshot(record.copy(name = imported.name, sha256 = imported.sha256))
             }
-            "导入完成，检测通过后才能选择使用。"
+            Messages.importCheckRequired
         }
 
-    fun testDriver(id: String, selectAfter: Boolean) = jobs.run("正在检测", probeId = id) {
+    fun testDriver(id: String, selectAfter: Boolean) = jobs.run(Messages.checking, probeId = id) {
         storage.acquireUse(id).use {
             val checked = snapshot(store.record(id))
             operations.check(checked, environment, selectAfter) {
                 ComponentProbeClient.run(app, VulkanProbeRequest(checked.id, checked.details.source, checked.sha256))
             }
         }
-        "操作完成"
+        Messages.done
     }
 
     private fun snapshot(record: VulkanRecord) = record.readFiles {
@@ -140,9 +141,9 @@ internal class VulkanComponentManager private constructor(
         val details = record.details
         if (details.source == VulkanSource.IMPORTED) {
             val file = storage.file(record.id)
-            check(file.isFile) { "导入的驱动文件不存在" }
-            check(record.sha256 != null) { "驱动缺少导入记录，请重新导入" }
-            check(DriverBinary.sha256(file) == record.sha256) { "驱动文件已变更，请重新导入" }
+            check(file.isFile) { Messages.importedDriverFileMissing }
+            check(record.sha256 != null) { Messages.driverRecordMissingImportAgain }
+            check(DriverBinary.sha256(file) == record.sha256) { Messages.driverReimport }
             return record.copy(sizeBytes = file.length())
         }
         if (details.source == VulkanSource.SYSTEM) return record

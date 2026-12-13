@@ -42,22 +42,22 @@ class MainActivity : Activity() {
         fun button(label: String, action: () -> Unit) {
             layout.addView(Button(this).apply { text = label; setOnClickListener { action() } })
         }
-        text("Anmican VulkanProbe · 安装前环境检测")
-        text("先检查系统驱动，再按需测试候选驱动。某个驱动失败只代表该设备与该驱动组合失败；通过能力基线也不等于游戏完全兼容。")
-        button("检测系统驱动") { startProbe("host") }
+        text(Messages.probeTitle)
+        text(Messages.systemDriverHint)
+        button(Messages.checkSystemDriver) { startProbe("host") }
         if ("libvulkan_freedreno.so" in assets.list("").orEmpty()) {
-            button("检测随包 Turnip（不适用于所有 GPU）") { startProbe("bundled") }
+            button(Messages.checkBundledTurnipSelectGpusOnly) { startProbe("bundled") }
         }
-        button("选择其他驱动 .so 并检测") {
+        button(Messages.chooseAndCheckAnotherSo) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE)
             }, 1)
         }
-        text("其他驱动需为 arm64 单个 .so；需要私有依赖库或厂商专用加载机制的驱动可能不适用当前加载器。")
-        button("复制检测报告") {
+        text(Messages.customDriverHint)
+        button(Messages.copyReport) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("VulkanProbe", reports.text))
-            Toast.makeText(this, "报告已复制", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Messages.reportCopied, Toast.LENGTH_SHORT).show()
         }
         reports = TextView(this).apply { setTextIsSelectable(true); textSize = 13f }
         layout.addView(reports)
@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         Reports.write(
             this,
             mode,
-            Reports.report(mode, "正在检测；如果进程异常退出，将在返回后标记为中断。", true)
+            Reports.report(mode, Messages.checkingHint, true)
         )
         startActivity(Intent(this, ProbeActivity::class.java).putExtra("mode", mode).setData(data))
     }
@@ -88,14 +88,14 @@ class MainActivity : Activity() {
                 if (result.getBoolean("running")) {
                     result.put("running", false).put(
                         "report", result.getString("report") +
-                                "\n检测进程崩溃或被终止，未获得完整结论。原生错误请查看 logcat / tombstone；不能据此判定设备不支持 Vulkan。"
+                                Messages.interruptedCheck
                     )
                     Reports.write(this, mode, result)
                 }
                 DateFormat.getDateTimeInstance()
                     .format(Date(result.getLong("time"))) + "\n" + result.getString("report")
             }
-        }.joinToString("\n\n────────────\n\n").ifEmpty { "尚无检测报告。" }
+        }.joinToString("\n\n────────────\n\n").ifEmpty { Messages.noReportYet }
         // 选择器结果先于 onResume 送达；恢复后再启动，避免把刚写的运行标记误报为中断。
         pendingDriverUri?.let { uri -> pendingDriverUri = null; startProbe("custom", uri) }
     }

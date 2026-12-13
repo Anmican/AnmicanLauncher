@@ -38,13 +38,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.Messages
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountType
 
 internal val AccountType.label: String
     get() = when (this) {
-        AccountType.OFFLINE -> "离线账号"
-        AccountType.MICROSOFT -> "Microsoft 账号"
+        AccountType.OFFLINE -> Messages.offlineAccount
+        AccountType.MICROSOFT -> Messages.microsoftAccount
     }
 
 @Composable
@@ -68,7 +69,7 @@ internal fun AccountsPage(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         org.anmican.launcher.ui.PageHeader(true, 128) { roomy ->
             Text(
-                "账号管理",
+                Messages.accounts,
                 Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
@@ -79,27 +80,27 @@ internal fun AccountsPage(
                     androidx.compose.ui.res.painterResource(org.anmican.launcher.R.drawable.ic_add),
                     null
                 )
-                Text("添加账号")
+                Text(Messages.addAccount)
             } else androidx.compose.material3.IconButton(
                 onClick = { choosingType = true },
                 enabled = !busy
             ) {
                 androidx.compose.material3.Icon(
                     androidx.compose.ui.res.painterResource(org.anmican.launcher.R.drawable.ic_add),
-                    "添加账号"
+                    Messages.addAccount
                 )
             }
         }
         if (signingIn) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val message =
-                    if (verifying) "授权已完成，正在验证 Minecraft 账号" else "请在浏览器中完成 Microsoft 授权"
+                    if (verifying) Messages.authorizedVerifyingMinecraftAccount else Messages.completeMicrosoftAuthorizationInYourBrowser
                 Text(message, Modifier.weight(1f))
-                TextButton(onClick = onCancelSignIn) { Text("取消登录") }
+                TextButton(onClick = onCancelSignIn) { Text(Messages.cancelSignIn) }
             }
         }
         if (accounts.entries.isEmpty()) {
-            Text("还没有账号。添加账号后即可选择。", style = MaterialTheme.typography.bodyMedium)
+            Text(Messages.noAccountsHint, style = MaterialTheme.typography.bodyMedium)
         }
         LazyColumn(
             modifier = Modifier
@@ -150,15 +151,15 @@ internal fun AccountsPage(
                                 editingId = account.id
                                 name = account.name
                                 editing = true
-                            }) { Text("改名") }
+                            }) { Text(Messages.rename) }
                         } else {
                             TextButton(
                                 enabled = !busy,
-                                onClick = { onMicrosoft(account.id) }) { Text("重新登录") }
+                                onClick = { onMicrosoft(account.id) }) { Text(Messages.signInAgain) }
                         }
                         TextButton(
                             enabled = !busy,
-                            onClick = { removingId = account.id }) { Text("移除") }
+                            onClick = { removingId = account.id }) { Text(Messages.remove) }
                     }
                 }
             }
@@ -168,7 +169,7 @@ internal fun AccountsPage(
     if (choosingType) {
         AlertDialog(
             onDismissRequest = { choosingType = false },
-            title = { Text("添加账号") },
+            title = { Text(Messages.addAccount) },
             text = {
                 Column {
                     TextButton(onClick = {
@@ -176,14 +177,14 @@ internal fun AccountsPage(
                         editingId = null
                         name = ""
                         editing = true
-                    }) { Text("创建离线账号") }
+                    }) { Text(Messages.createOfflineAccount) }
                     TextButton(enabled = !busy, onClick = {
                         choosingType = false
                         onMicrosoft(null)
-                    }) { Text("登录 Microsoft 账号") }
+                    }) { Text(Messages.signInWithMicrosoft) }
                 }
             },
-            confirmButton = { TextButton(onClick = { choosingType = false }) { Text("取消") } },
+            confirmButton = { TextButton(onClick = { choosingType = false }) { Text(Messages.cancel) } },
         )
     }
 
@@ -194,12 +195,12 @@ internal fun AccountsPage(
         val save = { if (canSave) onSaveOffline(editingId, name) { editing = false } }
         AlertDialog(
             onDismissRequest = { if (!busy) editing = false },
-            title = { Text(if (editingId == null) "创建离线账号" else "修改玩家名称") },
+            title = { Text(if (editingId == null) Messages.createOfflineAccount else Messages.changePlayerName) },
             text = {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("玩家名称") },
+                    label = { Text(Messages.playerName) },
                     isError = showError,
                     supportingText = if (showError) ({ Text(checkNotNull(error)) }) else null,
                     enabled = !busy,
@@ -208,12 +209,12 @@ internal fun AccountsPage(
                     keyboardActions = KeyboardActions(onDone = { save() }),
                 )
             },
-            confirmButton = { Button(onClick = save, enabled = canSave) { Text("保存") } },
+            confirmButton = { Button(onClick = save, enabled = canSave) { Text(Messages.save) } },
             dismissButton = {
                 TextButton(
                     onClick = { editing = false },
                     enabled = !busy
-                ) { Text("取消") }
+                ) { Text(Messages.cancel) }
             },
         )
     }
@@ -222,18 +223,18 @@ internal fun AccountsPage(
     if (removing != null) {
         AlertDialog(
             onDismissRequest = { if (!busy) removingId = null },
-            title = { Text("移除账号") },
-            text = { Text("移除「${removing.name}」？") },
+            title = { Text(Messages.removeAccount) },
+            text = { Text(Messages.confirmAccountRemoval(removing.name)) },
             confirmButton = {
                 Button(
                     enabled = !busy,
-                    onClick = { onRemove(removing.id) { removingId = null } }) { Text("移除") }
+                    onClick = { onRemove(removing.id) { removingId = null } }) { Text(Messages.remove) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { removingId = null },
                     enabled = !busy
-                ) { Text("取消") }
+                ) { Text(Messages.cancel) }
             },
         )
     }

@@ -10,6 +10,7 @@ import android.app.ActivityManager
 import android.content.Context
 import java.io.File
 import java.io.IOException
+import org.anmican.launcher.Messages
 
 /** Android RAM and Linux swap readings in MiB. */
 object DeviceMemory {
@@ -25,7 +26,7 @@ object DeviceMemory {
         val info = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(info)
         val total = toMiB(info.totalMem)
-        require(total > 0) { "无法获取有效的设备总内存" }
+        require(total > 0) { Messages.cannotDetermineTotalDeviceMemory }
         return Ram(
             total,
             toMiB(info.availMem).coerceAtMost(total),

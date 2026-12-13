@@ -9,6 +9,7 @@ package org.anmican.launcher.version
 import android.os.Environment
 import java.nio.file.Files
 import java.nio.file.Path
+import org.anmican.launcher.Messages
 
 internal data class GameDirectory(val root: Path, val versions: Path) {
     fun manager() = InstanceManager(root, versions)
@@ -17,7 +18,7 @@ internal data class GameDirectory(val root: Path, val versions: Path) {
         for (dir in listOf(root, versions)) {
             Files.createDirectories(dir)
             check(Files.isDirectory(dir) && Files.isReadable(dir) && Files.isWritable(dir)) {
-                "游戏目录不可读写：$dir"
+                Messages.gameDirectoryNotReadableOrWritable(dir)
             }
         }
     }
@@ -27,9 +28,9 @@ internal data class GameDirectory(val root: Path, val versions: Path) {
 
         fun resolve(context: android.content.Context, configured: String?): GameDirectory {
             val root =
-                checkNotNull(context.getExternalFilesDir(null)) { "应用外部存储不可用" }.toPath()
+                checkNotNull(context.getExternalFilesDir(null)) { Messages.externalAppStorageUnavailable }.toPath()
             if (!configured.isNullOrBlank()) {
-                check(Environment.isExternalStorageManager()) { "自定义实例目录需要所有文件访问权限" }
+                check(Environment.isExternalStorageManager()) { Messages.customFolderPermissionRequired }
             }
             return layout(root, configured)
         }
@@ -37,10 +38,10 @@ internal data class GameDirectory(val root: Path, val versions: Path) {
         fun layout(root: Path, configured: String?): GameDirectory {
             if (configured.isNullOrBlank()) return GameDirectory(root, root.resolve("versions"))
             val path = Path.of(configured)
-            require(path.isAbsolute) { "实例目录必须是绝对路径" }
+            require(path.isAbsolute) { Messages.instanceFolderPathMustBeAbsolute }
             val custom = path.toFile().canonicalFile.toPath()
             val app = root.toFile().canonicalFile.toPath()
-            require(!app.startsWith(custom) && !custom.startsWith(app)) { "请选择应用目录以外的独立实例目录" }
+            require(!app.startsWith(custom) && !custom.startsWith(app)) { Messages.instanceFolderInsideApp }
             return GameDirectory(root, custom)
         }
     }

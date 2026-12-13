@@ -6,9 +6,10 @@
 
 package org.anmican.launcher.version
 
-import org.anmican.launcher.utils.FileLease
 import java.nio.file.Path
 import java.security.MessageDigest
+import org.anmican.launcher.Messages
+import org.anmican.launcher.utils.FileLease
 
 // Keep the lock path compatible across launcher versions.
 internal fun acquireInstanceLock(noBackupDir: Path, id: String): FileLease {
@@ -17,6 +18,6 @@ internal fun acquireInstanceLock(noBackupDir: Path, id: String): FileLease {
     return FileLease.acquire(
         noBackupDir.resolve("component-locks").resolve(key),
         shared = false,
-        busyMessage = "此实例正在准备启动或管理中，请稍后重试。"
+        busyMessage = Messages.instanceBusyTryAgainLater
     )
 }

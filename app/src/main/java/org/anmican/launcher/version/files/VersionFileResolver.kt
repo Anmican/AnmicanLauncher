@@ -6,10 +6,11 @@
 
 package org.anmican.launcher.version.files
 
+import java.nio.file.Path
 import kotlinx.serialization.json.JsonObject
+import org.anmican.launcher.Messages
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
-import java.nio.file.Path
 
 /** Resolves the files shared by the launcher and resource preparation without disk I/O. */
 internal object VersionFileResolver {
@@ -57,7 +58,7 @@ internal object VersionFileResolver {
                     ),
                 )
             } else if (!includeAssets) {
-                onLog("[skip] assets/indexes/${index.id}.json（未开启 assets 下载）")
+                onLog(Messages.skippedAssetIndex(index.id))
             }
         }
         version.logging?.client?.file?.let { log ->
@@ -89,8 +90,8 @@ internal object VersionFileResolver {
         val notes = mutableListOf<String>()
         val groups = version.resolveLibraries(context, notes)
         onLog(
-            "规则画像：${context.label}（os=${context.osName}, arch=${context.osArch}" +
-                    (context.osVersion?.let { ", version=$it" } ?: "") + "）")
+            Messages.ruleProfileOsArch(context.label, context.osName, context.osArch) +
+                    (context.osVersion?.let { ", version=$it" } ?: "") + ")")
         notes.forEach(onLog)
         val substitutions = mutableSetOf<String>()
         val linux = groups.linux.filterNot { entry ->
@@ -101,7 +102,7 @@ internal object VersionFileResolver {
                         "natives-",
                         ignoreCase = true
                     ) || linuxNativeClassifier.matches(classifier))
-            if (useLauncherNative && substitutions.add(name)) onLog("[native] 使用启动器提供的原生组件：$name")
+            if (useLauncherNative && substitutions.add(name)) onLog(Messages.nativeUsingBundledNativeComponents(name))
             useLauncherNative
         }
         val files = linkedMapOf<Path, VersionJson.Library>()
@@ -126,7 +127,7 @@ internal object VersionFileResolver {
 
     private fun relativePath(path: String): Path {
         val destination = Path.of(path).normalize()
-        require(!destination.isAbsolute && !destination.startsWith("..")) { "文件路径越出游戏目录：$path" }
+        require(!destination.isAbsolute && !destination.startsWith("..")) { Messages.pathOutsideGameDirectory(path) }
         return destination
     }
 
@@ -137,14 +138,14 @@ internal object VersionFileResolver {
     ): List<VersionFile> {
         val objects = index.objects.orEmpty()
         if (objects.isEmpty()) {
-            notes?.add("asset index 里没有 objects 字段")
+            notes?.add(Messages.assetIndexLacksObjectsField)
             return emptyList()
         }
         val seen = HashMap<String, VersionFile>(objects.size)
         for ((name, obj) in objects) {
             val hash = obj.hash
             if (hash == null || hash.length < 2) {
-                notes?.add("asset object $name 没有可用的 hash，已跳过")
+                notes?.add(Messages.skippingAssetWithNoValidHash(name))
                 continue
             }
             if (seen.containsKey(hash)) continue

@@ -7,6 +7,10 @@
 package org.anmican.launcher.ui.settings
 
 import android.app.Application
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
@@ -60,10 +64,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
-import org.anmican.launcher.download.DownloadSource
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
+import org.anmican.launcher.components.vulkan.VulkanComponentManager
+import org.anmican.launcher.download.DownloadSource
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.SettingsData
@@ -71,11 +77,17 @@ import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.version.GameDirectory
-import org.anmican.launcher.components.vulkan.VulkanComponentManager
 
-internal enum class SettingsCategory(val title: String) {
-    Game("全局游戏设置"), Controls("控制布局"), Java("Java 运行时"), Vulkan("Vulkan 驱动"),
-    Natives("游戏原生库"), Settings("启动器设置"), About("关于")
+internal enum class SettingsCategory(private val titleProvider: () -> String) {
+    Game({ Messages.globalGameSettings }),
+    Controls({ Messages.controlLayouts }),
+    Java({ Messages.javaRuntime }),
+    Vulkan({ Messages.vulkanDrivers }),
+    Natives({ Messages.nativeLibraries }),
+    Settings({ Messages.launcherSettings }),
+    About({ Messages.about });
+
+    val title get() = titleProvider()
 }
 
 @Composable
@@ -129,15 +141,15 @@ internal fun SettingsPage(
                     FilledTonalButton(onClick = onImport, enabled = loaded && !busy) {
                         Icon(painterResource(R.drawable.ic_import), null)
                         Spacer(Modifier.width(6.dp))
-                        Text("导入")
+                        Text(Messages.importLabel)
                     }
                 } else {
                     FilledTonalIconButton(onClick = onImport, enabled = loaded && !busy) {
-                        Icon(painterResource(R.drawable.ic_import), "导入")
+                        Icon(painterResource(R.drawable.ic_import), Messages.importLabel)
                     }
                 }
                 IconButton(onClick = onRefresh, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_refresh), "刷新文件状态")
+                    Icon(painterResource(R.drawable.ic_refresh), Messages.refreshFileStatus)
                 }
             }
         } else {
@@ -286,18 +298,18 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
         val root = LocalContext.current.getExternalFilesDir(null)?.toPath()
         val current = saved.version.gameDirectory.orEmpty()
         var path by rememberSaveable(current) { mutableStateOf(current) }
-        val error = if (root == null) "应用外部存储不可用" else runCatching {
+        val error = if (root == null) Messages.externalAppStorageUnavailable else runCatching {
             GameDirectory.layout(root, path.trim())
         }.exceptionOrNull()?.message
 
         Panel {
-            Text("实例目录", style = MaterialTheme.typography.titleMedium)
+            Text(Messages.instanceFolder, style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = path,
                 onValueChange = { path = it },
                 singleLine = true,
-                label = { Text("实例目录（留空使用应用专属目录）") },
-                supportingText = { Text(error ?: "默认位置：$root/versions") },
+                label = { Text(Messages.instanceFolderHint) },
+                supportingText = { Text(error ?: Messages.defaultInstancePath(root)) },
                 isError = error != null,
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {
@@ -313,11 +325,11 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                                 )
                             }
                         }
-                    }) { Text("保存") }
+                    }) { Text(Messages.save) }
                 },
             )
             Text(
-                "自定义路径直接存放实例，切换不会移动文件。依赖库与资源始终保存在应用目录。卸载会删除默认目录内的存档。",
+                Messages.instanceFolderWarning,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -334,12 +346,12 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "自定义实例目录",
+                            Messages.customInstanceFolder,
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            "授予所有文件访问权限",
+                            Messages.allowAllFilesAccess,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -349,13 +361,13 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
         }
         Panel {
             val runtimeState by RuntimeGameSettings.data.collectAsState(initial = null)
-            Text("快速上手与排查", style = MaterialTheme.typography.titleMedium)
+            Text(Messages.quickStartAndTroubleshooting, style = MaterialTheme.typography.titleMedium)
             Text(
                 buildString {
-                    appendLine("1. 版本与账号：在「版本库」安装游戏（支持原版、Fabric 与 NeoForge，MC 26.3+），在首页添加离线或微软账号。国内下载慢可在「启动器设置」切换 BMCLAPI。")
-                    appendLine("2. 环境检测：首次使用需在「Java 运行时」与「Vulkan 驱动」中检测并选中可用项；若系统驱动异常，可使用带 Turnip 的安装包或导入外部驱动。")
-                    appendLine("3. 画面与触控：如画面被挖孔/圆角遮挡，可在「全局游戏设置 → 游戏画面」微调留白；进游戏后点触控设置按钮可调灵敏度与查看手势说明。")
-                    append("4. 日志与存档：游戏日志位于实例目录的 logs/latest.log 与 crash-reports/。默认实例目录随卸载清除，重要存档建议配置自定义实例目录。")
+                    appendLine(Messages.quickStartAccounts)
+                    appendLine(Messages.quickStartEnvironment)
+                    appendLine(Messages.quickStartTouch)
+                    append(Messages.quickStartLogs)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -371,7 +383,7 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                     }
                 },
             ) {
-                Text(if (alreadyReset) "已重置：下次启动游戏时将重新显示触控引导" else "重置游戏内触控引导")
+                Text(if (alreadyReset) Messages.tutorialReset else Messages.resetTouchTutorial)
             }
         }
         Panel {
@@ -389,18 +401,40 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
 }
 
 @Composable
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun LauncherLanguageSettings() {
+    val manager = LocalContext.current.getSystemService(LocaleManager::class.java) ?: return
+    var selected by remember(manager) { mutableStateOf(manager.applicationLocales.get(0)?.language.orEmpty()) }
+    Panel {
+        Text(Messages.launcherLanguage, style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("" to Messages.followSystem, "en" to "English", "zh-CN" to "简体中文").forEach { (tag, label) ->
+                FilterChip(
+                    selected = selected == tag.substringBefore('-'),
+                    onClick = {
+                        manager.applicationLocales = LocaleList.forLanguageTags(tag)
+                        selected = tag.substringBefore('-')
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LanguageSettings() {
     Panel {
         val scope = LocalLifecycleOwner.current.lifecycleScope
         val saved = loadedSettings() ?: return@Panel
         var draft by rememberSaveable { mutableStateOf<String?>(null) }
-        Text("自动填写游戏选项", style = MaterialTheme.typography.titleMedium)
+        Text(Messages.fillInGameOptions, style = MaterialTheme.typography.titleMedium)
         Text(
-            "安装或修复时只追加 options.txt 中缺失的选项。已有空值也会保留，关闭开关后不写入对应选项。",
+            Messages.fillGameOptionsHint,
             style = MaterialTheme.typography.bodySmall,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("游戏语言", Modifier.weight(1f))
+            Text(Messages.gameLanguage, Modifier.weight(1f))
             Switch(saved.version.autoFillLanguage, { enabled ->
                 scope.launch {
                     Settings.updateData {
@@ -435,18 +469,18 @@ private fun LanguageSettings() {
                                 }
                             }
                             draft = null
-                        }) { Text("保存") }
+                        }) { Text(Messages.save) }
                     }
                 },
-                label = { Text("游戏语言代码") },
-                supportingText = { Text(if (valid) "例如 zh_cn，留空时不写入语言" else "仅支持字母、数字和下划线") },
+                label = { Text(Messages.gameLanguageCode) },
+                supportingText = { Text(if (valid) Messages.languageCodeHint else Messages.invalidLanguageCharacters) },
                 singleLine = true,
                 isError = !valid,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("启用全屏", Modifier.weight(1f))
+            Text(Messages.enableFullscreen, Modifier.weight(1f))
             Switch(saved.version.autoFillFullscreen, { enabled ->
                 scope.launch {
                     Settings.updateData {
@@ -465,7 +499,7 @@ private fun LanguageSettings() {
 @Composable
 private fun loadedSettings(): SettingsData? {
     val saved by Settings.data.collectAsStateWithLifecycle(initialValue = null)
-    if (saved == null) Text("正在加载设置…")
+    if (saved == null) Text(Messages.loadingSettings)
     return saved
 }
 
@@ -479,15 +513,18 @@ internal fun DownloadSourceSettings() {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            LauncherLanguageSettings()
+        }
         Panel {
-            Text("下载源设置", style = MaterialTheme.typography.titleMedium)
+            Text(Messages.downloadSources, style = MaterialTheme.typography.titleMedium)
             Text(
-                "使用默认会保留原始下载链接。修改后在下一批需要下载的文件上生效；版本列表不会自动刷新。",
+                Messages.downloadSourceHint,
                 style = MaterialTheme.typography.bodySmall,
             )
             val entries: List<Triple<String, DownloadSource, (DownloadSource) -> Unit>> = listOf(
                 Triple(
-                    "游戏本体",
+                    Messages.baseGame,
                     state.download.game
                 ) { source ->
                     scope.launch {

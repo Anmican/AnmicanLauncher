@@ -78,15 +78,16 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
 import org.anmican.launcher.ui.theme.success
 import org.anmican.launcher.utils.ScreenEdges
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 internal fun LauncherScaffold(
@@ -135,7 +136,7 @@ internal fun LauncherScaffold(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (canGoBack) IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), "返回")
+                    Icon(painterResource(R.drawable.ic_arrow_back), Messages.back)
                 }
                 Box(Modifier.weight(1f)) {
                     if (title.isNotEmpty()) Crossfade(title, label = "page title") {
@@ -145,7 +146,7 @@ internal fun LauncherScaffold(
                         )
                     }
                 }
-                FloatingControl("后台任务", onTasks) { TaskStatusIcon(tasks) }
+                FloatingControl(Messages.backgroundTasks, onTasks) { TaskStatusIcon(tasks) }
                 Spacer(Modifier.width(8.dp))
                 FloatingMenu(page, labels, onNavigate)
             }
@@ -168,7 +169,7 @@ internal fun LauncherScaffold(
                     .clickable(
                         interactionSource = null,
                         indication = null,
-                        onClickLabel = "关闭任务"
+                        onClickLabel = Messages.dismissTask
                     ) {
                         onCloseTasks()
                     })
@@ -207,7 +208,7 @@ internal fun LauncherScaffold(
                             }
                         }
                     )
-                    .semantics { paneTitle = "后台任务" },
+                    .semantics { paneTitle = Messages.backgroundTasks },
                 shape = MaterialTheme.shapes.extraLarge
             ) {
                 Box(Modifier.padding(16.dp)) { taskContent() }
@@ -377,16 +378,16 @@ internal fun TaskStatusIcon(tasks: List<TaskSnapshot>) {
             else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
         } else if (active.isNotEmpty()) Icon(
             painterResource(R.drawable.ic_list_alt),
-            "有任务待确认"
+            Messages.confirmationNeeded
         ) else if (failed) Icon(
             painterResource(R.drawable.ic_warning),
-            "任务失败",
+            Messages.taskFailed,
             tint = MaterialTheme.colorScheme.error
         )
         else if (tasks.any { it.state is TaskState.Succeeded })
             Icon(
                 painterResource(R.drawable.ic_check),
-                "任务完成",
+                Messages.taskComplete,
                 tint = MaterialTheme.colorScheme.success
             )
         else Icon(painterResource(R.drawable.ic_list_alt), contentDescription = null)

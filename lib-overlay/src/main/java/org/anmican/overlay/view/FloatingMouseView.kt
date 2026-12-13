@@ -17,11 +17,12 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import kotlin.math.roundToInt
+import org.anmican.overlay.Messages
 import org.anmican.overlay.input.MouseButton
 import org.anmican.overlay.math.FloatingMouseController
 import org.anmican.overlay.math.FloatingMouseEvent
 import org.anmican.overlay.math.FloatingMouseMetrics
-import kotlin.math.roundToInt
 
 /**
  * Menu-only floating virtual mouse body: collapsed draggable ball
@@ -106,9 +107,8 @@ class FloatingMouseView(
         bottomCornerPx, bottomCornerPx,
     )
 
-    private val isChinese = context.resources.configuration.locales[0].language == "zh"
-    private val leftLabel = if (isChinese) "左" else "L"
-    private val rightLabel = if (isChinese) "右" else "R"
+    private val leftLabel = Messages.leftLabel
+    private val rightLabel = Messages.rightLabel
 
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var lastReportedExpanded = false
@@ -116,7 +116,7 @@ class FloatingMouseView(
     init {
         isFocusable = false
         isFocusableInTouchMode = false
-        contentDescription = if (isChinese) "悬浮鼠标" else "Floating Mouse"
+        contentDescription = Messages.floatingMouse
     }
 
     fun updateBounds(

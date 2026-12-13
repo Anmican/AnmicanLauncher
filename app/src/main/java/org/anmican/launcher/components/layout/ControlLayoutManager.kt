@@ -9,6 +9,7 @@ package org.anmican.launcher.components.layout
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.Messages
 import org.anmican.launcher.settings.RuntimeGameSettings
-import java.io.ByteArrayOutputStream
 
 internal data class ControlLayoutUiState(
     val loaded: Boolean = false,
@@ -82,7 +83,7 @@ internal class ControlLayoutManager private constructor(
             it.copy(
                 loaded = true,
                 layouts = refreshed,
-                message = "已导入布局「${imported.displayName}」",
+                message = Messages.importedLayout(imported.displayName),
             )
         }
     }
@@ -101,7 +102,7 @@ internal class ControlLayoutManager private constructor(
             it.copy(
                 loaded = true,
                 layouts = refreshed,
-                message = "已重命名为「${updated.displayName}」",
+                message = Messages.renamedTo(updated.displayName),
             )
         }
     }
@@ -119,7 +120,7 @@ internal class ControlLayoutManager private constructor(
             it.copy(
                 loaded = true,
                 layouts = refreshed,
-                message = "已删除布局",
+                message = Messages.layoutDeleted,
             )
         }
     }
@@ -129,10 +130,10 @@ internal class ControlLayoutManager private constructor(
     fun export(id: String, uri: Uri, format: ExportFormat) = runOperation(clearMessage = true) {
         withContext(Dispatchers.IO) {
             val stream = app.contentResolver.openOutputStream(uri)
-                ?: error("无法写入所选文件位置")
+                ?: error(Messages.cannotWriteToSelectedLocation)
             stream.use { storage.exportTo(id, it) }
         }
-        val label = if (format == ExportFormat.ZIP) "已导出 ZIP 布局包" else "已导出 JSON 布局"
+        val label = if (format == ExportFormat.ZIP) Messages.layoutZipExported else Messages.layoutJsonExported
         mutableState.update { it.copy(message = label) }
     }
 
@@ -153,7 +154,7 @@ internal class ControlLayoutManager private constructor(
                 throw cancelled
             } catch (error: Exception) {
                 mutableState.update {
-                    it.copy(message = error.message ?: "操作失败")
+                    it.copy(message = error.message ?: Messages.operationFailed)
                 }
             } finally {
                 mutableState.update { it.copy(busy = false) }
@@ -170,7 +171,7 @@ internal class ControlLayoutManager private constructor(
 
     private fun readBoundedBytes(uri: Uri): ByteArray {
         val stream = app.contentResolver.openInputStream(uri)
-            ?: error("无法读取所选文件")
+            ?: error(Messages.cannotReadSelectedFile)
         stream.use { input ->
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -180,7 +181,7 @@ internal class ControlLayoutManager private constructor(
                 if (read < 0) break
                 total += read
                 if (total > MAX_ZIP_BYTES) {
-                    throw IllegalArgumentException("文件过大，最大支持 16 MiB")
+                    throw IllegalArgumentException(Messages.fileExceeds16Mib)
                 }
                 out.write(buffer, 0, read)
             }

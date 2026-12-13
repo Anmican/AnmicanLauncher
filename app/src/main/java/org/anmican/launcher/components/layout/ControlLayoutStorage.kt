@@ -8,11 +8,6 @@ package org.anmican.launcher.components.layout
 
 import android.content.Context
 import android.content.res.AssetManager
-import kotlinx.serialization.SerializationException
-import org.anmican.overlay.io.LayoutResourcePath
-import org.anmican.overlay.model.ControlLayout
-import org.anmican.overlay.model.ControlLayoutSerializer
-import org.anmican.overlay.model.DefaultOverlayLayout
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -27,6 +22,12 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.serialization.SerializationException
+import org.anmican.launcher.Messages
+import org.anmican.overlay.io.LayoutResourcePath
+import org.anmican.overlay.model.ControlLayout
+import org.anmican.overlay.model.ControlLayoutSerializer
+import org.anmican.overlay.model.DefaultOverlayLayout
 
 internal const val BUILTIN_LAYOUT_ID = "builtin-default"
 internal const val MAX_JSON_BYTES = 4 * 1024 * 1024
@@ -109,7 +110,7 @@ internal class ControlLayoutStorage(
         if (isZipArchive(rawBytes)) readZip(rawBytes).first else readJson(rawBytes)
 
     private fun readJson(rawBytes: ByteArray): ControlLayout {
-        require(rawBytes.size <= MAX_JSON_BYTES) { "JSON 文件过大，最大支持 4 MiB" }
+        require(rawBytes.size <= MAX_JSON_BYTES) { Messages.jsonExceeds4Mib }
         return decodeLayoutOrThrow(rawBytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
     }
 
@@ -124,7 +125,7 @@ internal class ControlLayoutStorage(
         ensureRootDir()
         val stagingDir = File(rootDir, ".staging-${UUID.randomUUID()}")
         try {
-            check(stagingDir.mkdirs()) { "无法创建临时布局目录" }
+            check(stagingDir.mkdirs()) { Messages.cannotCreateTemporaryLayoutDirectory }
             File(stagingDir, "layout.json").writeBytes(rawBytes)
             val targetDir = File(rootDir, folderName)
             moveDirectory(stagingDir.toPath(), targetDir.toPath())
@@ -136,7 +137,7 @@ internal class ControlLayoutStorage(
     }
 
     private fun readZip(rawBytes: ByteArray): Pair<ControlLayout, Map<List<String>, ByteArray>> {
-        require(rawBytes.size <= MAX_ZIP_BYTES) { "ZIP 压缩包过大，最大支持 16 MiB" }
+        require(rawBytes.size <= MAX_ZIP_BYTES) { Messages.zipExceeds16Mib }
         val rawEntries = LinkedHashMap<List<String>, ByteArray>()
         var totalUncompressed = 0L
         var entryCount = 0
@@ -145,33 +146,33 @@ internal class ControlLayoutStorage(
             val buffer = ByteArray(8192)
             while (true) {
                 val entry: ZipEntry = zis.nextEntry ?: break
-                require(++entryCount <= MAX_ZIP_ENTRIES) { "压缩包内条目过多（最多 $MAX_ZIP_ENTRIES 个）" }
+                require(++entryCount <= MAX_ZIP_ENTRIES) { Messages.archiveExceedsEntries(MAX_ZIP_ENTRIES) }
                 val rawEntryName = entry.name
                 val segments = if (entry.isDirectory) null else
                     LayoutResourcePath.normalizeRelativePath(rawEntryName)
-                        ?: throw IllegalArgumentException("压缩包包含非法路径：$rawEntryName")
+                        ?: throw IllegalArgumentException(Messages.invalidArchivePath(rawEntryName))
                 val out = if (segments != null && !isIgnoredArchiveMetadata(segments)) ByteArrayOutputStream() else null
                 while (true) {
                     val read = zis.read(buffer)
                     if (read < 0) break
                     totalUncompressed += read
-                    require(totalUncompressed <= MAX_UNZIPPED_BYTES) { "解压后总大小超过 32 MiB 上限" }
+                    require(totalUncompressed <= MAX_UNZIPPED_BYTES) { Messages.unpackedSizeExceeds32Mib }
                     out?.write(buffer, 0, read)
                 }
                 zis.closeEntry()
                 if (segments != null && out != null) {
-                    require(!rawEntries.containsKey(segments)) { "压缩包内存在重复路径：$rawEntryName" }
+                    require(!rawEntries.containsKey(segments)) { Messages.duplicateArchivePath(rawEntryName) }
                     rawEntries[segments] = out.toByteArray()
                 }
             }
         }
 
-        require(rawEntries.isNotEmpty()) { "压缩包为空" }
+        require(rawEntries.isNotEmpty()) { Messages.emptyArchive }
         val unwrapped = unwrapSingleRootFolder(rawEntries)
         val mainEntry = findRootMainJsonEntry(unwrapped.keys)
-            ?: throw IllegalArgumentException("压缩包根目录缺少唯一的主布局 JSON（layout.json）")
+            ?: throw IllegalArgumentException(Messages.layoutRootInvalid)
         val mainBytes = unwrapped.getValue(mainEntry)
-        require(mainBytes.size <= MAX_JSON_BYTES) { "主布局 JSON 过大，最大支持 4 MiB" }
+        require(mainBytes.size <= MAX_JSON_BYTES) { Messages.mainLayoutJsonExceeds4Mib }
         return readJson(mainBytes) to unwrapped
     }
 
@@ -185,7 +186,7 @@ internal class ControlLayoutStorage(
         ensureRootDir()
         val stagingDir = File(rootDir, ".staging-${UUID.randomUUID()}")
         try {
-            check(stagingDir.mkdirs()) { "无法创建临时布局目录" }
+            check(stagingDir.mkdirs()) { Messages.cannotCreateTemporaryLayoutDirectory }
             for ((segments, content) in unwrapped) {
                 var target = stagingDir.toPath()
                 for (segment in segments) {
@@ -210,13 +211,13 @@ internal class ControlLayoutStorage(
     ): StoredControlLayout {
         val currentDir = requireImportedDir(id)
         val sanitized = sanitizeFolderName(newName)
-            ?: throw IllegalArgumentException("布局名称不能为空或包含非法字符")
+            ?: throw IllegalArgumentException(Messages.emptyOrInvalidLayoutName)
         if (sanitized == id) {
             return inspectDirectory(currentDir, locale)
         }
         val targetDir = File(rootDir, sanitized)
         require(!Files.exists(targetDir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-            "已存在名为「$sanitized」的布局"
+            Messages.layoutAlreadyExists(sanitized)
         }
         moveDirectory(currentDir.toPath(), targetDir.toPath())
         return inspectDirectory(targetDir, locale)
@@ -243,7 +244,7 @@ internal class ControlLayoutStorage(
         }
         val dir = requireImportedDir(id)
         val (mainJson, files) = collectDirectoryFilesNoFollow(dir)
-        require(mainJson != null) { "布局目录缺少有效的 JSON 文件" }
+        require(mainJson != null) { Messages.noValidJsonInLayoutDirectory }
         val isSingleJsonOnly = files.size == 1 && files[0].second.toPath() == mainJson.toPath()
         return if (isSingleJsonOnly) {
             ExportSpec(
@@ -267,7 +268,7 @@ internal class ControlLayoutStorage(
         }
         val dir = requireImportedDir(id)
         val (mainJson, files) = collectDirectoryFilesNoFollow(dir)
-        require(mainJson != null) { "布局目录缺少有效的 JSON 文件" }
+        require(mainJson != null) { Messages.noValidJsonInLayoutDirectory }
 
         val isSingleJsonOnly = files.size == 1 && files[0].second.toPath() == mainJson.toPath()
         if (isSingleJsonOnly) {
@@ -319,7 +320,7 @@ internal class ControlLayoutStorage(
         val layout = loadBuiltInLayout()
         return toStored(
             id = BUILTIN_LAYOUT_ID,
-            displayName = layout.info.name.resolve(locale).ifBlank { "内置默认布局" },
+            displayName = layout.info.name.resolve(locale).ifBlank { Messages.builtInDefaultLayout },
             layout = layout,
             resourceFileCount = DefaultOverlayLayout.DEFAULT_SVG_ICONS.size,
             builtIn = true,
@@ -381,7 +382,7 @@ internal class ControlLayoutStorage(
                 resourceFileCount = allFiles.size,
                 builtIn = false,
                 valid = false,
-                errorMessage = "未找到有效的主布局 JSON（layout.json）",
+                errorMessage = Messages.noValidLayoutJsonFound,
             )
         }
         val extraCount = (allFiles.size - 1).coerceAtLeast(0)
@@ -521,20 +522,20 @@ internal class ControlLayoutStorage(
     }
 
     private fun requireImportedDir(id: String): File {
-        require(isValidImportedId(id)) { "无效的布局标识" }
+        require(isValidImportedId(id)) { Messages.invalidLayoutId }
         val dir = File(rootDir, id)
         val p = dir.toPath()
         require(Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(p)) {
-            "布局目录不存在"
+            Messages.layoutDirectoryMissing
         }
         return dir
     }
 
     private fun ensureRootDir() {
         val rootPath = rootDir.toPath()
-        require(!Files.isSymbolicLink(rootPath)) { "控制布局根目录不能是符号链接" }
+        require(!Files.isSymbolicLink(rootPath)) { Messages.layoutRootIsSymlink }
         if (!rootDir.exists()) {
-            check(rootDir.mkdirs() || rootDir.isDirectory) { "无法创建控制布局目录" }
+            check(rootDir.mkdirs() || rootDir.isDirectory) { Messages.cannotCreateControlLayoutDirectory }
         }
     }
 
@@ -586,9 +587,9 @@ internal class ControlLayoutStorage(
     private fun friendlyParseError(error: Throwable): String {
         val msg = error.message.orEmpty()
         return when {
-            msg.contains("editorVersion", ignoreCase = true) -> "不支持的布局版本（当前仅支持 v12）"
-            error is SerializationException -> "不是有效的 v12 控制布局 JSON"
-            else -> msg.ifBlank { "不是有效的 v12 控制布局 JSON" }
+            msg.contains("editorVersion", ignoreCase = true) -> Messages.unsupportedLayoutVersion
+            error is SerializationException -> Messages.invalidV12ControlLayoutJson
+            else -> msg.ifBlank { Messages.invalidV12ControlLayoutJson }
         }
     }
 

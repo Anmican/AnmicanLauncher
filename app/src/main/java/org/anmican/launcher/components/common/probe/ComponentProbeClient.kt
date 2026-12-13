@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.common.probe
 
+import org.anmican.launcher.Messages
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -36,12 +37,12 @@ internal object ComponentProbeClient {
     suspend fun run(context: Context, request: ProbeRequest): JsonObject = try {
         mutex.withLock { execute(context, request) }
     } catch (error: Exception) {
-        if (error !is CancellationException) Log.e("ComponentProbe", "检测失败", error)
+        if (error !is CancellationException) Log.e("ComponentProbe", Messages.checkFailed, error)
         throw error
     }
 
     private suspend fun execute(context: Context, request: ProbeRequest): JsonObject {
-        check(!unavailable) { "上次检测进程未能退出，请重启启动器" }
+        check(!unavailable) { Messages.previousCheckStillRunning }
         return withContext(Dispatchers.Main.immediate) {
             val result = CompletableDeferred<JsonObject>()
             val died = CompletableDeferred<Unit>()
@@ -49,13 +50,13 @@ internal object ComponentProbeClient {
             var binder: IBinder? = null
             val death = IBinder.DeathRecipient {
                 died.complete(Unit)
-                result.completeExceptionally(IllegalStateException("检测进程意外退出"))
+                result.completeExceptionally(IllegalStateException(Messages.probeExited))
             }
             val reply = Messenger(Handler(Looper.getMainLooper()) { msg ->
                 if (msg.what == ComponentProbeService.RESULT) {
                     val response = msg.data.getString(ComponentProbeService.REPLY)
                     try {
-                        checkNotNull(response) { "组件检测失败" }
+                        checkNotNull(response) { Messages.probeFailure }
                         result.complete(Json.decodeFromString<JsonObject>(response))
                     } catch (error: Exception) {
                         result.completeExceptionally(error)
@@ -93,7 +94,7 @@ internal object ComponentProbeClient {
                 }
 
                 override fun onNullBinding(name: ComponentName) {
-                    result.completeExceptionally(IllegalStateException("无法连接检测进程"))
+                    result.completeExceptionally(IllegalStateException(Messages.cannotConnectToCheckProcess))
                 }
             }
             val bound = context.bindService(
@@ -101,9 +102,9 @@ internal object ComponentProbeClient {
                 connection,
                 Context.BIND_AUTO_CREATE
             )
-            check(bound) { "无法启动检测进程" }
+            check(bound) { Messages.cannotStartCheckProcess }
             try {
-                withTimeoutOrNull(90_000.milliseconds) { result.await() } ?: error("检测超时（90 秒）")
+                withTimeoutOrNull(90_000.milliseconds) { result.await() } ?: error(Messages.checkTimedOut90Seconds)
             } finally {
                 withContext(NonCancellable) {
                     runCatching {
@@ -114,7 +115,7 @@ internal object ComponentProbeClient {
                     // Do not start another probe until the previous native process has exited.
                     if (binder != null && withTimeoutOrNull(10_000.milliseconds) { died.await(); true } != true) {
                         unavailable = true
-                        error("检测进程未能退出，请重启启动器后重试")
+                        error(Messages.checkStillRunning)
                     }
                     runCatching { binder?.unlinkToDeath(death, 0) }
                 }

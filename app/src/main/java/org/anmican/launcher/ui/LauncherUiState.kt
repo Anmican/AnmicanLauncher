@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.ui
 
+import org.anmican.launcher.Messages
 import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.files.ResourceVerificationIssue
 
@@ -24,7 +25,7 @@ sealed interface LaunchError {
     ) : LaunchError
 
     data class NativePackages(val requirements: List<String>) : LaunchError {
-        override val summary = "缺少适配的 Android 原生库"
+        override val summary = Messages.missingNativeLibrariesTitle
     }
 }
 

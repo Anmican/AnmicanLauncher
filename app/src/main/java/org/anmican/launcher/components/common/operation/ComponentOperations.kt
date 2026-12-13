@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.common.operation
 
+import org.anmican.launcher.Messages
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -25,16 +26,16 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
         selectAfter: Boolean,
         probe: suspend () -> JsonObject,
     ) {
-        check(checked.operation == null) { "组件有未完成的操作" }
+        check(checked.operation == null) { Messages.pendingComponentOperation }
         if (checked.files == FileState.MISSING) {
             store.replace(checked)
-            error(checked.fileProblem ?: "组件文件缺失")
+            error(checked.fileProblem ?: Messages.componentMissing)
         }
         val untested = checked.copy(probe = null)
         store.replace(untested.copy(operation = ComponentOperation.CHECKING))
         try {
             val result = ProbeRecord(environment, probe())
-            check(checked.details.isProbeCurrent(result)) { "检测结果无效" }
+            check(checked.details.isProbeCurrent(result)) { Messages.invalidProbe }
             store.replace(checked.copy(probe = result))
         } catch (error: Throwable) {
             try {
@@ -67,7 +68,7 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
         store.replace(record.copy(operation = ComponentOperation.IMPORTING))
         try {
             val installed = writeAndInspect()
-            check(installed.files != FileState.MISSING) { installed.fileProblem ?: "组件文件缺失" }
+            check(installed.files != FileState.MISSING) { installed.fileProblem ?: Messages.componentMissing }
             store.replace(installed.copy(operation = null))
         } catch (error: Throwable) {
             withContext(NonCancellable) {

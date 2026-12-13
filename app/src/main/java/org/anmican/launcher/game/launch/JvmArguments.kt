@@ -6,11 +6,12 @@
 
 package org.anmican.launcher.game.launch
 
+import java.nio.file.Path
+import org.anmican.launcher.Messages
 import org.anmican.launcher.components.natives.RuntimeNativeLibraries
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
-import java.nio.file.Path
 
 object JvmArguments {
 
@@ -68,12 +69,12 @@ object JvmArguments {
         addAll(arguments)
         if (arguments.none { it.contains("-Djava.library.path=") }) {
             add("-Djava.library.path=$nativesDir")
-            notes += "version json 没有给 -Djava.library.path，已按 $nativesDir 补上"
+            notes += Messages.libraryPathFallback(nativesDir)
         }
         if (arguments.none { it == "-cp" || it.startsWith("-cp=") || it == "-classpath" }) {
             add("-cp")
             add(classpath)
-            notes += "version json 没有给 -cp，已按 classpath 补上"
+            notes += Messages.classpathFallback
         }
         if (modulePath != null) {
             add("--module-path")
@@ -82,7 +83,7 @@ object JvmArguments {
                 add("--add-modules")
                 add(it)
             }
-            notes += "以模块路径启动：--module-path $modulePath" +
+            notes += Messages.modulePath(modulePath) +
                     (addModules?.let { " --add-modules $it" } ?: "")
         }
     }
@@ -119,7 +120,7 @@ object JvmArguments {
      */
     fun parseCustomArgs(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
-        require('\u0000' !in raw) { "自定义 JVM 参数不能包含空字符" }
+        require('\u0000' !in raw) { Messages.jvmArgumentsCannotContainNullCharacters }
 
         val result = mutableListOf<String>()
         val current = StringBuilder()
@@ -171,7 +172,7 @@ object JvmArguments {
             i++
         }
 
-        require(quote == null) { "自定义 JVM 参数存在未闭合的引号" }
+        require(quote == null) { Messages.unclosedQuoteInJvmArguments }
         if (hasToken) {
             result += current.toString()
         }

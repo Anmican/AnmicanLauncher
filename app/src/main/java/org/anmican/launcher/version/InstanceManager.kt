@@ -6,14 +6,15 @@
 
 package org.anmican.launcher.version
 
-import kotlinx.coroutines.CancellationException
-import org.anmican.launcher.settings.InstanceSettings
-import org.anmican.launcher.version.metadata.SupportedVersions
-import org.anmican.launcher.download.Sha1
-import org.anmican.launcher.version.metadata.VersionJson
-import org.anmican.launcher.version.metadata.VersionManifest
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.coroutines.CancellationException
+import org.anmican.launcher.Messages
+import org.anmican.launcher.download.Sha1
+import org.anmican.launcher.settings.InstanceSettings
+import org.anmican.launcher.version.metadata.SupportedVersions
+import org.anmican.launcher.version.metadata.VersionJson
+import org.anmican.launcher.version.metadata.VersionManifest
 
 /** Resolve the configured root once per operation. Callers identify instances only by ID. */
 class InstanceManager(
@@ -39,7 +40,7 @@ class InstanceManager(
         val validation = runCatching {
             instance.metadataError?.let { throw it }
             checkNotNull(version) {
-                if (Files.notExists(instance.jsonPath)) "缺少版本 JSON" else "无法读取版本 JSON"
+                if (Files.notExists(instance.jsonPath)) Messages.missingVersionJson else Messages.cannotReadVersionJson
             }.validate()
         }
         return InstalledInstance(
@@ -152,7 +153,7 @@ class InstanceManager(
             if (old == name) return
             val source = instanceDir(old)
             val destination = availableInstanceDir(name)
-            check(Files.isDirectory(source)) { "版本目录不存在" }
+            check(Files.isDirectory(source)) { Messages.versionDirectoryMissing }
             val split = get(old).isSplit
             InstanceSettings.close(source)
             try {

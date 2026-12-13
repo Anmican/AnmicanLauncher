@@ -18,8 +18,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import org.anmican.overlay.model.OverlayTouchSettings
 import kotlin.math.roundToInt
+import org.anmican.overlay.Messages
+import org.anmican.overlay.model.OverlayTouchSettings
 
 /**
  * In-game/in-menu modal overlay panel for live touch-tuning without restarting the game.
@@ -85,21 +86,21 @@ internal class OverlaySettingsPanelView(
         }
 
         val titleView = TextView(context).apply {
-            text = "触控设置"
+            text = Messages.touchSettings
             textSize = 15f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
             isFocusable = false
         }
 
-        val resetChip = makeChip("恢复默认") {
+        val resetChip = makeChip(Messages.reset) {
             val defaults = OverlayTouchSettings()
             currentSettings = defaults
             syncControls()
             onPreview(defaults)
             onCommit(defaults)
         }
-        val closeChip = makeChip("关闭") { close() }
+        val closeChip = makeChip(Messages.close) { close() }
 
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -180,8 +181,8 @@ internal class OverlaySettingsPanelView(
         }
 
         val [lookRow, lookVal, lookBar] = buildSliderRow(
-            title = "视角灵敏度",
-            description = "单指滑动转动视角的速度（默认 100%，随屏幕密度自适应）。",
+            title = Messages.lookSensitivity,
+            description = Messages.sensitivityHint,
             maxSteps = OverlayTouchSettings.LOOK_STEPS,
             onStepChanged = { step, fromUser ->
                 if (!syncingUi && fromUser) {
@@ -198,8 +199,8 @@ internal class OverlaySettingsPanelView(
         lookSeekBar = lookBar
 
         val [holdRow, holdVal, holdBar] = buildSliderRow(
-            title = "长按判定时长",
-            description = "游戏中长按挖掘、菜单中长按触发右键的时间（默认 300 ms）。",
+            title = Messages.longPressDelay,
+            description = Messages.longPressHint,
             maxSteps = OverlayTouchSettings.HOLD_STEPS,
             onStepChanged = { step, fromUser ->
                 if (!syncingUi && fromUser) {
@@ -216,8 +217,8 @@ internal class OverlaySettingsPanelView(
         holdSeekBar = holdBar
 
         val [scrollRow, scrollVal, scrollBar] = buildSliderRow(
-            title = "菜单滚动速度",
-            description = "菜单中双指上下滑动列表的滚动速度（默认 100%）。",
+            title = Messages.scrollSpeed,
+            description = Messages.scrollSpeedHint,
             maxSteps = OverlayTouchSettings.SCROLL_STEPS,
             onStepChanged = { step, fromUser ->
                 if (!syncingUi && fromUser) {
@@ -235,9 +236,9 @@ internal class OverlaySettingsPanelView(
 
         val gestureGuideBody = TextView(context).apply {
             text = buildString {
-                appendLine("• 游戏中（视角锁定）：单指轻点＝右键使用/放置；单指滑动＝转视角；单指长按＝左键挖掘；双指左右滑＝切换快捷栏。")
-                appendLine("• 菜单与背包：单指轻点＝左键点击；单指滑动＝左键拖拽；单指长按＝右键；双指上下滑＝滚动列表。")
-                append("• 边走边挖请配合左侧摇杆或右侧「左键」按钮，避免第二根手指落在空白处打断长按。")
+                appendLine(Messages.worldGestures)
+                appendLine(Messages.menuGestures)
+                append(Messages.miningTip)
             }
             textSize = 11.5f
             setTextColor(0xD9FFFFFF.toInt())
@@ -252,14 +253,14 @@ internal class OverlaySettingsPanelView(
             isFocusable = false
         }
 
-        val gestureToggle = makeChip("手势说明 ▾") {
+        val gestureToggle = makeChip(Messages.gestures) {
             val showing = gestureGuideBody.visibility == VISIBLE
             gestureGuideBody.visibility = if (showing) GONE else VISIBLE
         }.apply {
             setOnClickListener {
                 val showing = gestureGuideBody.visibility == VISIBLE
                 gestureGuideBody.visibility = if (showing) GONE else VISIBLE
-                text = if (showing) "手势说明 ▾" else "手势说明 ▴"
+                text = if (showing) Messages.gestures else Messages.collapseGestures
             }
         }
 

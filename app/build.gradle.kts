@@ -120,3 +120,9 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.zstd.jni)
 }
+
+// Existing diagnostic assertions use Chinese. LanguageTest also exercises English and fallback.
+tasks.withType<Test>().configureEach {
+    systemProperty("user.language", "zh")
+    systemProperty("user.country", "CN")
+}

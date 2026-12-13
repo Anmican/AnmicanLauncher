@@ -22,7 +22,7 @@ object ProbeDriverImport {
      * 格式检查不代表依赖齐全或设备兼容；实际加载仍交给独立 probe 进程。
      */
     fun copy(input: InputStream, destination: File, direct: Boolean = false): String {
-        if (direct) require(!destination.exists()) { "目标驱动已存在" }
+        if (direct) require(!destination.exists()) { Messages.driverAlreadyExists }
         java.nio.file.Files.createDirectories(destination.parentFile!!.toPath())
         val part =
             if (direct) destination else File(destination.parentFile, destination.name + ".part")

@@ -23,8 +23,8 @@ object JvmProbe {
         options: List<String> = emptyList(),
     ): JvmProbeResult {
         val report = runtime.requireValid()
-        require(linkerNamespace != 0L) { "必须先创建 linker 命名空间" }
-        require(options.none { '\u0000' in it }) { "JVM 参数包含 NUL" }
+        require(linkerNamespace != 0L) { Messages.createLinkerNamespaceFirst }
+        require(options.none { '\u0000' in it }) { Messages.jvmArgumentContainsNul }
         Files.createDirectories(temporaryDirectory)
         processJvmUse.claim("probe " + runtime.home)
         val home = runtime.home.toAbsolutePath().normalize().toString()
@@ -63,16 +63,16 @@ object JvmProbe {
             if (status != 0) throw JvmFailure(
                 "java-version",
                 status,
-                text.ifBlank { "java -version 执行失败" })
+                text.ifBlank { Messages.javaVersionFailed })
             VERSION_LINE.find(text)?.groupValues?.get(1)
-                ?: throw JvmFailure("read-version", -1, "无法从 java -version 输出读取版本：$text")
+                ?: throw JvmFailure("read-version", -1, Messages.cannotParseJavaVersionOutput(text))
         } finally {
             Files.deleteIfExists(output)
         }
         val actual = javaMajorVersion(version)
         if (actual != report.info?.majorVersion) throw JvmFailure(
             "version", -1,
-            "实际 JVM 版本 $version 与 release 不一致"
+            Messages.jvmVersionDiffersFromRelease(version)
         )
         return JvmProbeResult(version)
     }

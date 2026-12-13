@@ -11,6 +11,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.APPEND
 import java.nio.file.StandardOpenOption.CREATE
 import java.util.Locale
+import org.anmican.launcher.Messages
 
 /** Append missing options during installation or repair. Empty values belong to the user. */
 object GameOptions {
@@ -184,7 +185,7 @@ object GameOptions {
 
     fun language(value: String): String =
         value.trim().lowercase(Locale.ROOT).also {
-            require(it.matches(Regex("[a-z0-9_]*"))) { "游戏语言应为语言代码，例如 zh_cn 或 en_us" }
+            require(it.matches(Regex("[a-z0-9_]*"))) { Messages.invalidGameLanguage }
         }
 
     fun ensureDefaults(

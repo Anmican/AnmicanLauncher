@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.jre
 
+import org.anmican.launcher.Messages
 import org.anmican.launcher.jre.JreArchive
 import org.anmican.launcher.jre.JreImage
 
@@ -19,7 +20,7 @@ import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
 
 internal class JreStorage(private val root: Path) {
     fun image(id: String): JreImage {
-        require(validId(id)) { "无效的 JRE 名称" }
+        require(validId(id)) { Messages.invalidJreName }
         return JreImage(root.resolve(id))
     }
 
@@ -32,7 +33,7 @@ internal class JreStorage(private val root: Path) {
     fun acquireForLaunch(image: JreImage, minimumJavaVersion: Int): AutoCloseable {
         val lease = acquireUse(image)
         try {
-            check(!Files.exists(image.home.resolve(".importing"))) { "JRE 导入未完成" }
+            check(!Files.exists(image.home.resolve(".importing"))) { Messages.jreImportIncomplete }
             image.requireLaunchable(minimumJavaVersion)
             return lease
         } catch (error: Throwable) {
@@ -49,7 +50,7 @@ internal class JreStorage(private val root: Path) {
         bundledArchiveEntries(assets.list("jre")).keys.toList()
 
     fun installBundled(assets: AssetManager, name: String, id: String, progress: (String) -> Unit) {
-        val assetPath = requireNotNull(bundledArchiveEntries(assets.list("jre"))[name]) { "未找到此内置 JRE" }
+        val assetPath = requireNotNull(bundledArchiveEntries(assets.list("jre"))[name]) { Messages.bundledJreNotFound }
         assets.open(assetPath).use { input ->
             importArchive(input, id, progress)
         }
@@ -64,7 +65,7 @@ internal class JreStorage(private val root: Path) {
             val name = path.fileName.toString()
             !name.startsWith('.') && !Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)
         }
-        check(occupied.none { it.equals(id, ignoreCase = true) }) { "名称已存在" }
+        check(occupied.none { it.equals(id, ignoreCase = true) }) { Messages.nameAlreadyInUse }
         ComponentDirectoryStorage(image.home).create(populate)
         return image
     }

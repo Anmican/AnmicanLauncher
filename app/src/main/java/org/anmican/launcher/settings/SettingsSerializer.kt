@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import org.anmican.launcher.Messages
 
 internal val SettingsSerializer = JsonSettingsSerializer(SettingsData(), SettingsData.serializer(), writeDefaults = true)
 internal val InstanceSerializer = JsonSettingsSerializer(InstanceSettingsData(), InstanceSettingsData.serializer())
@@ -31,7 +32,7 @@ internal class JsonSettingsSerializer<T>(
     override suspend fun readFrom(input: InputStream): T = try {
         json.decodeFromString(codec, input.readBytes().decodeToString())
     } catch (error: IllegalArgumentException) {
-        throw CorruptionException("配置无法读取", error)
+        throw CorruptionException(Messages.cannotReadConfiguration, error)
     }
 
     override suspend fun writeTo(t: T, output: OutputStream) {

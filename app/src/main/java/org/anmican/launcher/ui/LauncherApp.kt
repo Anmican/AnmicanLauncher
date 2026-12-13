@@ -48,8 +48,10 @@ import androidx.navigation3.scene.rememberSceneState
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import org.anmican.launcher.Messages
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.jre.JreComponentManager
+import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.tasks.TaskState
 import org.anmican.launcher.ui.home.HomeRoute
@@ -61,7 +63,6 @@ import org.anmican.launcher.ui.versions.VersionInstallViewModel
 import org.anmican.launcher.ui.versions.VersionRoute
 import org.anmican.launcher.ui.versions.installLog
 import org.anmican.launcher.ui.versions.versionEntries
-import org.anmican.launcher.components.vulkan.VulkanComponentManager
 
 @Composable
 fun LauncherApp(
@@ -117,7 +118,7 @@ fun LauncherApp(
             windowInsets = windowInsets,
             page = LauncherPages.forDestination(destination),
             tasks = tasks,
-            title = if (destination == VersionRoute.Install) "安装版本" else "",
+            title = if (destination == VersionRoute.Install) Messages.installVersion else "",
             canGoBack = backStack.size > 1,
             showTasks = showTasks,
             onNavigate = backStack::selectPrimaryPage,
@@ -139,7 +140,7 @@ fun LauncherApp(
                         androidx.compose.material3.TextButton(
                             enabled = !state.busy && !installation.versionBusy && !state.scanningInstalled,
                             onClick = { installationVm.repair(log.instance, directory) },
-                        ) { Text("修复此实例") }
+                        ) { Text(Messages.repairInstance) }
                     }
                 }
             },

@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.ui.settings
 
-import org.anmican.launcher.version.metadata.VersionRuleContext
 import android.content.Context
 import android.os.Build
 import androidx.annotation.StringRes
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.game.BackKeyMode
 import org.anmican.launcher.game.DisplayTuning
@@ -76,11 +77,11 @@ import org.anmican.launcher.game.GameBackPolicy
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
 import org.anmican.launcher.game.InstanceGameSettingsData
-import org.anmican.launcher.game.launch.JvmArguments
-import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.game.MemoryPolicy
 import org.anmican.launcher.game.PreTouchPolicy
 import org.anmican.launcher.game.effectiveRenderScale
+import org.anmican.launcher.game.launch.JvmArguments
+import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.settings.GameSettings
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.RuntimeGameSettings
@@ -91,7 +92,7 @@ import org.anmican.launcher.utils.DeviceMemory
 import org.anmican.launcher.utils.SidePadding
 import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.GameInstance
-import kotlin.math.roundToInt
+import org.anmican.launcher.version.metadata.VersionRuleContext
 
 private data class MemoryPreview(
     val memory: DeviceMemory.Ram?,
@@ -123,7 +124,7 @@ internal fun DefaultGameSettingsPage(calibrate: () -> Unit) {
     val defaults = remember { Settings.data.map { it.game }.distinctUntilChanged() }
     val state = defaults.collectAsStateWithLifecycle(initialValue = null).value
     if (state == null) {
-        Text("正在加载设置…")
+        Text(Messages.loadingSettings)
         return
     }
     GameSettingsPage(state, calibrate = calibrate)
@@ -169,7 +170,7 @@ internal fun InstanceSettingsPage(versionId: String) {
 
 @Composable
 private fun SettingsUnavailable(error: Throwable?) {
-    Text(error?.let { "读取游戏设置失败：${it.message}" } ?: "正在加载设置…")
+    Text(error?.let { Messages.gameSettingsReadError(it.message) } ?: Messages.loadingSettings)
 }
 
 @Composable
@@ -189,20 +190,20 @@ private fun GameSettingsPage(
     var preview by remember(versionId) { mutableStateOf<MemoryPreview?>(null) }
     LaunchedEffect(page?.instance) { preview = previewMemory(context, page?.instance) }
     val scroll = rememberScrollState()
-    val fallbackLabel = "使用全局设置"
+    val fallbackLabel = Messages.useGlobalSettings
     val fields: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (calibrate != null) {
             Panel {
-                Text("画面与输入", style = MaterialTheme.typography.titleMedium)
+                Text(Messages.displayAndInput, style = MaterialTheme.typography.titleMedium)
                 GlobalDisplaySettings(state, calibrate)
             }
         }
         Panel {
-            Text("JVM 最大堆", style = MaterialTheme.typography.titleMedium)
+            Text(Messages.maxJvmHeap, style = MaterialTheme.typography.titleMedium)
             val memory = (state.memory as? MemoryPolicy.Fixed)?.mib
             if (local != null) FallbackChip(
                 fallbackLabel,
-                memory?.let { "$it MiB" } ?: "自动推荐",
+                memory?.let { "$it MiB" } ?: Messages.automaticRecommended,
                 fallbackMemory) {
                 scope.launch { local.updateData { it.copy(game = it.game.copy(memory = null)) } }
             }
@@ -215,25 +216,25 @@ private fun GameSettingsPage(
             }
         }
         Panel {
-            Text("高级 JVM 设置", style = MaterialTheme.typography.titleMedium)
+            Text(Messages.advancedJvmSettings, style = MaterialTheme.typography.titleMedium)
             Text("AlwaysPreTouch", style = MaterialTheme.typography.titleMedium)
             Text(
-                "开启后，JVM 会提前触碰已申请的堆内存页，启动时会更早占用物理内存。",
+                Messages.preTouchHint,
                 style = MaterialTheme.typography.bodySmall
             )
             val preTouchLabel = when (state.preTouch.enabled) {
-                true -> "开启"
-                false -> "关闭"
-                null -> "跟随版本"
+                true -> Messages.on
+                false -> Messages.close
+                null -> Messages.versionDefault
             }
             if (local != null) FallbackChip(fallbackLabel, preTouchLabel, fallbackPreTouch) {
                 scope.launch { local.updateData { it.copy(game = it.game.copy(preTouch = null)) } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    null to "跟随版本",
-                    true to "开启",
-                    false to "关闭"
+                    null to Messages.versionDefault,
+                    true to Messages.on,
+                    false to Messages.close
                 ).forEach { (value, label) ->
                     FilterChip(
                         selected = !fallbackPreTouch && state.preTouch.enabled == value,
@@ -308,7 +309,7 @@ private fun GameSettingsPage(
         }
         if (local != null && overrides != null) {
             Panel {
-                Text("自定义 JVM 参数", style = MaterialTheme.typography.titleMedium)
+                Text(Messages.customJvmArguments, style = MaterialTheme.typography.titleMedium)
                 CustomJvmArgsSetting(saved = overrides.customJvmArgs.orEmpty()) { value ->
                     scope.launch {
                         local.updateData { it.copy(game = it.game.copy(customJvmArgs = value)) }
@@ -319,7 +320,7 @@ private fun GameSettingsPage(
                 enabled = overrides != InstanceGameSettingsData(),
                 onClick = { scope.launch { local.updateData { it.copy(game = InstanceGameSettingsData()) } } }) {
                 Text(
-                    "重置所有版本设置"
+                    Messages.resetAllVersionSettings
                 )
             }
         }
@@ -332,7 +333,7 @@ private fun GameSettingsPage(
             verticalArrangement = Arrangement.spacedBy(12.dp), content = fields
         )
     } else {
-        org.anmican.launcher.ui.InstancePage("启动设置", versionId, scroll, summary = {
+        org.anmican.launcher.ui.InstancePage(Messages.launchSettings, versionId, scroll, summary = {
             Panel { Text(versionId, style = MaterialTheme.typography.titleMedium) }
         }, content = fields)
     }
@@ -358,25 +359,25 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
     val runtimeSettings by RuntimeGameSettings.data.collectAsStateWithLifecycle(initialValue = null)
     val sidePadding = state.sidePadding
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("游戏内自动弹出软键盘", Modifier.weight(1f))
+        Text(Messages.showKeyboardAutomaticallyInGame, Modifier.weight(1f))
         androidx.compose.material3.Switch(state.autoShowKeyboard, { enabled ->
             scope.launch { Settings.updateData { it.copy(game = it.game.copy(autoShowKeyboard = enabled)) } }
         })
     }
     Spacer(Modifier.height(4.dp))
     StepSlider(
-        label = "渲染分辨率比例",
+        label = Messages.renderScale,
         saved = state.effectiveRenderScale,
         range = DisplayTuning.renderScaleRange,
         step = DisplayTuning.RENDER_SCALE_STEP,
         format = { "${(it * 100).roundToInt()}%" },
-        description = "降低游戏内部渲染分辨率以提升帧率，画面仍会铺满窗口（下次启动游戏生效）。",
+        description = Messages.renderScaleHint,
     ) { value ->
         val rounded = (value * 100).roundToInt() / 100f
         scope.launch { Settings.updateData { it.copy(game = it.game.copy(renderScale = rounded)) } }
     }
-    val padding = (sidePadding as? SidePadding.Fixed)?.let { "${it.px} px" } ?: "自动"
-    TextButton(onClick = calibrate) { Text("游戏画面左右留白 · $padding") }
+    val padding = (sidePadding as? SidePadding.Fixed)?.let { "${it.px} px" } ?: Messages.auto
+    TextButton(onClick = calibrate) { Text(Messages.sidePaddingSummary(padding)) }
     if (sidePadding is SidePadding.Fixed) {
         TextButton(onClick = {
             scope.launch {
@@ -388,31 +389,31 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
                     )
                 }
             }
-        }) { Text("恢复自动留白") }
+        }) { Text(Messages.restoreAutomaticPadding) }
     }
     Spacer(Modifier.height(4.dp))
-    Text("游戏内返回键映射（ESC）", style = MaterialTheme.typography.titleSmall)
+    Text(Messages.mapBackToEsc, style = MaterialTheme.typography.titleSmall)
     Text(
         when {
             Build.VERSION.SDK_INT >= GameBackPolicy.API_CALLBACK_DEFAULT_ON ->
-                "Android 16+ 默认使用新版返回回调，通常保持自动即可。"
+                Messages.modernBackHint
 
             Build.VERSION.SDK_INT >= GameBackPolicy.API_CALLBACK_INTRODUCED ->
-                "Android 13–15 建议保持自动并在首次进世界时测试，或直接手动指定。"
+                Messages.backTestHint
 
-            else -> "当前系统使用传统返回键拦截。"
+            else -> Messages.legacyBackHint
         },
         style = MaterialTheme.typography.bodySmall,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
-            Triple(BackKeyMode.Auto, "自动", true),
+            Triple(BackKeyMode.Auto, Messages.auto, true),
             Triple(
                 BackKeyMode.Callback,
-                "新版回调",
+                Messages.newCallback,
                 Build.VERSION.SDK_INT >= GameBackPolicy.API_CALLBACK_INTRODUCED
             ),
-            Triple(BackKeyMode.Legacy, "传统返回键", true),
+            Triple(BackKeyMode.Legacy, Messages.legacyBackKey, true),
         ).forEach { (mode, label, supported) ->
             FilterChip(
                 selected = runtimeSettings?.backKeyMode == mode,
@@ -470,14 +471,14 @@ private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
             onValueChange = { draft = it },
             minLines = 2,
             maxLines = 6,
-            placeholder = { Text("例如 -Dfoo=bar -XX:+UnlockExperimentalVMOptions") },
+            placeholder = { Text(Messages.jvmArgumentExample) },
             isError = error != null,
             supportingText = {
                 Text(
                     error ?: if (count > 0) {
-                        "已解析 $count 项参数。按空格或换行分隔，支持引号；堆内存参数（-Xms/-Xmx）由上方最大堆设置管理。"
+                        Messages.parsedArgumentsHint(count)
                     } else {
-                        "按空格或换行分隔，支持引号；堆内存参数（-Xms/-Xmx）由上方最大堆设置管理。"
+                        Messages.argumentSyntaxHint
                     }
                 )
             },
@@ -491,7 +492,7 @@ private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
                     onSave(normalized.ifEmpty { null })
                 },
             ) {
-                Text("保存")
+                Text(Messages.save)
             }
             if (draft.isNotEmpty() || saved.isNotEmpty()) {
                 TextButton(
@@ -500,7 +501,7 @@ private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
                         if (saved.isNotEmpty()) onSave(null)
                     },
                 ) {
-                    Text("清空")
+                    Text(Messages.clear)
                 }
             }
         }
@@ -536,7 +537,7 @@ private fun MemorySetting(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = !usingGlobal && savedXmx == null, onClick = { onChange(null) },
-                label = { Text("自动推荐") }
+                label = { Text(Messages.automaticRecommended) }
             )
             FilterChip(
                 selected = !usingGlobal && savedXmx != null,
@@ -545,23 +546,23 @@ private fun MemorySetting(
                         onChange(normalizedXmx ?: minOf(JvmMemory.DEFAULT_MAXIMUM_MB, maxManualXmx))
                     }
                 },
-                label = { Text("手动") }, enabled = maxManualXmx >= minManualXmx
+                label = { Text(Messages.manual) }, enabled = maxManualXmx >= minManualXmx
             )
         }
         if (savedXmx == null) {
             val message = if (recommended == null) {
-                recommendation?.exceptionOrNull()?.message ?: "正在计算堆内存上限…"
+                recommendation?.exceptionOrNull()?.message ?: Messages.calculatingHeapLimit
             } else {
-                "按当前可用内存估算：$recommended MiB。实际最大堆在启动时计算。"
+                Messages.estimatedHeapLimit(recommended)
             }
             Text(message, style = MaterialTheme.typography.bodySmall)
         } else if (normalizedXmx == null) {
             Text(
-                if (preview == null) "正在计算堆内存上限…" else "无法获取可用的手动堆内存范围。",
+                if (preview == null) Messages.calculatingHeapLimit else Messages.cannotDetermineTheAvailableHeapRange,
                 style = MaterialTheme.typography.bodySmall
             )
         } else {
-            Text("最大堆：$jvmXmx MiB")
+            Text(Messages.heapLimit(jvmXmx))
             if (maxManualXmx > minManualXmx) {
                 val sliderState = remember(maxManualXmx) {
                     SliderState(
@@ -589,7 +590,7 @@ private fun MemorySetting(
                 }
             }
             Text(
-                "初始堆沿用版本设置，最大堆须至少达到该值。",
+                Messages.initialHeapHint,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -618,15 +619,15 @@ private fun MemoryUsageBar(memory: DeviceMemory.Ram, budget: JvmMemory.HeapBudge
         remaining to colors.surfaceContainerHighest,
     )
     val labels = listOf(
-        Triple("已使用", "$used MiB", usedColor),
-        Triple("低内存阈值", "${memory.lowMemoryThresholdMb} MiB", thresholdColor),
-        Triple("游戏最大堆", gameMb?.let { "$it MiB" } ?: "—", gameColor),
+        Triple(Messages.used, "$used MiB", usedColor),
+        Triple(Messages.lowMemoryThreshold, "${memory.lowMemoryThresholdMb} MiB", thresholdColor),
+        Triple(Messages.gameHeapLimit, gameMb?.let { "$it MiB" } ?: "—", gameColor),
     )
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val swap = if (budget.swapMb > 0) " · 计入 Swap ${budget.swapMb} MiB" else ""
+            val swap = if (budget.swapMb > 0) Messages.includesMibSwap(budget.swapMb) else ""
             Text(
-                "物理内存 ${memory.totalMb} MiB$swap",
+                Messages.physicalMemory(memory.totalMb, swap),
                 style = MaterialTheme.typography.labelMedium
             )
             Row(
@@ -669,7 +670,7 @@ private fun MemoryUsageBar(memory: DeviceMemory.Ram, budget: JvmMemory.HeapBudge
             }
             if (gameMb != null && gameMb > game) {
                 Text(
-                    "游戏最大堆超出当前可用预算 ${gameMb - game} MiB。",
+                    Messages.heapOverBudget(gameMb - game),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
                 )
             }

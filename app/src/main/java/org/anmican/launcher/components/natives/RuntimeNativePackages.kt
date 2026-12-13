@@ -6,19 +6,9 @@
 
 package org.anmican.launcher.components.natives
 
-import org.anmican.launcher.version.metadata.VersionRuleContext
 import android.content.Context
 import android.content.res.AssetManager
 import android.os.Build
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
-import org.anmican.launcher.download.HashAlgorithm
-import org.anmican.launcher.version.metadata.MavenLibrary
-import org.anmican.launcher.version.metadata.VersionJson
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.InputStream
@@ -28,6 +18,17 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.zip.ZipFile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.anmican.launcher.Messages
+import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
+import org.anmican.launcher.download.HashAlgorithm
+import org.anmican.launcher.version.metadata.MavenLibrary
+import org.anmican.launcher.version.metadata.VersionJson
+import org.anmican.launcher.version.metadata.VersionRuleContext
 
 internal fun Context.runtimeNativePackages() = RuntimeNativePackages(
     noBackupFilesDir.toPath().resolve("game-native-packages"), Build.VERSION.SDK_INT,
@@ -66,7 +67,7 @@ internal object RuntimeNativeLibraries {
                 if (key !in filenames) continue
                 val previous = put(key, library.version)
                 check(previous == null || previous == library.version) {
-                    "版本 JSON 对 $key 声明了多个版本：$previous、${library.version}"
+                    Messages.libraryVersionConflict(key, previous, library.version)
                 }
             }
         }
@@ -74,8 +75,8 @@ internal object RuntimeNativeLibraries {
 }
 
 internal class NativePackagesMissing(val requirements: List<String>) : IllegalStateException(
-    "缺少适配的 Android 原生库。\n" +
-        requirements.joinToString("\n") + "\n请到设置 → 游戏原生库，导入适配的 ZIP 后再启动。",
+    Messages.missingNativeLibraries +
+        requirements.joinToString("\n") + Messages.nativeLibraryImportHint,
 )
 
 @Serializable
@@ -105,11 +106,11 @@ internal data class NativePackageManifest(
 
     fun validate(deviceApi: Int) {
         require(schemaVersion == SCHEMA_VERSION && abi == ABI && minAndroidApi in MIN_API..deviceApi) {
-            "原生库 ZIP 格式、ABI 或 Android API 不兼容"
+            Messages.incompatibleNativeZip
         }
-        require(libraries.isNotEmpty()) { "原生库 ZIP 未包含任何库条目" }
+        require(libraries.isNotEmpty()) { Messages.noLibrariesInZip }
         require(libraries.map { it.artifact }.distinct().size == libraries.size) {
-            "原生库 ZIP 对同一坐标声明了重复条目"
+            Messages.duplicateLibraryCoordinatesInZip
         }
         for (library in libraries) {
             validateLibraryFields(
@@ -145,21 +146,21 @@ internal data class NativePackageManifest(
             group: Group?,
             replaces: Replaces?,
         ) {
-            require(name.isNotBlank() && name.length <= 160) { "原生库名称无效" }
-            val resolvedFilename = requireNotNull(filename) { "不支持的原生库坐标：$artifact" }
-            require(expectedPath == "$ABI/$resolvedFilename") { "原生库路径与坐标不匹配：$expectedPath" }
+            require(name.isNotBlank() && name.length <= 160) { Messages.invalidNativeLibraryName }
+            val resolvedFilename = requireNotNull(filename) { Messages.unsupportedNativeLibraryCoordinates(artifact) }
+            require(expectedPath == "$ABI/$resolvedFilename") { Messages.libraryPathDoesNotMatchCoordinates(expectedPath) }
             require(compatibleVersions.isNotEmpty() && compatibleVersions.all(VERSION::matches)) {
-                "原生库 ZIP 声明的兼容版本无效"
+                Messages.invalidCompatibilityVersionInZip
             }
-            require(size in 64..MAX_LIBRARY && SHA256.matches(sha256)) { "原生库文件大小或摘要无效：$artifact" }
+            require(size in 64..MAX_LIBRARY && SHA256.matches(sha256)) { Messages.invalidLibrarySizeOrDigest(artifact) }
             group?.let {
                 require(it.name.isNotBlank() && it.name.length <= 80 && it.version.isNotBlank() && it.version.length <= 80) {
-                    "原生库分组信息无效"
+                    Messages.invalidLibraryGroup
                 }
             }
             replaces?.let {
-                require(it.sha256.isNotEmpty() && it.sha256.all(SHA256::matches)) { "原生库淘汰列表不能为空或包含无效摘要" }
-                require(it.reason.isNotBlank() && it.reason.length <= 500) { "原生库淘汰原因无效" }
+                require(it.sha256.isNotEmpty() && it.sha256.all(SHA256::matches)) { Messages.invalidRetirementList }
+                require(it.reason.isNotBlank() && it.reason.length <= 500) { Messages.invalidLibraryRetirementReason }
             }
         }
     }
@@ -185,8 +186,8 @@ internal data class InstalledLibraryRecord(
             schemaVersion == NativePackageManifest.SCHEMA_VERSION &&
                 abi == NativePackageManifest.ABI &&
                 minAndroidApi in NativePackageManifest.MIN_API..deviceApi,
-        ) { "已安装的原生库与当前设备不兼容" }
-        check(sha256 == expectedId) { "原生库记录标识不匹配，请重新导入" }
+        ) { Messages.installedLibrariesIncompatibleWithThisDevice }
+        check(sha256 == expectedId) { Messages.libraryRecordIdMismatchImportAgain }
         NativePackageManifest.validateLibraryFields(
             name = name,
             artifact = artifact,
@@ -235,7 +236,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
     fun bundledArchives(assets: AssetManager): List<String> = bundledArchiveNames(assets.list(ASSETS_DIR))
 
     fun installBundled(assets: AssetManager, fileName: String): ImportResult {
-        require(fileName in bundledArchives(assets)) { "未找到内置原生库：$fileName" }
+        require(fileName in bundledArchives(assets)) { Messages.bundledLibraryMissing(fileName) }
         return assets.open("$ASSETS_DIR/$fileName").use(::importArchive)
     }
 
@@ -268,8 +269,8 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 val decoded = inspectArchive(zip)
                 // 全部条目校验通过后才写入正式存储目录，避免半成品残留。
                 for (library in decoded.libraries) {
-                    val entry = checkNotNull(zip.getEntry(library.path)) { "ZIP 中缺少 ${library.path}" }
-                    require(entry.size == library.size) { "${library.path} 大小与清单不符" }
+                    val entry = checkNotNull(zip.getEntry(library.path)) { Messages.zipMissing(library.path) }
+                    require(entry.size == library.size) { Messages.sizeDiffersFromManifest(library.path) }
                     val staged = staging.resolve(library.sha256)
                     zip.getInputStream(entry).use { source ->
                         Files.newOutputStream(staged).use { copyBounded(source, it, library.size) }
@@ -378,22 +379,22 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         val home = directoryStorage(id).home
         val path = home.resolve(LIBRARY_RECORD)
         check(!Files.exists(home.resolve(".importing")) && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
-            "原生库组件已移除或尚未导入完成，请重新启动"
+            Messages.nativeLibrariesRemovedOrImportIncomplete
         }
-        check(Files.size(path) in 1..MAX_MANIFEST) { "原生库记录大小无效" }
+        check(Files.size(path) in 1..MAX_MANIFEST) { Messages.invalidLibraryRecordSize }
         val record = json.decodeFromString(InstalledLibraryRecord.serializer(), Files.readAllBytes(path).decodeToString())
         record.validate(id, deviceApi)
         return InstalledLibrary(id, home, record)
     }
 
     private fun directoryStorage(id: String): ComponentDirectoryStorage {
-        require(NativePackageManifest.SHA256.matches(id)) { "原生库组件标识无效" }
+        require(NativePackageManifest.SHA256.matches(id)) { Messages.invalidLibraryComponentId }
         return ComponentDirectoryStorage(root.resolve(id))
     }
 
     fun inspectArchive(zip: ZipFile): NativePackageManifest {
-        val manifestEntry = checkNotNull(zip.getEntry(MANIFEST)) { "ZIP 中缺少 $MANIFEST" }
-        require(manifestEntry.size in 1..MAX_MANIFEST) { "ZIP 清单大小无效" }
+        val manifestEntry = checkNotNull(zip.getEntry(MANIFEST)) { Messages.zipMissingManifest(MANIFEST) }
+        require(manifestEntry.size in 1..MAX_MANIFEST) { Messages.invalidZipManifestSize }
         val raw = zip.getInputStream(manifestEntry).use { source ->
             ByteArrayOutputStream().also { copyBounded(source, it, MAX_MANIFEST) }.toByteArray()
         }
@@ -408,7 +409,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
             Files.isRegularFile(path, NOFOLLOW_LINKS) &&
                 Files.size(path) == expectedSize &&
                 HashAlgorithm.SHA256.matches(path.toFile(), expectedSha256),
-        ) { "原生库中的 ${path.fileName} 校验失败，请重新导入" }
+        ) { Messages.libraryVerificationFailed(path.fileName) }
         Files.newInputStream(path).use { stream ->
             val header = ByteArray(20)
             DataInputStream(stream).readFully(header)
@@ -416,7 +417,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 header.take(6) == listOf<Byte>(0x7f, 0x45, 0x4c, 0x46, 2, 1) &&
                     header[16] == 3.toByte() && header[17] == 0.toByte() &&
                     header[18] == 0xb7.toByte() && header[19] == 0.toByte(),
-            ) { "${path.fileName} 不是 ARM64 ELF 动态库" }
+            ) { Messages.invalidArm64SharedLibrary(path.fileName) }
         }
     }
 
@@ -457,7 +458,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 val count = input.read(buffer)
                 if (count < 0) return
                 total += count
-                require(total <= maximum) { "原生库文件超过允许大小" }
+                require(total <= maximum) { Messages.libraryExceedsSizeLimit }
                 output.write(buffer, 0, count)
             }
         }

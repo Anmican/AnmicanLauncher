@@ -8,6 +8,7 @@ package org.anmican.launcher.components.common.storage
 
 import java.nio.file.Files
 import java.nio.file.Path
+import org.anmican.launcher.Messages
 import org.anmican.launcher.utils.FileLease
 
 /** Directory transactions shared by JRE and Vulkan; format-specific population is supplied by the caller. */
@@ -17,13 +18,13 @@ internal class ComponentDirectoryStorage(
 ) {
     fun acquireUse(): FileLease = acquire(true)
     private fun acquire(shared: Boolean) = FileLease.acquire(
-        lockFile, shared, "此组件正在使用、检测或安装中，请完成操作或退出游戏后再删除。"
+        lockFile, shared, Messages.componentBusy
     )
 
     private fun <T> exclusive(action: () -> T): T = acquire(false).use { action() }
     fun create(populate: (Path) -> Unit) = exclusive {
         if (Files.exists(home.resolve(".importing"))) deleteTree(home)
-        check(!Files.exists(home)) { "名称已存在" }
+        check(!Files.exists(home)) { Messages.nameAlreadyInUse }
         Files.createDirectories(home.parent)
         Files.createDirectory(home)
         try {

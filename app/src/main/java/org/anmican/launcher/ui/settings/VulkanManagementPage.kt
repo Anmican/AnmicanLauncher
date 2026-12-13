@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.ui.settings
 
+import org.anmican.launcher.Messages
 import android.app.Application
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +46,7 @@ internal fun VulkanManagementPage(vm: LauncherViewModel) {
                 probing = state.operating && state.probeId == record.id,
                 probeError = state.operationMessage.takeIf { state.probeId == record.id },
                 environment = state.environment,
-                passedLabel = "已采集能力",
+                passedLabel = Messages.capsCollected,
                 probeReport = caps?.let { { it.report(context) } },
                 selected = state.selectedId == record.id,
                 enabled = !state.busy,

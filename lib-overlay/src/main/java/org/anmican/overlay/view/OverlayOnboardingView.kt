@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.roundToInt
+import org.anmican.overlay.Messages
 
 enum class OnboardingStage {
     MENU,
@@ -219,27 +220,27 @@ internal class OverlayOnboardingView(
         rowsContainer.removeAllViews()
         when (stage) {
             OnboardingStage.MENU -> {
-                badgeView.text = "首次上手 · 菜单操作"
-                titleView.text = "欢迎使用 Anmican 启动器"
-                subtitleView.text = "游戏正在后台加载，先花几秒了解菜单与背包的触控手势："
-                addGestureRow("单指轻点", "左键点击按钮、选项或物品")
-                addGestureRow("单指滑动", "按住左键拖拽物品或调节滑块")
-                addGestureRow("单指长按", "右键操作（拆分物品等快捷功能）")
-                addGestureRow("双指上下滑", "滚动模组列表、存档列表或设置项")
-                tipView.text = "提示：上方「键盘」按钮可随时呼出软键盘；「设置」按钮可调节灵敏度，也能随时重看手势说明。"
-                confirmButton.text = "我知道了"
+                badgeView.text = Messages.quickStartMenus
+                titleView.text = Messages.welcomeToAnmicanLauncher
+                subtitleView.text = Messages.menuIntroduction
+                addGestureRow(Messages.tap, Messages.tapMenu)
+                addGestureRow(Messages.swipe, Messages.dragMenu)
+                addGestureRow(Messages.longPress, Messages.holdMenu)
+                addGestureRow(Messages.swipeVertical, Messages.scrollThroughModsWorldsOrSettings)
+                tipView.text = Messages.keyboardHint
+                confirmButton.text = Messages.gotIt
             }
 
             OnboardingStage.GAMEPLAY -> {
-                badgeView.text = "首次上手 · 世界操作"
-                titleView.text = "进入世界！触控操作说明"
-                subtitleView.text = "视角锁定模式下，屏幕手势与菜单中略有不同："
-                addGestureRow("单指轻点", "右键：使用物品、放置方块、打开容器或交互")
-                addGestureRow("单指滑动", "转动角色视角")
-                addGestureRow("单指长按", "左键：持续挖掘或攻击（松手后停止）")
-                addGestureRow("双指左右滑", "切换快捷栏物品（也可直接点击底部快捷栏）")
-                tipView.text = "提示：需要边移动边挖掘时，请配合左侧虚拟摇杆与右侧「左键」按钮，避免第二根手指落在空白处中断长按。"
-                confirmButton.text = "开始游玩"
+                badgeView.text = Messages.quickStartInGame
+                titleView.text = Messages.playingInAWorld
+                subtitleView.text = Messages.worldIntroduction
+                addGestureRow(Messages.tap, Messages.tapWorld)
+                addGestureRow(Messages.swipe, Messages.lookAround)
+                addGestureRow(Messages.longPress, Messages.holdWorld)
+                addGestureRow(Messages.swipeSidewaysWithTwoFingers, Messages.switchHotbar)
+                tipView.text = Messages.miningHint
+                confirmButton.text = Messages.play
             }
         }
     }

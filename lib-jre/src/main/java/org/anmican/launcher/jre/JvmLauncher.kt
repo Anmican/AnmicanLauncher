@@ -28,10 +28,10 @@ object JvmLauncher {
     /** 返回 JLI_Launch 的退出码。 */
     fun launch(runtime: JreImage, request: JvmLaunchRequest): Int {
         val version = requireNotNull(runtime.requireLaunchable().javaVersion)
-        require(request.linkerNamespace != 0L) { "必须先创建 linker 命名空间" }
-        require(request.argv.isNotEmpty() && request.argv.first().isNotBlank()) { "缺少 argv[0]" }
-        require(request.argv.none { '\u0000' in it }) { "启动参数包含 NUL" }
-        require(Files.isDirectory(request.workingDirectory)) { "工作目录不存在" }
+        require(request.linkerNamespace != 0L) { Messages.createLinkerNamespaceFirst }
+        require(request.argv.isNotEmpty() && request.argv.first().isNotBlank()) { Messages.missingArgv0 }
+        require(request.argv.none { '\u0000' in it }) { Messages.launchArgumentContainsNul }
+        require(Files.isDirectory(request.workingDirectory)) { Messages.workingDirectoryMissing }
         Files.createDirectories(request.temporaryDirectory)
         processJvmUse.claim("launch " + runtime.home)
         return launchPrepared(runtime, version, request)
@@ -72,7 +72,7 @@ internal class JvmProcessUse {
 
     @Synchronized
     fun claim(description: String) {
-        check(owner == null) { "本进程已经用于 $owner；请结束进程后重试" }
+        check(owner == null) { Messages.processAlreadyUsed(owner) }
         owner = description
     }
 }

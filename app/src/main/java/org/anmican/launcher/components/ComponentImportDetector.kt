@@ -6,17 +6,18 @@
 
 package org.anmican.launcher.components
 
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.zip.ZipFile
+import org.anmican.launcher.Messages
 import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.components.layout.MAX_JSON_BYTES
 import org.anmican.launcher.components.layout.MAX_ZIP_BYTES
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.jre.JreArchive
 import org.anmican.vulkan.DriverBinary
-import java.io.InputStream
-import java.io.OutputStream
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.zip.ZipFile
 
 internal class ComponentImportDetector(
     private val cacheDirectory: Path,
@@ -92,7 +93,7 @@ internal class ComponentImportDetector(
             val read = read(buffer)
             if (read < 0) return total
             total += read
-            require(total <= maximum) { "ZIP 超过允许大小" }
+            require(total <= maximum) { Messages.zipExceedsSizeLimit }
             output.write(buffer, 0, read)
         }
     }

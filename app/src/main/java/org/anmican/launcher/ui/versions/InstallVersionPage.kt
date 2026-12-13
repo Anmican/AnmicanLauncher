@@ -52,6 +52,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.version.GameInstance
@@ -69,7 +70,7 @@ internal fun InstallVersionPage(
 ) {
     val state by vm.state.collectAsState()
     val nameError = when {
-        !snapshotReady -> "正在读取已有版本名称"
+        !snapshotReady -> Messages.readingExistingVersionNames
         else -> GameInstance.validateName(state.instanceName)?.message()
             ?: INSTANCE_NAME_OCCUPIED_MESSAGE.takeIf { directory.isNameOccupied(state.instanceName) }
     }
@@ -102,19 +103,19 @@ internal fun InstallVersionPage(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             VersionIcon(null, 32.dp)
-                            Text(state.installTarget?.id?.let { "Minecraft $it" } ?: "选择游戏版本",
+                            Text(state.installTarget?.id?.let { "Minecraft $it" } ?: Messages.selectGameVersion,
                                 Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Icon(painterResource(R.drawable.ic_down), null)
                         }
                     }
-                    TextButton(onClick = onDownloadSettings) { Text("下载源") }
+                    TextButton(onClick = onDownloadSettings) { Text(Messages.downloadSource) }
                     FilledTonalIconButton(
                         onClick = vm::refreshVersions,
                         enabled = !state.versionBusy
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_refresh),
-                            contentDescription = "刷新版本"
+                            contentDescription = Messages.refreshVersions
                         )
                     }
                 }
@@ -129,7 +130,7 @@ internal fun InstallVersionPage(
                                 onClick = { vm.selectLoader(loader) },
                                 enabled = !state.versionBusy,
                                 leadingIcon = { VersionIcon(loader?.displayName, 20.dp) },
-                                label = { Text(loader?.displayName ?: "原版") }
+                                label = { Text(loader?.displayName ?: Messages.vanilla) }
                             )
                         }
                         if (state.loader != null) Column { LoaderBuildPicker(state, vm) }
@@ -137,7 +138,7 @@ internal fun InstallVersionPage(
                     OutlinedTextField(
                         value = state.instanceName,
                         onValueChange = vm::setInstanceName,
-                        label = { Text("实例名称") },
+                        label = { Text(Messages.instanceName) },
                         singleLine = true,
                         enabled = !state.versionBusy,
                         isError = snapshotReady && nameError != null,
@@ -147,14 +148,14 @@ internal fun InstallVersionPage(
                     )
                 }
             } else if (!state.versionBusy && state.versions.isEmpty() && state.task == VersionInstallTaskState.Idle) {
-                Text("暂无可安装的版本，请刷新或检查下载源。")
+                Text(Messages.noVersionsHint)
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (latest != null) TextButton(onClick = { vm.reopenModal(latest.id) }) { Text("任务日志") }
+            if (latest != null) TextButton(onClick = { vm.reopenModal(latest.id) }) { Text(Messages.taskLog) }
             if (state.log.isNotEmpty()) TextButton(onClick = {
                 showLog = true
-            }) { Text("版本查询日志") }
+            }) { Text(Messages.versionLookupLog) }
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = onInstall,
@@ -162,12 +163,12 @@ internal fun InstallVersionPage(
                 modifier = Modifier
                     .widthIn(min = 168.dp)
                     .heightIn(min = 48.dp)
-            ) { Text(if (storageAccess) "安装此版本" else "授予文件访问权限") }
+            ) { Text(if (storageAccess) Messages.installThisVersion else Messages.grantFileAccess) }
         }
     }
     if (choosing) AlertDialog(
         onDismissRequest = { choosing = false },
-        title = { Text("选择 Minecraft 版本", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(Messages.selectMinecraftVersion, style = MaterialTheme.typography.titleMedium) },
         text = {
             val index =
                 state.versions.indexOfFirst { it.id == state.installTarget?.id }.coerceAtLeast(0)
@@ -193,11 +194,11 @@ internal fun InstallVersionPage(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { choosing = false }) { Text("取消") } }
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text(Messages.cancel) } }
     )
     if (showLog) AlertDialog(
         onDismissRequest = { showLog = false },
-        title = { Text("版本查询日志", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(Messages.versionLookupLog, style = MaterialTheme.typography.titleMedium) },
         text = {
             LazyColumn {
                 items(state.log) {
@@ -208,7 +209,7 @@ internal fun InstallVersionPage(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { showLog = false }) { Text("关闭") } }
+        confirmButton = { TextButton(onClick = { showLog = false }) { Text(Messages.close) } }
     )
 }
 
@@ -216,24 +217,24 @@ internal fun InstallVersionPage(
 private fun LoaderBuildPicker(state: VersionInstallUiState, vm: VersionInstallViewModel) {
     when (val catalogue = state.loaderCatalogue) {
         LoaderCatalogue.Loading -> {
-            Text("正在读取 ${state.loader?.displayName} 版本")
+            Text(Messages.loadingVersions(state.loader?.displayName))
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
 
         is LoaderCatalogue.Failed -> {
             Text(
-                "读取 ${state.loader?.displayName} 版本失败：${catalogue.message}",
+                Messages.failedToLoadVersions(state.loader?.displayName, catalogue.message),
                 color = MaterialTheme.colorScheme.error
             )
-            TextButton(onClick = vm::refreshLoader, enabled = !state.versionBusy) { Text("重试") }
+            TextButton(onClick = vm::refreshLoader, enabled = !state.versionBusy) { Text(Messages.retry) }
         }
 
         is LoaderCatalogue.Available -> if (catalogue.builds.isEmpty()) {
-            Text("${state.loader?.displayName} 暂无此 Minecraft 版本的 Loader")
+            Text(Messages.noLoaderForThisMinecraftVersion(state.loader?.displayName))
             TextButton(
                 onClick = vm::refreshLoader,
                 enabled = !state.versionBusy
-            ) { Text("刷新 Loader") }
+            ) { Text(Messages.refreshLoaders) }
         } else {
             var expanded by remember { mutableStateOf(false) }
             Box {
@@ -247,7 +248,7 @@ private fun LoaderBuildPicker(state: VersionInstallUiState, vm: VersionInstallVi
                 ) {
                     catalogue.builds.forEach { build ->
                         DropdownMenuItem(
-                            text = { Text("${build.version} · ${if (build.stable) "稳定" else "预览"}") },
+                            text = { Text(Messages.loaderVersion(build.version, if (build.stable) Messages.stable else Messages.preview)) },
                             onClick = { vm.selectLoaderBuild(build); expanded = false })
                     }
                 }
@@ -266,7 +267,7 @@ internal fun VersionInstallStatus(
 ) {
     when (val task = state.task) {
         VersionInstallTaskState.LoadingVersions -> {
-            Text("正在读取版本清单", style = MaterialTheme.typography.bodySmall)
+            Text(Messages.loadingVersionManifest, style = MaterialTheme.typography.bodySmall)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
 
@@ -278,10 +279,10 @@ internal fun VersionInstallStatus(
                 progress = { fraction },
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("任务在后台继续，可从侧栏查看进度。", style = MaterialTheme.typography.bodySmall)
+            Text(Messages.backgroundProgressHint, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onOpenTasks) { Text("查看后台任务") }
-                TextButton(onClick = onCancel) { Text("取消任务") }
+                TextButton(onClick = onOpenTasks) { Text(Messages.viewBackgroundTasks) }
+                TextButton(onClick = onCancel) { Text(Messages.cancelTask) }
             }
         }
 

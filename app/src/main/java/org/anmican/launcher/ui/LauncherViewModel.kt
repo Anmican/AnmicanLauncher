@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.ui
 
+import org.anmican.launcher.Messages
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionRuleContext
 import android.app.Application
@@ -163,7 +164,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 if (accepted && (it.launchError as? LaunchError.ResourceVerification)?.instanceId == id) {
                     it.copy(launchError = null)
                 } else it
-            updated.copy(message = if (accepted) "已提交修复任务" else "安装模块正忙，请稍后再试")
+            updated.copy(message = if (accepted) Messages.repairQueued else Messages.installerBusyTryAgainLater)
         }
     }
 
@@ -179,7 +180,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                             app, Settings.data.first().version.gameDirectory,
                         ).manager()
                         val directory = manager.instanceDir(instance.id).toAbsolutePath().normalize()
-                        check(directory == instance.directory) { "实例目录已切换，请重新打开实例管理页" }
+                        check(directory == instance.directory) { Messages.reopenInstanceManagement }
                         InstanceSettings.get(directory).updateData {
                             it.copy(autoCheckVanillaUpdates = enabled)
                         }
@@ -208,7 +209,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (state.value.busy) return
         if (old == name) return onRenamed(name)
         if (downloads.isOperatingOn(old)) {
-            mutableState.update { it.copy(message = "此版本正在安装 / 修复，请完成或取消后再改名") }
+            mutableState.update { it.copy(message = Messages.renameWhileBusy) }
             return
         }
         mutableState.update { it.copy(managingVersion = true) }
@@ -251,7 +252,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteVersion(id: String, onDeleted: () -> Unit) {
         if (state.value.busy || state.value.scanningInstalled) return
         if (downloads.isOperatingOn(id)) {
-            mutableState.update { it.copy(message = "此版本正在安装 / 修复，请完成或取消后再删除") }
+            mutableState.update { it.copy(message = Messages.deleteWhileBusy) }
             return
         }
         mutableState.update { it.copy(managingVersion = true) }
@@ -292,12 +293,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         ) return
         val versionId = state.value.launchVersionId ?: return
         if (downloads.isOperatingOn(versionId)) {
-            mutableState.update { it.copy(message = "此版本正在安装 / 修复，请完成或取消任务后再启动") }
+            mutableState.update { it.copy(message = Messages.launchWhileBusy) }
             return
         }
         mutableState.update {
             it.copy(
-                launchProgress = "检查运行环境",
+                launchProgress = Messages.checkingEnvironment,
                 launchError = null,
             )
         }
@@ -305,8 +306,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val app = getApplication<Application>()
                 val settings = Settings.data.first()
-                val jreId = checkNotNull(settings.jre.selectedId) { "请先选择可用 JRE" }
-                val account = checkNotNull(settings.account.selected) { "请先选择可用的游戏账号" }
+                val jreId = checkNotNull(settings.jre.selectedId) { Messages.selectAWorkingJreFirst }
+                val account = checkNotNull(settings.account.selected) { Messages.selectAValidGameAccountFirst }
                 withContext(Dispatchers.IO) {
                     val root = GameDirectory.resolve(app, settings.version.gameDirectory)
                     root.prepare()
@@ -320,9 +321,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         val components = LaunchComponents.checkForLaunch(
                             app, settings, jreId,
                             version.javaVersion?.majorVersion ?: 25,
-                            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { "无法识别 Minecraft 版本" }
+                            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { Messages.unrecognizedVersion }
                         ).copy(nativePackageIds = natives.ids)
-                        mutableState.update { it.copy(launchProgress = "校验游戏文件") }
+                        mutableState.update { it.copy(launchProgress = Messages.verifyingGameFiles) }
                         val files = instance.files()
                         val issues = mutableListOf<ResourceVerificationIssue>()
                         try {
@@ -337,7 +338,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         if (issues.isNotEmpty()) throw ResourceVerificationException(issues)
                         val onlineSession = if (account.type == AccountType.MICROSOFT) {
-                            mutableState.update { it.copy(launchProgress = "验证 Microsoft 游戏会话") }
+                            mutableState.update { it.copy(launchProgress = Messages.verifyingMicrosoftSession) }
                             AccountManager.refresh(account)
                         } else null
                         val request = GameRequest(
@@ -357,7 +358,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                             customJvmArgs = customJvmArgs,
                         )
                         withContext(Dispatchers.Main.immediate) {
-                            mutableState.update { it.copy(launchProgress = "打开游戏") }
+                            mutableState.update { it.copy(launchProgress = Messages.openingGame) }
                             // use also closes the lease on failure or cancellation.
                             lease.close()
                             GameActivity.start(app, request)
@@ -369,7 +370,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             } catch (error: NativePackagesMissing) {
                 mutableState.update { it.copy(launchError = LaunchError.NativePackages(error.requirements)) }
             } catch (error: ResourceVerificationException) {
-                Log.e("AnmicanLauncher/Game", "启动准备失败", error)
+                Log.e("AnmicanLauncher/Game", Messages.launchPreparationFailed, error)
                 mutableState.update {
                     it.copy(
                         launchError = LaunchError.ResourceVerification(
@@ -380,9 +381,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             } catch (error: Exception) {
-                Log.e("AnmicanLauncher/Game", "启动准备失败", error)
-                val detail = error.message?.takeIf { it.isNotBlank() } ?: "启动准备失败，请重试。"
-                val summary = detail.lineSequence().first().trim().ifEmpty { "启动准备失败" }
+                Log.e("AnmicanLauncher/Game", Messages.launchPreparationFailed, error)
+                val detail = error.message?.takeIf { it.isNotBlank() } ?: Messages.launchRetry
+                val summary = detail.lineSequence().first().trim().ifEmpty { Messages.launchPreparationFailed }
                 mutableState.update {
                     it.copy(launchError = LaunchError.General(summary = summary, detail = detail))
                 }

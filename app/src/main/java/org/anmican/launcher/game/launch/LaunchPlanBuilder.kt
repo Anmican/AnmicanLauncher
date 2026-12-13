@@ -6,8 +6,9 @@
 
 package org.anmican.launcher.game.launch
 
-import org.anmican.launcher.utils.WindowSize
+import org.anmican.launcher.Messages
 import org.anmican.launcher.account.ANMICAN_CLIENT_ID
+import org.anmican.launcher.utils.WindowSize
 
 internal object LaunchPlanBuilder {
 
@@ -26,7 +27,7 @@ internal object LaunchPlanBuilder {
     ): LaunchPlan {
         require(files.instanceId == request.instanceId)
         val version = files.version
-        val mainClass = version.mainClass ?: error("version json 缺少 mainClass")
+        val mainClass = version.mainClass ?: error(Messages.missingMainclassInVersionJson)
         val notes = mutableListOf<String>()
         val profile = files.profile
         val classpath = files.classpath.joinToString(":")
@@ -104,7 +105,7 @@ internal object LaunchPlanBuilder {
             val key = m.groupValues[1]
             val v = subs[key]
             if (v == null) {
-                if (notes.none { it.contains(key) }) notes += "参数里的 \${$key} 没有取值来源，已清成空串"
+                if (notes.none { it.contains(key) }) notes += Messages.unresolvedArgument(key)
                 UNKNOWN
             } else {
                 v

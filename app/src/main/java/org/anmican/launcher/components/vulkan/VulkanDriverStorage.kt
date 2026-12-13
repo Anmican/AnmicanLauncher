@@ -18,6 +18,7 @@ import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import org.anmican.launcher.Messages
 import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
 import org.anmican.vulkan.DriverBinary
 
@@ -29,7 +30,7 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
     private val driverRoot = privateRoot.resolve("vulkan")
 
     fun file(id: String): File {
-        require(driverId.matches(id)) { "驱动 ID 无效" }
+        require(driverId.matches(id)) { Messages.invalidDriverId }
         return driverRoot.resolve(id).resolve("driver.so")
     }
 
@@ -56,7 +57,7 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
     }
 
     fun importDriver(context: Context, uri: Uri, id: String, fallbackName: String): Imported {
-        require(uri.scheme == "content") { "请通过系统文件选择器选择驱动" }
+        require(uri.scheme == "content") { Messages.chooseDriverFile }
         val resolver = context.contentResolver
         val name = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -64,7 +65,7 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
             }
         }.getOrNull()?.take(160)?.ifBlank { null } ?: fallbackName
         val hash =
-            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error("无法读取驱动")
+            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error(Messages.cannotReadDriver)
         return Imported(name, hash)
     }
 

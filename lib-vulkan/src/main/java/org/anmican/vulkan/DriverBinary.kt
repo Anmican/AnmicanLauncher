@@ -42,11 +42,11 @@ object DriverBinary {
         var read = 0
         while (read < header.size) {
             val count = input.read(header, read, header.size - read)
-            require(count > 0) { "驱动文件不完整" }
+            require(count > 0) { Messages.incompleteDriverFile }
             read += count
         }
         require(matchesHeader(header)) {
-            "请选择 arm64 的 ELF64 小端共享库（.so），不支持 ZIP 或其他架构"
+            Messages.driverFormatHint
         }
         output.write(header)
         digest.update(header)
@@ -56,7 +56,7 @@ object DriverBinary {
             val count = input.read(buffer)
             if (count < 0) break
             total += count
-            require(total <= MAX_BYTES) { "驱动超过 128 MiB" }
+            require(total <= MAX_BYTES) { Messages.driverExceeds128Mib }
             output.write(buffer, 0, count)
             digest.update(buffer, 0, count)
         }

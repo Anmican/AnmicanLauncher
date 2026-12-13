@@ -6,9 +6,13 @@
 
 package org.anmican.launcher.version.files
 
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.Messages
 import org.anmican.launcher.download.DownloadItem
 import org.anmican.launcher.download.DownloadResult
 import org.anmican.launcher.download.DownloadTask
@@ -20,19 +24,18 @@ import org.anmican.launcher.download.formatTransferRate
 import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.Path
 
-enum class InstallPhase(val label: String) {
-    MANIFEST("读取版本清单"),
-    VERSION_JSON("读取版本配置"),
-    LOADER_METADATA("读取模组加载器配置"),
-    LIBRARIES("客户端与依赖库"),
-    ASSET_INDEX("读取资源索引"),
-    ASSETS("游戏资源文件"),
-    LOADER_FILES("处理加载器文件"),
-    DONE("完成"),
+enum class InstallPhase(private val labelProvider: () -> String) {
+    MANIFEST({ Messages.readingVersionManifest }),
+    VERSION_JSON({ Messages.readingVersionConfiguration }),
+    LOADER_METADATA({ Messages.readingModLoaderConfiguration }),
+    LIBRARIES({ Messages.clientAndLibraries }),
+    ASSET_INDEX({ Messages.readingAssetIndex }),
+    ASSETS({ Messages.gameAssetFiles }),
+    LOADER_FILES({ Messages.processingLoaderFiles }),
+    DONE({ Messages.installComplete });
+
+    val label get() = labelProvider()
 }
 
 data class InstallSummary(
@@ -48,17 +51,21 @@ data class InstallSummary(
 }
 
 
-enum class ResourceCategory(val label: String) {
-    CLIENT("客户端文件"),
-    LIBRARIES("游戏依赖库"),
-    ASSETS("游戏资源"),
-    MOD_LOADER("模组加载器文件"),
+enum class ResourceCategory(private val labelProvider: () -> String) {
+    CLIENT({ Messages.clientFiles }),
+    LIBRARIES({ Messages.gameLibraries }),
+    ASSETS({ Messages.gameAssets }),
+    MOD_LOADER({ Messages.modLoaderFiles });
+
+    val label get() = labelProvider()
 }
 
-enum class ResourceProblemKind(val label: String) {
-    MISSING("缺失"),
-    CORRUPTED("损坏"),
-    UNREADABLE("无法读取"),
+enum class ResourceProblemKind(private val labelProvider: () -> String) {
+    MISSING({ Messages.missing }),
+    CORRUPTED({ Messages.damaged }),
+    UNREADABLE({ Messages.unreadable });
+
+    val label get() = labelProvider()
 }
 
 data class ResourceVerificationIssue(
@@ -70,21 +77,21 @@ data class ResourceVerificationIssue(
 )
 
 fun List<ResourceVerificationIssue>.summaryTitle(): String {
-    val categoryLabel = map { it.category }.distinct().singleOrNull()?.label ?: "游戏文件"
+    val categoryLabel = map { it.category }.distinct().singleOrNull()?.label ?: Messages.gameFiles
     val hasMissing = any { it.kind == ResourceProblemKind.MISSING }
     val hasDamaged = any { it.kind != ResourceProblemKind.MISSING }
     val suffix = when {
-        hasMissing && hasDamaged -> "缺失或损坏"
-        hasMissing -> "缺失"
-        else -> "损坏"
+        hasMissing && hasDamaged -> Messages.missingOrDamaged
+        hasMissing -> Messages.missing
+        else -> Messages.damaged
     }
     return "$categoryLabel$suffix"
 }
 
 private fun formatExceptionMessage(issues: List<ResourceVerificationIssue>): String {
     val first = issues.first()
-    val extra = if (issues.size > 1) "（另有 ${issues.size - 1} 项问题）" else ""
-    return "游戏文件校验失败：${first.path}（${first.reason}）$extra"
+    val extra = if (issues.size > 1) Messages.moreIssues(issues.size - 1) else ""
+    return Messages.gameFileCheckFailed(first.path, first.reason, extra)
 }
 
 internal class ResourceVerificationException(
@@ -125,9 +132,9 @@ object VersionResources {
                             (file.destination.fileName?.toString() ?: file.destination.toString())
 
                     VersionFileKind.ASSET_INDEX -> ResourceCategory.ASSETS to
-                            "资源索引（${file.destination.fileName}）"
+                            Messages.assetIndex(file.destination.fileName)
 
-                    VersionFileKind.LOGGING_CONFIG -> ResourceCategory.ASSETS to "日志配置文件"
+                    VersionFileKind.LOGGING_CONFIG -> ResourceCategory.ASSETS to Messages.loggingConfiguration
                 }
                 verifyFile(
                     root,
@@ -143,10 +150,10 @@ object VersionResources {
 
         val indexId = version.assetIndexName()
         if (indexId == null) {
-            if (issues.isEmpty()) error("版本信息缺少资源索引 SHA-1")
+            if (issues.isEmpty()) error(Messages.assetIndexHashMissing)
         } else if (!assetIndexFailed) {
             val indexPath = Path.of("assets/indexes/$indexId.json")
-            val indexDisplayName = "资源索引（$indexId.json）"
+            val indexDisplayName = Messages.assetIndexJson(indexId)
             val index = readAssetIndex(root, indexId, indexId)
             if (index == null) {
                 val exists = Files.isRegularFile(root.resolve(indexPath))
@@ -155,7 +162,7 @@ object VersionResources {
                     kind = if (exists) ResourceProblemKind.CORRUPTED else ResourceProblemKind.MISSING,
                     path = indexPath,
                     displayName = indexDisplayName,
-                    reason = if (exists) "资源索引损坏或无法读取" else "资源索引缺失",
+                    reason = if (exists) Messages.assetIndexDamagedOrUnreadable else Messages.assetIndexMissing,
                 )
             } else if (!hasValidAssetObjects(index)) {
                 issues += ResourceVerificationIssue(
@@ -163,7 +170,7 @@ object VersionResources {
                     kind = ResourceProblemKind.CORRUPTED,
                     path = indexPath,
                     displayName = indexDisplayName,
-                    reason = "资源索引中的对象信息无效",
+                    reason = Messages.invalidAssetIndexObject,
                 )
             } else {
                 val namesByHash = linkedMapOf<String, MutableList<String>>()
@@ -175,7 +182,7 @@ object VersionResources {
                     val names = file.sha1?.let(namesByHash::get).orEmpty()
                     val displayName = when {
                         names.size == 1 -> names.first()
-                        names.size > 1 -> "${names.first()} 等 ${names.size} 项"
+                        names.size > 1 -> Messages.andOthersTotal(names.first(), names.size)
                         else -> file.destination.fileName?.toString() ?: file.destination.toString()
                     }
                     verifyFile(root, file, ResourceCategory.ASSETS, displayName) {
@@ -206,22 +213,22 @@ object VersionResources {
         )
         return try {
             when {
-                !Files.isRegularFile(path) -> issue(ResourceProblemKind.MISSING, "文件缺失")
+                !Files.isRegularFile(path) -> issue(ResourceProblemKind.MISSING, Messages.filesMissing)
                 file.expectedSize != null && Files.size(path) != file.expectedSize ->
-                    issue(ResourceProblemKind.CORRUPTED, "文件大小不匹配")
+                    issue(ResourceProblemKind.CORRUPTED, Messages.fileSizeMismatch)
 
                 else -> {
                     val sha1 = file.sha1 ?: cachedSha1(path)
-                    ?: return issue(ResourceProblemKind.CORRUPTED, "缺少本地 SHA-1 校验值")
+                    ?: return issue(ResourceProblemKind.CORRUPTED, Messages.localSha1Missing)
                     if (!HashAlgorithm.SHA1.ofFile(path.toFile(), checkActive)
                             .equals(sha1, ignoreCase = true)
                     ) {
-                        issue(ResourceProblemKind.CORRUPTED, "SHA-1 不匹配")
+                        issue(ResourceProblemKind.CORRUPTED, Messages.sha1Mismatch)
                     } else null
                 }
             }
         } catch (_: IOException) {
-            issue(ResourceProblemKind.UNREADABLE, "无法读取文件或校验值")
+            issue(ResourceProblemKind.UNREADABLE, Messages.cannotReadFileOrChecksum)
         }
     }
 
@@ -240,13 +247,13 @@ object VersionResources {
             includeAssets = true,
             onLog = operation.onLog
         )
-        operation.onLog("[resources] 目标 ${plan.targets.size} 个 / ${plan.totalBytes / 1024 / 1024} MB")
+        operation.onLog(Messages.resourcesTargetFilesMb(plan.targets.size, plan.totalBytes / 1024 / 1024))
         val first = prepareFiles(gameDir, plan.targets, InstallPhase.LIBRARIES, operation)
         operation.onLog(
-            "[install] 第一批：复用 ${first.reusedCount} 个，新下载 ${first.downloadedCount} 个",
+            Messages.installBatchSummary(first.reusedCount, first.downloadedCount),
         )
         first.items.forEach { result ->
-            result.error?.let { operation.onLog("[install] ✗ ${gameDir.relativize(result.item.destination)}：$it") }
+            result.error?.let { operation.onLog("[install] ✗ ${gameDir.relativize(result.item.destination)}: $it") }
         }
 
         if (operation.cancelled) {
@@ -254,7 +261,7 @@ object VersionResources {
         }
         val assetsResult = when {
             !first.ok -> {
-                operation.onLog("[assets] 第一批有失败项，跳过资源对象下载（先修好依赖库再说）")
+                operation.onLog(Messages.skippingAssets)
                 null
             }
 
@@ -270,36 +277,32 @@ object VersionResources {
         version: VersionJson,
         operation: DownloadSession,
     ): DownloadResult {
-        val indexId = checkNotNull(version.assetIndexName()) { "版本信息缺少资源索引 SHA-1" }
+        val indexId = checkNotNull(version.assetIndexName()) { Messages.assetIndexHashMissing }
         operation.onPhase(InstallPhase.ASSET_INDEX)
         val index = readAssetIndex(gameDir, indexId, version.assetIndex?.sha1)
         if (index == null) {
-            operation.onLog("[assets] ✗ 读不出 assets/indexes/$indexId.json（上一步没下成？）")
-            error("资源索引缺失，请重新安装")
+            operation.onLog(Messages.assetIndexReadFailure(indexId))
+            error(Messages.reinstallMissingAssets)
         }
 
-        require(hasValidAssetObjects(index)) { "资源索引中的对象信息无效" }
+        require(hasValidAssetObjects(index)) { Messages.invalidAssetIndexObject }
         val notes = mutableListOf<String>()
         val objects = VersionFileResolver.planAssetObjects(index, notes = notes)
         notes.forEach { operation.onLog("[assets] $it") }
         val totalBytes = objects.sumOf { it.expectedSize ?: 0 }
         operation.onLog(
-            "[assets] 索引 $indexId：${objects.size} 个对象 / ${
-                formatByteCount(
-                    totalBytes
-                )
-            }"
+            Messages.assetIndexStats(indexId, objects.size, formatByteCount(totalBytes))
         )
         val result = executeDownload(
             gameDir, objects.map(::downloadItem), ASSET_CONCURRENCY,
             InstallPhase.ASSETS, operation
         )
         operation.onLog(
-            "[assets] 复用 ${result.reusedCount} 个，新下载 ${result.downloadedCount} 个，" +
-                    "平均 ${formatTransferRate(result.averageBytesPerSecond)}",
+            Messages.assetsReusedDownloaded(result.reusedCount, result.downloadedCount) +
+                    Messages.average(formatTransferRate(result.averageBytesPerSecond)),
         )
         result.items.forEach { file ->
-            file.error?.let { operation.onLog("[assets] ✗ ${gameDir.relativize(file.item.destination)}：$it") }
+            file.error?.let { operation.onLog("[assets] ✗ ${gameDir.relativize(file.item.destination)}: $it") }
         }
         return result
     }
@@ -315,7 +318,7 @@ object VersionResources {
             val checksum = checksumPath(file)
             val hash = cachedSha1(file)
                 ?: checkNotNull(parseSha1(operation.metadata(item.url + ".sha1"))) {
-                    "依赖 ${item.destination} 的 SHA-1 无效"
+                    Messages.invalidSha1For(item.destination)
                 }.also {
                     Files.createDirectories(checksum.parent)
                     val temporary = Files.createTempFile(checksum.parent, "checksum-", ".tmp")

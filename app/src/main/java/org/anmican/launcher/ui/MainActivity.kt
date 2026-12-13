@@ -43,6 +43,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.Messages
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.ui.settings.GamePaddingCalibration
 import org.anmican.launcher.ui.theme.AnmicanLauncherTheme
@@ -129,11 +130,11 @@ class MainActivity : ComponentActivity() {
                     val prompt = launcherVm.driverRisk
                     AlertDialog(
                         onDismissRequest = { prompt.respond(risk, false) },
-                        title = { Text("未知 Vulkan 驱动") },
+                        title = { Text(Messages.unknownVulkanDriver) },
                         text = {
                             Text(
-                                "${risk.identity.name}\nSHA-256：${risk.identity.sha256}\n\n" +
-                                        "此驱动未列入已知驱动清单，启动器无法保证其安全性和稳定性。请确认文件来源。继续导入即表示你接受使用此驱动的风险，相关后果由你自行承担。",
+                                "${risk.identity.name}\nSHA-256: ${risk.identity.sha256}\n\n" +
+                                        Messages.unknownDriverWarning,
                                 modifier = Modifier.verticalScroll(rememberScrollState()),
                             )
                         },
@@ -143,10 +144,10 @@ class MainActivity : ComponentActivity() {
                                     risk,
                                     true
                                 )
-                            }) { Text("接受风险并导入") }
+                            }) { Text(Messages.acceptRiskAndImport) }
                         },
                         dismissButton = {
-                            TextButton(onClick = { prompt.respond(risk, false) }) { Text("取消") }
+                            TextButton(onClick = { prompt.respond(risk, false) }) { Text(Messages.cancel) }
                         },
                     )
                 }
@@ -195,7 +196,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(
                 this,
-                "请在系统设置中为 Anmican Launcher 开启所有文件访问权限",
+                Messages.grantLauncherFileAccess,
                 Toast.LENGTH_LONG
             ).show()
         }

@@ -8,9 +8,15 @@ package org.anmican.launcher.download
 
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.anmican.launcher.Messages
 
 @Serializable
-enum class DownloadSource(val label: String) { DEFAULT("使用默认"), BMCLAPI("使用 BMCLAPI") }
+enum class DownloadSource(private val labelProvider: () -> String) {
+    DEFAULT({ Messages.useDefault }),
+    BMCLAPI({ Messages.useBmclapi });
+
+    val label get() = labelProvider()
+}
 
 /** URL policy for actual transfers. */
 @Serializable

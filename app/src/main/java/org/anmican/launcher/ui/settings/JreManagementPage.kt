@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import org.anmican.launcher.Messages
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.jre.probedJavaVersion
 import org.anmican.launcher.ui.LauncherViewModel
@@ -45,20 +46,20 @@ internal fun rememberJreImporter(vm: LauncherViewModel, busy: Boolean): () -> Un
                     null,
                     null,
                 )?.use { if (it.moveToFirst()) it.getString(0) else null }
-            }.getOrNull()?.substringBeforeLast(".tar.") ?: "Java 运行时"
+            }.getOrNull()?.substringBeforeLast(".tar.") ?: Messages.javaRuntime
         }
     }
     importUri?.let { uri ->
         AlertDialog(
             onDismissRequest = { importUri = null },
-            title = { Text("导入 JRE") },
+            title = { Text(Messages.importJre) },
             text = {
                 Column {
-                    Text("支持 Android arm64 的 tar.xz / tar.zst 包；导入后需单独检测。")
+                    Text(Messages.jreImportHint)
                     OutlinedTextField(
                         importName,
                         { importName = it },
-                        label = { Text("名称") },
+                        label = { Text(Messages.name) },
                         singleLine = true,
                     )
                 }
@@ -70,9 +71,9 @@ internal fun rememberJreImporter(vm: LauncherViewModel, busy: Boolean): () -> Un
                         vm.importJre(Uri.parse(uri), importName)
                         importUri = null
                     },
-                ) { Text("导入") }
+                ) { Text(Messages.importLabel) }
             },
-            dismissButton = { TextButton(onClick = { importUri = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { importUri = null }) { Text(Messages.cancel) } },
         )
     }
     return { picker.launch(arrayOf("*/*")) }
@@ -98,7 +99,7 @@ internal fun JreManagementPage(vm: LauncherViewModel) {
                 selected = state.selectedId == record.id,
                 enabled = !state.busy,
                 versionLabel = record.details.version?.let { "Java $it" },
-                probeReport = record.probe?.probedJavaVersion?.let { { "JVM 启动成功，Java $it" } },
+                probeReport = record.probe?.probedJavaVersion?.let { { Messages.jvmStartedJava + it } },
                 onSelect = { vm.selectJre(record.id) },
                 onTest = { selectAfter -> vm.testJre(record.id, selectAfter) },
                 onRename = { vm.renameJre(record.id, it) },
@@ -110,7 +111,7 @@ internal fun JreManagementPage(vm: LauncherViewModel) {
                 onClick = { vm.installBundledJre(name) },
                 enabled = state.loaded && !state.busy
             ) {
-                Text("导入内置 JRE：$name")
+                Text(Messages.importBundledJre(name))
             }
         }
     }

@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.common.probe
 
+import org.anmican.launcher.Messages
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -38,7 +39,7 @@ internal class ComponentProbeService : Service() {
             val reply = message.replyTo
             Thread({
                 val response = runCatching { probe(args).toString() }
-                    .onFailure { Log.e("ComponentProbe", "组件检测失败", it) }
+                    .onFailure { Log.e("ComponentProbe", Messages.probeFailure, it) }
                     .getOrNull()
                 val data = Bundle().apply {
                     if (response != null) putString(REPLY, response)
@@ -46,7 +47,7 @@ internal class ComponentProbeService : Service() {
                 runCatching {
                     reply.send(
                         Message.obtain().apply { what = RESULT; this.data = data })
-                }.onFailure { Log.e("ComponentProbe", "无法发送检测结果", it) }
+                }.onFailure { Log.e("ComponentProbe", Messages.probeSendFailed, it) }
             }, "component-probe").start()
         }
         true

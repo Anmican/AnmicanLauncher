@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.Messages
 import org.anmican.launcher.download.DownloadPhase
 import org.anmican.launcher.download.DownloadProgress
 import org.anmican.launcher.download.formatByteCount
@@ -63,13 +64,13 @@ sealed interface VersionInstallTaskState {
                 }
             }?.coerceIn(0f, 1f)
 
-        val stage: String get() = phase?.label ?: "准备任务"
+        val stage: String get() = phase?.label ?: Messages.preparingTask
 
         val detail: String?
             get() {
                 val value = progress ?: return null
                 if (value.phase == DownloadPhase.Verifying) {
-                    return "校验已有文件 ${value.done} / ${value.total}"
+                    return Messages.verifyingFiles(value.done, value.total)
                 }
                 val bytes = value.bytesTotal?.let {
                     "${formatByteCount(value.bytesDone)} / ${
@@ -79,7 +80,7 @@ sealed interface VersionInstallTaskState {
                     ?: formatByteCount(value.bytesDone)
                 val speed =
                     if (value.bytesPerSecond > 0) " · ${formatTransferRate(value.bytesPerSecond)}" else ""
-                return "下载 ${value.done} / ${value.total} 个文件 · $bytes$speed"
+                return Messages.downloadingFiles(value.done, value.total, bytes, speed)
             }
 
         val description: String get() = detail?.let { "$stage · $it" } ?: stage
@@ -184,7 +185,7 @@ class VersionInstallRepository private constructor(
                         gameDirectory.manager().findVanillaUpdates(manifest) to existing
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        Log.w("AnmicanLauncher", "无法检查实例原版更新", error)
+                        Log.w("AnmicanLauncher", Messages.cannotCheckForVanillaUpdates, error)
                         emptyList<VanillaUpdate>() to emptySet<Path>()
                     }
                 }
@@ -318,7 +319,7 @@ class VersionInstallRepository private constructor(
                 (candidate != null && candidate != proposed)
             ) {
                 pendingUpdates.remove(directory)
-                pending.first.cancelled("实例或版本清单已变化")
+                pending.first.cancelled(Messages.instanceOrVersionManifestChanged)
             }
         }
         for (update in updates) {
@@ -341,7 +342,7 @@ class VersionInstallRepository private constructor(
                 }
             }
             val task = tasks.requestConfirmation(
-                "更新原版配置 · ${update.instanceId}", details, modal, "上游原版配置已更新"
+                Messages.updateInstanceConfiguration(update.instanceId), details, modal, Messages.upstreamVanillaConfigurationUpdated
             )
             pendingUpdates[update.directory] = task to details
         }
@@ -355,7 +356,7 @@ class VersionInstallRepository private constructor(
         if (pending.first.id != id) return
         pendingUpdates.remove(update.directory)
         ignoredUpdates += update.ignoreKey()
-        pending.first.cancelled("本次会话暂不更新")
+        pending.first.cancelled(Messages.skipForThisSession)
     }
 
     private fun confirmVanillaUpdate(id: TaskId, details: VanillaUpdateTaskDetails) {
@@ -365,7 +366,7 @@ class VersionInstallRepository private constructor(
         val current = latestManifest?.versions?.firstOrNull { it.id == update.summary.id }
         if (current != update.summary) {
             pendingUpdates.remove(update.directory)
-            pending.first.cancelled("版本清单已变化")
+            pending.first.cancelled(Messages.versionManifestChanged)
             requestUpdateScan()
             return
         }
@@ -374,20 +375,20 @@ class VersionInstallRepository private constructor(
         if (!task.beginRunning(cancellation::cancel)) return
         pendingUpdates.remove(update.directory)
         runningUpdates.add(update.directory)
-        task.update(stage = "准备任务")
+        task.update(stage = Messages.preparingTask)
         val updateJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                performInstall(task, details.log, cancellation, "更新并修复", publishUi = false) { operation ->
+                performInstall(task, details.log, cancellation, Messages.updateAndRepair, publishUi = false) { operation ->
                     withInstance(update.instanceId, details.log, update.directory) { installer ->
                         installer.updateVanillaAndRepair(update, operation)
                     }
                 }
             } catch (cancelled: CancellationException) {
-                details.log.append("操作已取消")
+                details.log.append(Messages.canceled)
                 task.cancelled()
                 throw cancelled
             } catch (error: Exception) {
-                task.fail(details.log.failure(error.message ?: "更新失败"))
+                task.fail(details.log.failure(error.message ?: Messages.updateFailed))
             } finally {
                 cancellation.operation = null
                 cancellation.job = null
@@ -425,8 +426,8 @@ class VersionInstallRepository private constructor(
         val snapshot = state.value
         if (!snapshot.canInstall || job?.isActive == true || isOperatingOn(snapshot.instanceName)) return
         val target = snapshot.installTarget ?: return
-        beginOperation(snapshot.instanceName, "安装") { task, details, cancellation ->
-            performInstall(task, details, cancellation, "安装") { operation ->
+        beginOperation(snapshot.instanceName, Messages.install) { task, details, cancellation ->
+            performInstall(task, details, cancellation, Messages.install) { operation ->
                 withInstance(snapshot.instanceName, details, newInstall = true) { installer ->
                     installer.install(target, snapshot.instanceName, snapshot.loader, snapshot.loaderBuild?.version, operation)
                 }
@@ -437,8 +438,8 @@ class VersionInstallRepository private constructor(
     /** Repair uses the persisted instance metadata, just like pre-launch preparation. */
     fun repair(name: String, expectedDirectory: Path? = null): Boolean {
         if (state.value.versionBusy || job?.isActive == true || isOperatingOn(name)) return false
-        beginOperation(name, "修复") { task, details, cancellation ->
-            performInstall(task, details, cancellation, "修复") { operation ->
+        beginOperation(name, Messages.repair) { task, details, cancellation ->
+            performInstall(task, details, cancellation, Messages.repair) { operation ->
                 withInstance(name, details, expectedDirectory) { installer ->
                     installer.repair(name, operation)
                 }
@@ -465,7 +466,7 @@ class VersionInstallRepository private constructor(
         }
         val task = tasks.start("$verb · $name", details, cancellation::cancel, modal)
         activeTask = task
-        task.update(stage = "准备任务")
+        task.update(stage = Messages.preparingTask)
         val operationJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 action(task, details, cancellation)
@@ -473,15 +474,15 @@ class VersionInstallRepository private constructor(
                 mutableState.update {
                     it.copy(
                         task = VersionInstallTaskState.Idle,
-                        downloadMessage = "操作已取消"
+                        downloadMessage = Messages.canceled
                     )
                 }
-                details.append("操作已取消")
+                details.append(Messages.canceled)
                 task.cancelled()
                 throw cancelled
             } catch (error: Exception) {
                 val reason =
-                    details.failure(error.instanceNameMessage() ?: error.message ?: "${verb}失败")
+                    details.failure(error.instanceNameMessage() ?: error.message ?: Messages.taskFailedWithName(verb))
                 mutableState.update { it.copy(task = VersionInstallTaskState.Failed(reason)) }
                 task.fail(reason)
             } finally {
@@ -515,7 +516,7 @@ class VersionInstallRepository private constructor(
         acquireInstanceLock(app.noBackupFilesDir.toPath(), name).use {
             val manager = root.manager()
             val directory = manager.instanceDir(name).toAbsolutePath().normalize()
-            check(expectedDirectory == null || directory == expectedDirectory) { "实例目录已切换，请在版本库确认后重试" }
+            check(expectedDirectory == null || directory == expectedDirectory) { Messages.checkInstanceFolder }
             if (!newInstall || java.nio.file.Files.notExists(directory)) details.directory = directory
             action(InstanceInstaller(manager, preferences))
         }
@@ -551,8 +552,8 @@ class VersionInstallRepository private constructor(
         cancellation.operation = operation
         val result = action(operation)
         val message = when {
-            result.cancelled -> "操作已取消，已下载文件会保留，可从版本管理中修复"
-            result.ok -> "${details.instance} ${verb}完成"
+            result.cancelled -> Messages.installCanceled
+            result.ok -> Messages.operationComplete(details.instance, verb)
             else -> details.failure(result.assets ?: result.clientAndLibs)
         }
         if (publishUi) mutableState.update { it.copy(task = VersionInstallTaskState.Idle, downloadMessage = message) }

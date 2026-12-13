@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.common
 
+import org.anmican.launcher.Messages
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -66,5 +67,5 @@ internal inline fun <D : ComponentDetails> ComponentRecord<D>.readFiles(inspect:
             probe = probe.takeIf { current.sha256 == sha256 },
         )
     } catch (error: Exception) {
-        copy(probe = null, files = FileState.MISSING, fileProblem = error.message ?: "无法读取组件")
+        copy(probe = null, files = FileState.MISSING, fileProblem = error.message ?: Messages.cannotReadComponent)
     }

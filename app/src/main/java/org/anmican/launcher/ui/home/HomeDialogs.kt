@@ -34,34 +34,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreState
+import org.anmican.launcher.components.vulkan.VulkanState
 import org.anmican.launcher.ui.LaunchError
 import org.anmican.launcher.ui.theme.success
 import org.anmican.launcher.version.files.ResourceCategory
 import org.anmican.launcher.version.files.ResourceProblemKind
 import org.anmican.launcher.version.files.ResourceVerificationIssue
-import org.anmican.launcher.components.vulkan.VulkanState
 
 internal fun formatResourceIssueSummary(issues: List<ResourceVerificationIssue>): String {
     val singleCategory = issues.map { it.category }.distinct().singleOrNull()
     return if (singleCategory != null) {
         val kinds = issues.map { it.kind }.distinct()
         if (kinds.size == 1) {
-            "共发现 ${issues.size} 项${singleCategory.label}${kinds.single().label}，点击「修复此版本」可重新下载缺失或损坏的文件。"
+            Messages.singleIssueSummary(issues.size, singleCategory.label, kinds.single().label)
         } else {
             val breakdown = ResourceProblemKind.entries.mapNotNull { kind ->
                 val count = issues.count { it.kind == kind }
-                if (count > 0) "${kind.label} $count 项" else null
-            }.joinToString("、")
-            "共发现 ${issues.size} 项${singleCategory.label}问题（$breakdown），点击「修复此版本」可重新下载缺失或损坏的文件。"
+                if (count > 0) Messages.issueKindCount(kind.label, count) else null
+            }.joinToString(Messages.listSeparator)
+            Messages.categoryIssueSummary(issues.size, singleCategory.label, breakdown)
         }
     } else {
         val breakdown = ResourceCategory.entries.mapNotNull { category ->
             val count = issues.count { it.category == category }
-            if (count > 0) "${category.label} $count 项" else null
-        }.joinToString("、")
-        "共发现 ${issues.size} 项问题（$breakdown），点击「修复此版本」可重新下载缺失或损坏的文件。"
+            if (count > 0) Messages.issueCategoryCount(category.label, count) else null
+        }.joinToString(Messages.listSeparator)
+        Messages.issueSummary(issues.size, breakdown)
     }
 }
 
@@ -74,18 +75,18 @@ internal fun EnvironmentDetailsDialog(
     onVulkanSettings: () -> Unit,
 ) {
     val jreDetail = when {
-        !jre.loaded || jre.busy -> jre.progress ?: "正在准备…"
-        jre.usable -> jre.selected?.name ?: "已就绪"
+        !jre.loaded || jre.busy -> jre.progress ?: Messages.preparing
+        jre.usable -> jre.selected?.name ?: Messages.ready
         jre.initializationProblem != null -> jre.initializationProblem
-        jre.selected != null -> "${jre.selected!!.name}（未通过检测）"
-        else -> "尚未配置"
+        jre.selected != null -> Messages.failedCheck(jre.selected!!.name)
+        else -> Messages.notConfigured
     }
     val vulkanDetail = when {
-        !vulkan.loaded || vulkan.busy -> vulkan.progress ?: "正在准备…"
-        vulkan.usable -> vulkan.selected?.name ?: "检测通过"
+        !vulkan.loaded || vulkan.busy -> vulkan.progress ?: Messages.preparing
+        vulkan.usable -> vulkan.selected?.name ?: Messages.checkPassed
         vulkan.initializationProblem != null -> vulkan.initializationProblem
-        vulkan.selected != null -> "${vulkan.selected!!.name}（未通过检测）"
-        else -> "请选择通过检测的驱动"
+        vulkan.selected != null -> Messages.failedDriverCheck(vulkan.selected!!.name)
+        else -> Messages.selectAVerifiedDriver
     }
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -93,25 +94,25 @@ internal fun EnvironmentDetailsDialog(
             .widthIn(max = 440.dp)
             .fillMaxWidth(.92f),
         onDismissRequest = onDismiss,
-        title = { Text("环境详情") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        title = { Text(Messages.environmentDetails) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(Messages.close) } },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 EnvironmentRow(
-                    title = "Java 运行时",
+                    title = Messages.javaRuntime,
                     detail = jreDetail,
                     ready = jre.usable,
-                    action = "管理",
+                    action = Messages.manage,
                     onAction = onJavaSettings,
                 )
                 EnvironmentRow(
-                    title = "Vulkan 驱动",
+                    title = Messages.vulkanDrivers,
                     detail = vulkanDetail,
                     ready = vulkan.usable,
-                    action = "管理",
+                    action = Messages.manage,
                     onAction = onVulkanSettings,
                 )
             }
@@ -147,7 +148,7 @@ private fun EnvironmentRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(onClick = onAction) { Text(if (ready) "查看" else action) }
+            TextButton(onClick = onAction) { Text(if (ready) Messages.view else action) }
         }
     }
 }
@@ -244,9 +245,9 @@ internal fun ResourceErrorDialog(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
-                    TextButton(onClick = onDismiss) { Text("关闭") }
+                    TextButton(onClick = onDismiss) { Text(Messages.close) }
                     if (canRepair) {
-                        FilledTonalButton(onClick = onRepair) { Text("修复此版本") }
+                        FilledTonalButton(onClick = onRepair) { Text(Messages.repairVersion) }
                     }
                 }
             }
@@ -265,8 +266,8 @@ internal fun GeneralLaunchErrorDialog(
             .widthIn(max = 480.dp)
             .fillMaxWidth(.92f),
         onDismissRequest = onDismiss,
-        title = { Text("启动失败") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        title = { Text(Messages.launchFailed) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(Messages.close) } },
         text = {
             SelectionContainer {
                 Text(

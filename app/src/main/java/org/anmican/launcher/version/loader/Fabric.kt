@@ -8,6 +8,7 @@ package org.anmican.launcher.version.loader
 
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.anmican.launcher.Messages
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.InstallPhase
 import org.anmican.launcher.version.metadata.MinecraftJson
@@ -56,9 +57,9 @@ object Fabric : ModLoader {
         val bytes = operation.metadataBytes(url, refresh = false)
         val profile = VersionJson.parse(bytes.decodeToString(throwOnInvalidSequence = true))
         check(profile.inheritsFrom == gameVersion && matches(profile) && version(profile) == loaderVersion) {
-            "Fabric 启动配置与请求版本不匹配"
+            Messages.fabricVersionMismatch
         }
-        checkNotNull(profile.libraries) { "Fabric 启动配置缺少依赖列表" }.forEach { it.artifact() }
+        checkNotNull(profile.libraries) { Messages.fabricProfileMissingDependencies }.forEach { it.artifact() }
         return bytes
     }
 }

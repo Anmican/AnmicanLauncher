@@ -13,9 +13,9 @@ import org.json.JSONObject
 
 object Reports {
     val modes = linkedMapOf(
-        "host" to "设备系统驱动",
-        "bundled" to "随包 Turnip 候选驱动",
-        "custom" to "手动选择的候选驱动"
+        "host" to Messages.systemDriver,
+        "bundled" to Messages.bundledTurnipDriver,
+        "custom" to Messages.manuallySelectedDriver
     )
 
     fun report(mode: String, body: String, running: Boolean = false): JSONObject = JSONObject()

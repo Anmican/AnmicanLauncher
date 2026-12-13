@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.vulkan
 
+import org.anmican.launcher.Messages
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.VulkanProbe
 
@@ -40,10 +41,10 @@ internal object MinecraftVulkanRequirements {
         val deviceMissing = caps.devices.map { device ->
             buildList {
                 if (device.hasError) {
-                    add(device.failure?.let { "读取设备能力失败（${it.operation}）" } ?: device.error)
+                    add(device.failure?.let { Messages.deviceReadFailure(it.operation.toString()) } ?: device.error)
                 } else {
                     if (!supports(device.apiVersion, 2)) add("Vulkan API ≥ 1.2")
-                    if (!device.graphicsComputeQueue) add("同时支持图形与计算的队列族")
+                    if (!device.graphicsComputeQueue) add(Messages.graphicsComputeQueue)
                     addAll(extensions - device.extensions.toSet())
                     addAll(features - device.features.toSet())
                 }
@@ -51,12 +52,12 @@ internal object MinecraftVulkanRequirements {
         }
         check(loaderMissing.isEmpty() && deviceMissing.any { it.isEmpty() }) {
             buildString {
-                append("所选驱动不满足 Minecraft $version 的 Vulkan 要求")
+                append(Messages.unsupportedDriver(version.toString()))
                 if (loaderMissing.isNotEmpty()) {
-                    append("\nLoader 缺少：${loaderMissing.joinToString("、")}")
+                    append(Messages.missingLoaderPrefix + loaderMissing.joinToString(Messages.listSeparator))
                 }
                 for ((device, missing) in caps.devices.zip(deviceMissing)) {
-                    if (missing.isNotEmpty()) append("\n${device.name}：${missing.joinToString("、")}")
+                    if (missing.isNotEmpty()) append("\n${device.name}: ${missing.joinToString(Messages.listSeparator)}")
                 }
             }
         }

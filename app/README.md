@@ -90,7 +90,7 @@ VersionInstallRepository 独立持有任务和协程；管理页通过模块命�
 
 实现入口：[GameOptions.ensureDefaults](src/main/java/org/anmican/launcher/install/GameOptions.kt#L20)。
 
-准备实例资源时补齐默认语言（设置页默认值为 `zh_cn`）和 `fullscreen:true`。玩家已保存的语言和全屏选择会保留。
+首次创建启动器配置时，系统语言为中文则将默认游戏语言设为 `zh_cn`，其他语言设为 `en_us`。之后切换启动器或系统语言不会改写该设置。准备实例资源时，按设置补齐缺失的语言和 `fullscreen:true`，保留玩家已有的选项。
 缺失值的补齐、已有配置的保留与文件写入规则见上述函数注释。
 
 ## 游戏存储

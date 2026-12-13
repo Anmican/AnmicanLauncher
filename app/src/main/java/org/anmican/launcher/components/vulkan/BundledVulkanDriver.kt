@@ -10,6 +10,7 @@ import android.content.Context
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import org.anmican.launcher.Messages
 import org.anmican.vulkan.DriverBinary
 
 internal class BundledVulkanDriver private constructor(private val apk: File) {
@@ -17,12 +18,12 @@ internal class BundledVulkanDriver private constructor(private val apk: File) {
     data class DriverInfo(val sha256: String, val sizeBytes: Long)
 
     fun inspect(): DriverInfo = ZipFile(apk).use { zip ->
-        val driver = checkNotNull(zip.getEntry(ENTRY)) { "APK 中缺少随包 Vulkan 驱动" }
+        val driver = checkNotNull(zip.getEntry(ENTRY)) { Messages.bundledVulkanDriverMissingFromApk }
         val digest = zip.getInputStream(driver).use(DriverBinary::sha256)
         val sidecar =
-            checkNotNull(zip.getEntry("$ENTRY.sha256")) { "APK 中缺少随包 Vulkan 驱动校验值" }
+            checkNotNull(zip.getEntry("$ENTRY.sha256")) { Messages.bundledDriverChecksumMissing }
         val expected = zip.getInputStream(sidecar).bufferedReader().use { it.readText().trim() }
-        check(digest == expected) { "随包 Vulkan 驱动与校验值不一致" }
+        check(digest == expected) { Messages.bundledVulkanDriverChecksumMismatch }
         DriverInfo(digest, driver.size)
     }
 
@@ -30,7 +31,7 @@ internal class BundledVulkanDriver private constructor(private val apk: File) {
         private const val ENTRY = "assets/libvulkan_freedreno.so"
 
         fun require(context: Context): BundledVulkanDriver =
-            checkNotNull(find(context)) { "APK 中缺少随包 Vulkan 驱动" }
+            checkNotNull(find(context)) { Messages.bundledVulkanDriverMissingFromApk }
 
         fun find(context: Context): BundledVulkanDriver? {
             val info = context.applicationInfo
@@ -42,7 +43,7 @@ internal class BundledVulkanDriver private constructor(private val apk: File) {
             for (apk in apks) {
                 ZipFile(apk).use { zip ->
                     val entry = zip.getEntry(ENTRY) ?: return@use
-                    check(entry.method == ZipEntry.STORED) { "APK 中的随包 Vulkan 驱动必须未压缩" }
+                    check(entry.method == ZipEntry.STORED) { Messages.bundledVulkanDriverMustBeUncompressed }
                     return BundledVulkanDriver(apk)
                 }
             }

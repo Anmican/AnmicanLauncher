@@ -14,8 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.components.jre.JreStorage
+import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskRegistry
@@ -54,7 +54,7 @@ class AnmicanApplication : Application() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Log.w("AnmicanLauncher", "无法刷新版本清单", error)
+                    Log.w("AnmicanLauncher", Messages.cannotRefreshVersionManifest, error)
                 }
             }
         }

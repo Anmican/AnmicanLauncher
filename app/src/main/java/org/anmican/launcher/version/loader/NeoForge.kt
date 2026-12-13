@@ -6,6 +6,12 @@
 
 package org.anmican.launcher.version.loader
 
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,6 +24,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.anmican.launcher.Messages
 import org.anmican.launcher.download.DownloadItem
 import org.anmican.launcher.download.DownloadTask
 import org.anmican.launcher.download.ExpectedHash
@@ -33,12 +40,6 @@ import org.anmican.launcher.version.files.VersionFiles
 import org.anmican.launcher.version.files.VersionResources
 import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.util.zip.ZipFile
 
 /** Modern NeoForge client profile. Never execute downloaded installer processors. */
 object NeoForge : ModLoader {
@@ -55,7 +56,7 @@ object NeoForge : ModLoader {
     private fun prefix(game: String) = if (game.count { it == '.' } == 1) "$game.0" else game
 
     internal fun catalogue(game: String, xml: String): List<LoaderBuild> {
-        require("<versions>" in xml && "</versions>" in xml) { "无效的 NeoForge 版本清单" }
+        require("<versions>" in xml && "</versions>" in xml) { Messages.invalidNeoforgeManifest }
         return Regex("<version>([^<]+)</version>").findAll(xml)
             .mapNotNull { release.matchEntire(it.groupValues[1]) }
             .filter { it.groupValues[1] == prefix(game) }
@@ -73,15 +74,15 @@ object NeoForge : ModLoader {
         require(
             component.string("group") == "net.neoforged" && component.string("module") == "neoforge" &&
                     component.string("version") == build
-        ) { "NeoForge 发布信息与所选版本不匹配" }
+        ) { Messages.neoforgeReleaseDoesNotMatchSelection }
         val name = "neoforge-$build-installer.jar"
         val file = module.getValue("variants").jsonArray
             .flatMap { it.jsonObject["files"]?.jsonArray.orEmpty() }
             .map { it.jsonObject }
             .filter { it.string("name") == name && it.string("url") == name }
-            .distinct().singleOrNull() ?: error("缺少唯一的 NeoForge 安装包校验信息")
+            .distinct().singleOrNull() ?: error(Messages.invalidInstallerChecksum)
         val size = file.getValue("size").jsonPrimitive.long
-        require(size > 0) { "无效的 NeoForge 安装包大小" }
+        require(size > 0) { Messages.invalidNeoforgeInstallerSize }
         return ExpectedHash.sha256(file.string("sha256")) to size
     }
 
@@ -105,7 +106,7 @@ object NeoForge : ModLoader {
         val result = operation.download(DownloadTask(listOf(item)))
         operation.checkActive()
         check(result.ok) {
-            result.items.firstNotNullOfOrNull { it.error } ?: "NeoForge 安装包下载失败"
+            result.items.firstNotNullOfOrNull { it.error } ?: Messages.neoforgeInstallerDownloadFailed
         }
         return path
     }
@@ -149,7 +150,7 @@ object NeoForge : ModLoader {
                 "id"
             ) &&
                     version.string("mainClass") == MAIN
-        ) { "NeoForge 安装包与所选版本不匹配" }
+        ) { Messages.neoforgeInstallerVersionMismatch }
         val processors = profile.getValue("processors").jsonArray.map { it.jsonObject }.filter {
             it["sides"]?.jsonArray?.contains(JsonPrimitive("client")) != false
         }
@@ -173,7 +174,7 @@ object NeoForge : ModLoader {
                     data.getValue("PATCHED").jsonObject.string("client") == "[net.neoforged:minecraft-client-patched:$build]" &&
                     data.getValue("BINPATCH").jsonObject.string("client") == "/data/client.lzma" &&
                     zip.getEntry("data/client.lzma") != null
-        ) { "暂不支持此 NeoForge 客户端安装格式" }
+        ) { Messages.unsupportedNeoforgeClientInstallationFormat }
         val universal = profile.getValue("libraries").jsonArray.single {
             it.jsonObject.string("name") == "net.neoforged:neoforge:$build:universal"
         }
@@ -182,7 +183,7 @@ object NeoForge : ModLoader {
     }
 
     private fun patched(files: VersionFiles): Path {
-        val build = requireNotNull(version(files.version)) { "无效的 NeoForge 实例版本" }
+        val build = requireNotNull(version(files.version)) { Messages.invalidNeoforgeInstanceVersion }
         return files.root.resolve("libraries/net/neoforged/minecraft-client-patched/$build/minecraft-client-patched-$build.jar")
     }
 
@@ -239,8 +240,8 @@ object NeoForge : ModLoader {
                 category = ResourceCategory.MOD_LOADER,
                 kind = if (missing) ResourceProblemKind.MISSING else ResourceProblemKind.CORRUPTED,
                 path = relativePath,
-                displayName = "NeoForge 客户端补丁",
-                reason = if (missing) "NeoForge 客户端补丁缺失" else "NeoForge 客户端补丁损坏或校验未通过",
+                displayName = Messages.neoforgeClientPatch,
+                reason = if (missing) Messages.missingNeoforgeClientPatch else Messages.neoforgePatchVerificationFailed,
             )
         }
         if (issues.isNotEmpty()) throw ResourceVerificationException(issues)
@@ -258,7 +259,7 @@ object NeoForge : ModLoader {
             )
             operation.checkActive()
             check(download.ok) {
-                download.items.firstNotNullOfOrNull { it.error } ?: "NeoForge 附加依赖下载失败"
+                download.items.firstNotNullOfOrNull { it.error } ?: Messages.neoforgeDependencyDownloadFailed
             }
         }
         val context = currentCoroutineContext()

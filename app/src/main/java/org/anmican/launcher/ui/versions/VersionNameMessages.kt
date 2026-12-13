@@ -6,18 +6,19 @@
 
 package org.anmican.launcher.ui.versions
 
+import org.anmican.launcher.Messages
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.GameInstance.NameIssue
 import org.anmican.launcher.version.InstanceManager
 
-internal const val INSTANCE_NAME_OCCUPIED_MESSAGE = "名称已存在"
+internal val INSTANCE_NAME_OCCUPIED_MESSAGE get() = Messages.nameAlreadyInUse
 
 internal fun NameIssue.message(): String = when (this) {
-    NameIssue.BLANK -> "请输入版本名称"
-    NameIssue.OUTER_WHITESPACE -> "名称首尾不能有空白"
-    NameIssue.TRAILING_DOT -> "名称不能以点结尾"
-    NameIssue.INVALID_CHARACTER -> "名称不能包含路径分隔符或特殊字符"
-    NameIssue.TOO_LONG -> "名称过长"
+    NameIssue.BLANK -> Messages.enterAVersionName
+    NameIssue.OUTER_WHITESPACE -> Messages.removeLeadingOrTrailingWhitespace
+    NameIssue.TRAILING_DOT -> Messages.nameCannotEndWithAPeriod
+    NameIssue.INVALID_CHARACTER -> Messages.invalidVersionNameCharacters
+    NameIssue.TOO_LONG -> Messages.nameTooLong
 }
 
 internal fun Exception.instanceNameMessage(): String? = when (this) {

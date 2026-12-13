@@ -8,11 +8,12 @@ package org.anmican.launcher.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.Flow
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import org.anmican.launcher.Messages
 
 internal class InstanceSettings(private val store: DataStore<InstanceSettingsData>) {
     val data: Flow<InstanceSettingsData> get() = store.data
@@ -41,7 +42,7 @@ internal class InstanceSettings(private val store: DataStore<InstanceSettingsDat
             val path = directory.toRealPath()
             check(Files.isDirectory(path))
             check(!path.fileName.toString().equals(".anmican", ignoreCase = true)) {
-                "实例名称与配置文件同名，请先重命名实例"
+                Messages.instanceNameConflictsWithConfigurationFile
             }
             return stores.getOrPut(path) {
                 val job = SupervisorJob()

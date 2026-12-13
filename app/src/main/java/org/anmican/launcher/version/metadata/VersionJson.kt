@@ -6,6 +6,8 @@
 
 package org.anmican.launcher.version.metadata
 
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -21,8 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import java.nio.file.Files
-import java.nio.file.Path
+import org.anmican.launcher.Messages
 
 /**
  * 启动器关心的标准版本字段只读视图。
@@ -48,7 +49,7 @@ data class VersionJson(
 
     /** Mojang may reuse an index ID for different contents. */
     fun assetIndexName(): String? = assetIndex?.sha1?.let {
-        require(Regex("[0-9a-fA-F]{40}").matches(it)) { "资源索引 SHA-1 无效" }
+        require(Regex("[0-9a-fA-F]{40}").matches(it)) { Messages.invalidAssetIndexSha1 }
         it.lowercase()
     }
 
@@ -76,7 +77,7 @@ data class VersionJson(
             when (RuleEngine.applicability(library.rules, context, notes)) {
                 RuleApplicability.COMMON -> common += ResolvedLibrary(index, library)
                 RuleApplicability.LINUX -> linux += ResolvedLibrary(index, library)
-                RuleApplicability.EXCLUDED -> notes?.add("[skip] $name（rules 判定为当前画像不需要）")
+                RuleApplicability.EXCLUDED -> notes?.add(Messages.skipExcludedByProfileRules(name))
             }
         }
         return ResolvedLibraries(common, linux)
@@ -84,10 +85,10 @@ data class VersionJson(
 
     /** Local JSON may be incomplete; it must pass this check before install or launch. */
     fun validate() {
-        require(id?.isNotBlank() == true && type != null && mainClass?.isNotBlank() == true) { "版本缺少基本信息" }
-        require(downloads?.client?.url != null && downloads.client.sha1 != null) { "版本缺少客户端下载信息" }
-        require(assetIndex?.id != null && assetIndex.url != null && assetIndex.sha1 != null) { "版本缺少资源索引信息" }
-        require(arguments != null && libraries != null) { "版本缺少参数或依赖列表" }
+        require(id?.isNotBlank() == true && type != null && mainClass?.isNotBlank() == true) { Messages.versionDetailsMissing }
+        require(downloads?.client?.url != null && downloads.client.sha1 != null) { Messages.clientDownloadInformationMissing }
+        require(assetIndex?.id != null && assetIndex.url != null && assetIndex.sha1 != null) { Messages.assetIndexInformationMissing }
+        require(arguments != null && libraries != null) { Messages.missingArgumentsOrDependencies }
     }
 
     companion object {
@@ -134,19 +135,19 @@ data class VersionJson(
         val size: Long? = null,
     ) {
         internal fun artifactPath(): String = downloads?.artifact?.let {
-            requireNotNull(it.path) { "依赖 $name 缺少 artifact 路径" }
-        } ?: MavenLibrary.parse(checkNotNull(name) { "依赖缺少 Maven 坐标" }).path
+            requireNotNull(it.path) { Messages.dependencyMissingArtifactPath(name) }
+        } ?: MavenLibrary.parse(checkNotNull(name) { Messages.missingMavenCoordinates }).path
 
         /** Mojang artifact or Maven repository metadata; hashes may be resolved during preparation. */
         fun artifact(): Artifact {
             downloads?.artifact?.let {
-                require(it.path != null && it.url != null && it.sha1 != null) { "依赖 $name 缺少 artifact 下载信息" }
+                require(it.path != null && it.url != null && it.sha1 != null) { Messages.dependencyMissingArtifactDownloadInformation(name) }
                 return it
             }
             val path = artifactPath()
             val repository = (url ?: "https://libraries.minecraft.net/").toHttpUrl()
             val jar = repository.newBuilder().addPathSegments(path).build()
-            require(jar.isHttps && jar.username.isEmpty() && jar.password.isEmpty()) { "依赖 $name 下载地址无效" }
+            require(jar.isHttps && jar.username.isEmpty() && jar.password.isEmpty()) { Messages.invalidDownloadUrlFor(name) }
             return Artifact(path, sha1, size, jar.toString())
         }
     }
@@ -190,14 +191,14 @@ object VersionArgumentSerializer : KSerializer<VersionArgument> {
     override val descriptor = JsonElement.serializer().descriptor
 
     override fun deserialize(decoder: Decoder): VersionArgument {
-        val input = decoder as? JsonDecoder ?: throw SerializationException("参数必须是 JSON")
+        val input = decoder as? JsonDecoder ?: throw SerializationException(Messages.expectedJsonArguments)
         fun string(value: JsonElement): String =
             (value as? JsonPrimitive)?.takeIf { it.isString }?.content
-                ?: throw SerializationException("参数值必须是字符串")
+                ?: throw SerializationException(Messages.argumentValueMustBeAString)
         return when (val element = input.decodeJsonElement()) {
             is JsonPrimitive -> VersionArgument(listOf(string(element)))
             is JsonObject -> {
-                val value = element["value"] ?: throw SerializationException("参数对象缺少 value")
+                val value = element["value"] ?: throw SerializationException(Messages.argumentObjectMissingValue)
                 val values = if (value is JsonArray) value.map(::string) else listOf(string(value))
                 val rules = element["rules"]?.let {
                     input.json.decodeFromJsonElement(ListSerializer(Rule.serializer()), it)
@@ -205,12 +206,12 @@ object VersionArgumentSerializer : KSerializer<VersionArgument> {
                 VersionArgument(values, rules)
             }
 
-            else -> throw SerializationException("参数必须是字符串或对象")
+            else -> throw SerializationException(Messages.expectedAStringOrObjectArgument)
         }
     }
 
     override fun serialize(encoder: Encoder, value: VersionArgument) {
-        throw UnsupportedOperationException("VersionArgument 仅支持只读反序列化，请直接操作原始 JsonObject")
+        throw UnsupportedOperationException(Messages.readOnlyVersionArgument)
     }
 }
 
@@ -245,7 +246,7 @@ internal data class MavenLibrary(
             require(
                 coordinate.size in 3..4 && coordinate.all(::safe) && safe(extension) &&
                         coordinate.first().split('.').all(::safe)
-            ) { "无效的 Maven 坐标：$name" }
+            ) { Messages.invalidMavenCoordinates(name) }
             return MavenLibrary(
                 coordinate[0],
                 coordinate[1],

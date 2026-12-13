@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.ui.LauncherUiState
@@ -97,15 +98,15 @@ internal fun VersionsPage(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         org.anmican.launcher.ui.PageHeader(true, 104) { roomy ->
             val enabled = !state.busy && !state.scanningInstalled
-            if (roomy) Button(onClick = onInstall, enabled = enabled) { Text("安装版本") }
+            if (roomy) Button(onClick = onInstall, enabled = enabled) { Text(Messages.installVersion) }
             else FilledTonalIconButton(onClick = onInstall, enabled = enabled) {
-                Icon(painterResource(R.drawable.ic_add), "安装版本")
+                Icon(painterResource(R.drawable.ic_add), Messages.installVersion)
             }
             IconButton(onClick = vm::refreshInstalledVersions, enabled = enabled) {
-                Icon(painterResource(R.drawable.ic_refresh), "刷新本地版本")
+                Icon(painterResource(R.drawable.ic_refresh), Messages.refreshLocalVersions)
             }
             if (roomy) Text(
-                "${state.installedVersions.size} 个版本",
+                Messages.versionCount(state.installedVersions.size),
                 maxLines = 1,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -113,9 +114,9 @@ internal fun VersionsPage(
         }
         if (state.scanningInstalled) LinearProgressIndicator(Modifier.fillMaxWidth())
         else if (state.installedVersions.isEmpty()) {
-            UiSection("还没有游戏版本", "安装第一个 Minecraft 版本，然后返回首页启动游戏。") {
+            UiSection(Messages.noGameVersionsYet, Messages.firstInstallHint) {
                 Text(
-                    "支持原版、Fabric 和 NeoForge，每个版本独立保存存档与模组。",
+                    Messages.versionIsolationHint,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -170,14 +171,14 @@ internal fun VersionsPage(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 if (selected) Icon(
-                                    painterResource(R.drawable.ic_check), "当前启动",
+                                    painterResource(R.drawable.ic_check), Messages.selected,
                                     Modifier.size(18.dp), tint = colors.primary
                                 )
                                 IconButton(
                                     onClick = { onManage(version.id) },
                                     enabled = !state.busy
                                 ) {
-                                    Icon(painterResource(R.drawable.ic_tune), "管理 ${version.id}")
+                                    Icon(painterResource(R.drawable.ic_tune), Messages.manageVersion(version.id))
                                 }
                             }
                             Text(
@@ -224,7 +225,7 @@ private fun VersionManagementPage(
         }
     val operating = installation.activeInstance?.equals(name, ignoreCase = true) == true
     val canModify = !state.busy && !operating && !state.scanningInstalled && version != null
-    org.anmican.launcher.ui.InstancePage("管理版本", name, rememberScrollState(), summary = {
+    org.anmican.launcher.ui.InstancePage(Messages.manageVersions, name, rememberScrollState(), summary = {
         org.anmican.launcher.ui.Panel {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -256,20 +257,20 @@ private fun VersionManagementPage(
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ManageAction(
-                "启动设置",
+                Messages.launchSettings,
                 R.drawable.ic_tune,
                 canModify,
                 first = true,
                 click = onSettings
             )
-            ManageAction("打开版本文件夹", R.drawable.ic_folder, !state.busy && version != null) {
+            ManageAction(Messages.openVersionFolder, R.drawable.ic_folder, !state.busy && version != null) {
                 version?.let { vm.openVersionFolder(it.directory) }
             }
             ManageAction(
-                "修复此版本", R.drawable.ic_refresh,
+                Messages.repairVersion, R.drawable.ic_refresh,
                 !state.busy && !installation.versionBusy && version?.minecraftVersion != null
             ) { vm.repairVersion(name) }
-            ManageAction("重命名", R.drawable.ic_edit, canModify, last = true) {
+            ManageAction(Messages.renameVersionAction, R.drawable.ic_edit, canModify, last = true) {
                 editedName = name
                 showRename = true
             }
@@ -280,7 +281,7 @@ private fun VersionManagementPage(
             onOpenTasks
         )
         ManageAction(
-            "删除版本",
+            Messages.deleteVersion,
             R.drawable.ic_delete,
             canModify,
             first = true,
@@ -290,13 +291,13 @@ private fun VersionManagementPage(
     }
     if (showRename) {
         AlertDialog(
-            onDismissRequest = { showRename = false }, title = { Text("重命名版本") },
+            onDismissRequest = { showRename = false }, title = { Text(Messages.renameVersion) },
             text = {
                 OutlinedTextField(
                     value = editedName, onValueChange = { editedName = it },
-                    label = { Text("版本名称") }, singleLine = true, enabled = canModify,
+                    label = { Text(Messages.versionName) }, singleLine = true, enabled = canModify,
                     isError = nameError != null,
-                    supportingText = { Text(nameError ?: "名称与版本文件夹保持一致") })
+                    supportingText = { Text(nameError ?: Messages.versionNameHint) })
             },
             confirmButton = {
                 TextButton(
@@ -305,16 +306,16 @@ private fun VersionManagementPage(
                         vm.renameVersion(name, editedName) { renamed ->
                             showRename = false; onRenamed(renamed)
                         }
-                    }) { Text("保存") }
+                    }) { Text(Messages.save) }
             },
-            dismissButton = { TextButton(onClick = { showRename = false }) { Text("取消") } })
+            dismissButton = { TextButton(onClick = { showRename = false }) { Text(Messages.cancel) } })
     }
     if (showDelete) {
         AlertDialog(
-            onDismissRequest = { showDelete = false }, title = { Text("删除版本？") },
+            onDismissRequest = { showDelete = false }, title = { Text(Messages.confirmVersionDeletion) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("将永久删除“$name”及其存档、模组、配置和截图，无法恢复。")
+                    Text(Messages.deleteVersionWarning(name))
                     Text(
                         version?.directory?.toString().orEmpty(),
                         style = MaterialTheme.typography.bodySmall
@@ -329,9 +330,9 @@ private fun VersionManagementPage(
                         vm.deleteVersion(name, onDeleted)
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("删除") }
+                ) { Text(Messages.delete) }
             },
-            dismissButton = { TextButton(onClick = { showDelete = false }) { Text("取消") } })
+            dismissButton = { TextButton(onClick = { showDelete = false }) { Text(Messages.cancel) } })
     }
 }
 
@@ -352,7 +353,7 @@ private fun VanillaUpdateSetting(
         }
     }
     val checked = setting?.getOrNull()
-    val label = "自动检查原版更新"
+    val label = Messages.checkForVanillaUpdatesAutomatically
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -365,7 +366,7 @@ private fun VanillaUpdateSetting(
         }
         if (setting?.isFailure == true) {
             Text(
-                "无法读取实例设置",
+                Messages.cannotReadInstanceSettings,
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )

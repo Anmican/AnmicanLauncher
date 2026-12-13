@@ -6,8 +6,9 @@
 
 package org.anmican.launcher.account
 
-import kotlinx.serialization.Serializable
 import java.util.UUID
+import kotlinx.serialization.Serializable
+import org.anmican.launcher.Messages
 
 /** Account metadata and selection. Microsoft credentials belong in a separate store. */
 @Serializable
@@ -19,15 +20,15 @@ data class AccountCatalog(
     val selected: LauncherAccount? get() = entries.firstOrNull { it.id == selectedId }
 
     internal fun select(id: String): AccountCatalog {
-        require(entries.any { it.id == id }) { "此账号不存在" }
+        require(entries.any { it.id == id }) { Messages.accountDoesNotExist }
         return copy(selectedId = id)
     }
 
     fun offlineNameError(id: String?, name: String): String? {
         val normalized = name.trim()
         return when {
-            normalized.isEmpty() || name.any { it.isISOControl() } -> "请输入有效的玩家名称"
-            entries.any { it.id != id && it.type == AccountType.OFFLINE && it.name == normalized } -> "已存在同名离线账号"
+            normalized.isEmpty() || name.any { it.isISOControl() } -> Messages.enterAValidPlayerName
+            entries.any { it.id != id && it.type == AccountType.OFFLINE && it.name == normalized } -> Messages.duplicateOfflineName
             else -> null
         }
     }
@@ -44,7 +45,7 @@ data class AccountCatalog(
                 )
             )
         }
-        require(entries.any { it.id == id && it.type == AccountType.OFFLINE }) { "此离线账号已不存在" }
+        require(entries.any { it.id == id && it.type == AccountType.OFFLINE }) { Messages.offlineAccountMissing }
         return copy(entries = entries.map { if (it.id == id) it.copy(name = normalized) else it })
     }
 

@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
+import org.anmican.overlay.Messages
 
 @SuppressLint("ViewConstructor")
 internal class OverlayBackTestBannerView(
@@ -42,7 +43,7 @@ internal class OverlayBackTestBannerView(
         onModeChanged(usesCallback)
         render(triggered = false)
     }
-    private val saveButton = actionChip("可以打开，保存") {
+    private val saveButton = actionChip(Messages.worksSave) {
         onSave(usesCallback)
         onDismiss()
     }
@@ -58,7 +59,7 @@ internal class OverlayBackTestBannerView(
             orientation = HORIZONTAL
             addView(switchButton)
             addView(saveButton, spacedChipLayoutParams())
-            addView(actionChip("关闭", onDismiss), spacedChipLayoutParams())
+            addView(actionChip(Messages.close, onDismiss), spacedChipLayoutParams())
         }
         addView(titleView)
         addView(messageView)
@@ -83,13 +84,13 @@ internal class OverlayBackTestBannerView(
     }
 
     private fun render(triggered: Boolean) {
-        val modeName = if (usesCallback) "新版回调" else "传统返回键"
-        val switchLabel = if (usesCallback) "改用传统返回键" else "改用新版回调"
-        val title = if (triggered) "已收到返回触发（$modeName）" else "返回键映射测试（$modeName）"
+        val modeName = if (usesCallback) Messages.newCallback else Messages.legacyBackKey
+        val switchLabel = if (usesCallback) Messages.useLegacyBack else Messages.useNewCallback
+        val title = if (triggered) Messages.backReceived(modeName) else Messages.testBackMapping(modeName)
         val message = if (triggered) {
-            "如果游戏已弹出暂停菜单，说明当前模式可用，点保存即可。"
+            Messages.backTestSuccess
         } else {
-            "请按系统返回键或手势：能打开暂停菜单就点保存；无反应则切换模式再试。"
+            Messages.backTestInstructions
         }
         titleView.text = title
         messageView.text = message

@@ -32,13 +32,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.anmican.launcher.Messages
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.versions.VersionIcon
 import org.anmican.launcher.version.InstalledInstance
 
 internal fun InstalledInstance.subtitle(): String {
-    val loader = loaderName?.let { "$it ${loaderVersion.orEmpty()}".trim() } ?: "原版"
-    return "Minecraft ${minecraftVersion ?: "未知"} · $loader"
+    val loader = loaderName?.let { "$it ${loaderVersion.orEmpty()}".trim() } ?: Messages.vanilla
+    return Messages.minecraftVersion(minecraftVersion ?: Messages.unknown, loader)
 }
 
 @Composable
@@ -62,7 +63,7 @@ internal fun InstancePicker(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "选择游戏版本",
+                    Messages.selectGameVersion,
                     Modifier.padding(horizontal = 8.dp),
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -77,9 +78,9 @@ internal fun InstancePicker(
                     if (!storageAccess || versions.isEmpty()) item {
                         Text(
                             when {
-                                !storageAccess -> "请先授权访问游戏目录"
-                                state.scanningInstalled -> "正在扫描版本…"
-                                else -> "还没有安装游戏版本"
+                                !storageAccess -> Messages.grantAccessToTheGameDirectory
+                                state.scanningInstalled -> Messages.scanningVersions
+                                else -> Messages.noVersionsInstalled
                             }, Modifier.padding(8.dp)
                         )
                     } else items(versions, key = { it.id }) { version ->
@@ -113,7 +114,7 @@ internal fun InstancePicker(
                                         maxLines = 2, overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        if (version.launchable) version.subtitle() else "不可启动，请在版本管理中检查",
+                                        if (version.launchable) version.subtitle() else Messages.instanceNotLaunchable,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (version.launchable) colors.onSurfaceVariant else colors.error
                                     )
@@ -124,8 +125,8 @@ internal fun InstancePicker(
                     }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { dismiss(); manage() }) { Text("管理版本") }
-                    FilledTonalButton(onClick = { dismiss(); install() }) { Text("安装版本") }
+                    TextButton(onClick = { dismiss(); manage() }) { Text(Messages.manageVersions) }
+                    FilledTonalButton(onClick = { dismiss(); install() }) { Text(Messages.installVersion) }
                 }
             }
         }

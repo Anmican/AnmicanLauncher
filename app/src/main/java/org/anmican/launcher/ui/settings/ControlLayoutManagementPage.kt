@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.components.layout.ControlLayoutManager
 import org.anmican.launcher.components.layout.ExportFormat
@@ -87,7 +88,7 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
 
     ComponentManagementLayout(
         busy = state.busy,
-        progress = "正在处理控制布局…",
+        progress = Messages.updatingControlLayouts,
         message = state.message,
     ) {
         items(state.layouts, key = { it.id }) { item ->
@@ -115,9 +116,9 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
             val layoutDirHint = "Android/data/${context.packageName}/files/control-layouts/"
             Text(
                 buildString {
-                    appendLine("• 暂未内置可视化布局编辑器，开箱可使用内置「基岩极简」布局。")
-                    appendLine("• 如需自定义按键，可导入 .json 或含外部 SVG/PNG/WebP 图标的 .zip 控制布局包（兼容 Zalith Launcher 2 v12），也可点右上角详情导出当前布局作为模板修改。")
-                    append("• 布局保存在 $layoutDirHint，选中后在下次启动游戏时生效；游戏内可通过触控设置按钮实时调整灵敏度与长按时长。")
+                    appendLine(Messages.builtInLayoutHint)
+                    appendLine(Messages.layoutImportHint)
+                    append(Messages.layoutStorageHint(layoutDirHint))
                 },
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
@@ -142,14 +143,14 @@ private fun ControlLayoutItem(
     val dismiss = { dialog = null }
 
     val status = if (!item.valid) {
-        "文件不可用"
+        Messages.fileUnavailable
     } else {
         buildList {
-            add(if (item.builtIn) "内置" else "v12")
-            add("${item.layerCount} 图层")
-            add("${item.buttonCount} 按钮")
-            if (item.joystickCount > 0) add("${item.joystickCount} 摇杆")
-            if (item.resourceFileCount > 0) add("${item.resourceFileCount} 资源")
+            add(if (item.builtIn) Messages.builtIn else "v12")
+            add(Messages.layers(item.layerCount))
+            add(Messages.buttons(item.buttonCount))
+            if (item.joystickCount > 0) add(Messages.joysticks(item.joystickCount))
+            if (item.resourceFileCount > 0) add(Messages.assets(item.resourceFileCount))
         }.joinToString(" · ")
     }
 
@@ -165,7 +166,7 @@ private fun ControlLayoutItem(
         },
     ) {
         IconButton(onClick = { dialog = LayoutDialog.Detail }) {
-            Icon(painterResource(R.drawable.ic_info), contentDescription = "详情")
+            Icon(painterResource(R.drawable.ic_info), contentDescription = Messages.details)
         }
         if (!item.builtIn) {
             if (item.valid) {
@@ -176,7 +177,7 @@ private fun ControlLayoutItem(
                     },
                     enabled = enabled,
                 ) {
-                    Icon(painterResource(R.drawable.ic_edit), contentDescription = "改名")
+                    Icon(painterResource(R.drawable.ic_edit), contentDescription = Messages.rename)
                 }
             }
             IconButton(
@@ -185,7 +186,7 @@ private fun ControlLayoutItem(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_delete),
-                    contentDescription = "删除",
+                    contentDescription = Messages.delete,
                     tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
                 )
             }
@@ -194,23 +195,23 @@ private fun ControlLayoutItem(
 
     if (dialog == LayoutDialog.Detail) {
         val detailBody = if (!item.valid) {
-            item.errorMessage ?: "布局文件读取失败"
+            item.errorMessage ?: Messages.cannotReadLayout
         } else {
             buildString {
-                appendLine("来源：${if (item.builtIn) "内置默认布局" else "外部目录 v12 布局"}")
+                appendLine(Messages.source(if (item.builtIn) Messages.builtInDefaultLayout else Messages.externalV12Layout))
                 if (item.internalName.isNotEmpty() && item.internalName != item.displayName) {
-                    appendLine("内部名称：${item.internalName}")
+                    appendLine(Messages.internalName(item.internalName))
                 }
-                if (item.author.isNotEmpty()) appendLine("作者：${item.author}")
-                if (item.versionName.isNotEmpty()) appendLine("版本：${item.versionName}")
-                appendLine("组件：${item.layerCount} 图层 · ${item.buttonCount} 按钮 · ${item.textBoxCount} 文本框 · ${item.joystickCount} 摇杆 · ${item.resourceFileCount} 额外资源")
+                if (item.author.isNotEmpty()) appendLine(Messages.author(item.author))
+                if (item.versionName.isNotEmpty()) appendLine(Messages.version(item.versionName))
+                appendLine(Messages.layoutStats(item.layerCount, item.buttonCount, item.textBoxCount, item.joystickCount, item.resourceFileCount))
                 if (item.description.isNotEmpty()) {
                     appendLine()
                     append(item.description)
                 }
             }.trim()
         }
-        val exportLabel = if (item.builtIn || item.resourceFileCount > 0) "导出 ZIP 包" else "导出 JSON"
+        val exportLabel = if (item.builtIn || item.resourceFileCount > 0) Messages.exportZip else Messages.exportJson
         AlertDialog(
             onDismissRequest = dismiss,
             title = { Text(item.displayName) },
@@ -218,7 +219,7 @@ private fun ControlLayoutItem(
                 Text(detailBody, Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
-                TextButton(onClick = dismiss) { Text("关闭") }
+                TextButton(onClick = dismiss) { Text(Messages.close) }
             },
             dismissButton = if (item.valid) {
                 {
@@ -236,7 +237,7 @@ private fun ControlLayoutItem(
     if (dialog == LayoutDialog.Rename) {
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text("修改布局目录名称") },
+            title = { Text(Messages.renameLayoutFolder) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
             confirmButton = {
                 TextButton(
@@ -245,17 +246,17 @@ private fun ControlLayoutItem(
                         onRename(renameText)
                         dismiss()
                     },
-                ) { Text("保存") }
+                ) { Text(Messages.save) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(Messages.cancel) } },
         )
     }
 
     if (dialog == LayoutDialog.Delete) {
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text("删除控制布局？") },
-            text = { Text("将移除布局目录「${item.displayName}」及其中的图标资源。若当前正在使用它，会自动切回内置默认布局。") },
+            title = { Text(Messages.deleteControlLayout) },
+            text = { Text(Messages.deleteLayoutWarning(item.displayName)) },
             confirmButton = {
                 TextButton(
                     enabled = enabled,
@@ -264,9 +265,9 @@ private fun ControlLayoutItem(
                         onDelete()
                         dismiss()
                     },
-                ) { Text("删除") }
+                ) { Text(Messages.delete) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(Messages.cancel) } },
         )
     }
 }

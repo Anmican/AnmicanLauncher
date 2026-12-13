@@ -26,7 +26,7 @@ class ProbeActivity : Activity() {
         super.onCreate(savedInstanceState)
         val mode = intent.getStringExtra("mode") ?: "host"
         setContentView(TextView(this).apply {
-            text = "正在检测：${Reports.modes.getValue(mode)}\n完成后自动返回。返回键可中止本次检测。"
+            text = Messages.checkingDriver(Reports.modes.getValue(mode))
             textSize = 18f; setPadding(24, 48, 24, 24)
         })
         thread(name = "vulkan-probe") {
@@ -39,32 +39,32 @@ class ProbeActivity : Activity() {
                         val dir = noBackupFilesDir.resolve("probe-drivers").apply { mkdirs() }
                         val file = File.createTempFile("libvulkan-", ".so", dir)
                         try {
-                            val name = if (bundled) "libvulkan_freedreno.so" else "所选 Vulkan 驱动"
+                            val name = if (bundled) "libvulkan_freedreno.so" else Messages.selectedVulkanDriver
                             val input =
                                 if (bundled) assets.open(name) else contentResolver.openInputStream(
-                                    requireNotNull(intent.data) { "没有选择驱动文件" })
+                                    requireNotNull(intent.data) { Messages.noDriverFileSelected })
                             val hash = checkNotNull(input).use { ProbeDriverImport.copy(it, file) }
                             val imported = KnownVulkanDrivers.identify(this, name, hash)
-                            if (!bundled && !approve(imported, "导入")) throw DriverCancelled()
+                            if (!bundled && !approve(imported, Messages.importLabel)) throw DriverCancelled()
                             val loading = KnownVulkanDrivers.identify(this, file, name)
                             identity =
-                                "$name\n来源：${loading.source ?: intent.data ?: "未知"}\nSO SHA-256：${loading.sha256}\n"
-                            if (!approve(loading, "加载并检测")) throw DriverCancelled()
-                            check(DriverBinary.sha256(file) == loading.sha256) { "Vulkan 驱动文件已变更，请重新确认后再检测" }
+                                Messages.driverSource(name, loading.source ?: intent.data ?: Messages.unknown, loading.sha256)
+                            if (!approve(loading, Messages.loadAndCheck)) throw DriverCancelled()
+                            check(DriverBinary.sha256(file) == loading.sha256) { Messages.driverChanged }
                             VulkanProbe.inspect(this, VulkanDriver.Custom(file))
                         } finally {
                             file.delete()
                         }
                     }
 
-                    else -> error("未知检测模式：$mode")
+                    else -> error(Messages.unknownCheckMode(mode))
                 }
                 caps.report(this)
             } catch (_: DriverCancelled) {
-                "已取消驱动操作。"
+                Messages.driverOperationCanceled
             } catch (t: Throwable) {
-                android.util.Log.e("AnmicanLauncher/VulkanProbe", "检测失败", t)
-                "检测失败，未获得完整能力结论：\n${t.stackTraceToString()}"
+                android.util.Log.e("AnmicanLauncher/VulkanProbe", Messages.checkFailed, t)
+                Messages.checkFailedIncompleteResults(t.stackTraceToString())
             }
             try {
                 Reports.write(this, mode, Reports.report(mode, identity + body))
@@ -84,10 +84,10 @@ class ProbeActivity : Activity() {
             }
             pendingApproval = decision
             AlertDialog.Builder(this)
-                .setTitle("未知 Vulkan 驱动")
-                .setMessage("${identity.name}\nSHA-256：${identity.sha256}\n\n此驱动可能有风险。是否继续$action？")
-                .setPositiveButton("无视风险并继续") { _, _ -> decision.complete(true) }
-                .setNegativeButton("取消") { _, _ -> decision.complete(false) }
+                .setTitle(Messages.unknownVulkanDriver)
+                .setMessage(Messages.driverWarning(identity.name, identity.sha256, action))
+                .setPositiveButton(Messages.acceptRiskAndContinue) { _, _ -> decision.complete(true) }
+                .setNegativeButton(Messages.cancel) { _, _ -> decision.complete(false) }
                 .setOnDismissListener {
                     decision.complete(false)
                     if (pendingApproval === decision) pendingApproval = null

@@ -18,13 +18,14 @@ import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import org.anmican.overlay.Messages
 import org.anmican.overlay.math.JoystickMath
 import org.anmican.overlay.model.JoystickData
 import org.anmican.overlay.model.JoystickDirection
 import org.anmican.overlay.model.JoystickStyle
 import org.anmican.overlay.model.JoystickTriggerMode
-import kotlin.math.hypot
-import kotlin.math.roundToInt
 
 /**
  * Bedrock-inspired virtual joystick supporting v12 [JoystickData] & [JoystickStyle.StyleConfig]:
@@ -95,7 +96,7 @@ class VirtualJoystickView(
     init {
         isFocusable = false
         isFocusableInTouchMode = false
-        contentDescription = "虚拟移动摇杆"
+        contentDescription = Messages.movementJoystick
     }
 
     fun setDiameterPx(nextDiameterPx: Int) {

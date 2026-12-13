@@ -7,6 +7,7 @@
 package org.anmican.launcher.version.metadata
 
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.Messages
 import org.anmican.launcher.download.ExpectedHash
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.version.files.DownloadSession
@@ -18,7 +19,7 @@ data class VersionManifest(
     val versions: List<VersionSummary>? = null,
 ) {
     fun findVersion(id: String): VersionSummary = versions.orEmpty().firstOrNull { it.id == id }
-        ?: error("版本清单里找不到 $id")
+        ?: error(Messages.manifestMissingVersion(id))
 
     companion object {
         const val URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
@@ -75,9 +76,9 @@ object SupportedVersions {
     fun unsupportedReason(version: VersionJson) = reason(version.minecraftVersion, version.type)
     private fun reason(id: String?, type: String?): String? = when (rejection(id, type)) {
         null -> null
-        Rejection.NOT_RELEASE -> "仅支持正式版（release）"
-        Rejection.INVALID_VERSION_ID -> "无效的正式版版本号：${id ?: "?"}"
-        Rejection.BELOW_MINIMUM -> "版本 $id 不在支持范围内（最低 $RANGE）"
+        Rejection.NOT_RELEASE -> Messages.onlyStableReleasesAreSupported
+        Rejection.INVALID_VERSION_ID -> Messages.invalidReleaseNumber(id ?: "?")
+        Rejection.BELOW_MINIMUM -> Messages.versionIsUnsupportedMinimum(id, RANGE)
     }
 
     fun filter(versions: List<VersionManifest.VersionSummary>) = versions.filter(::isSupported)
@@ -91,15 +92,15 @@ object VersionMetadata {
         operation: DownloadSession,
     ): ByteArray {
         SupportedVersions.unsupportedReason(summary)?.let { error(it) }
-        val url = summary.url ?: error("版本缺少元数据 URL")
-        val expected = summary.sha1 ?: error("版本缺少元数据 SHA-1")
+        val url = summary.url ?: error(Messages.metadataUrlMissing)
+        val expected = summary.sha1 ?: error(Messages.metadataSha1Missing)
         val bytes = operation.metadataBytes(url, hash = ExpectedHash.sha1(expected))
         val actual = Sha1.hex(bytes)
-        check(actual.equals(expected, ignoreCase = true)) { "版本 JSON 的 SHA-1 不匹配" }
+        check(actual.equals(expected, ignoreCase = true)) { Messages.versionJsonSha1Mismatch }
         val raw = VersionJson.parseRaw(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = VersionJson.fromJsonObject(raw)
         version.validate()
-        check(version.id == summary.id && version.type == summary.type) { "版本元数据与清单不一致" }
+        check(version.id == summary.id && version.type == summary.type) { Messages.versionMetadataDiffersFromManifest }
         SupportedVersions.unsupportedReason(version)?.let { error(it) }
         return bytes
     }

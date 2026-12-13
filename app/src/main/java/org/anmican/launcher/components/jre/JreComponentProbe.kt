@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.jre
 
+import org.anmican.launcher.Messages
 import android.content.Context
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.json.JsonPrimitive
@@ -30,7 +31,7 @@ internal object JreComponentProbe {
         val jre = storage.image(id)
         // A disposable probe process can still have JRE libraries loaded after the result.
         lease = storage.acquireUse(jre)
-        check(!Files.exists(jre.home.resolve(".importing"))) { "JRE 导入未完成" }
+        check(!Files.exists(jre.home.resolve(".importing"))) { Messages.jreImportIncomplete }
         val apkLibraryDir =
             NativeLibraries.directPath(context, "libc++_shared.so").substringBeforeLast('/')
         val namespace = LinkerNamespace.create(

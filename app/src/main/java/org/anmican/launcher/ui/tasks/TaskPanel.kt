@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.Messages
 import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
@@ -49,7 +50,7 @@ internal fun TaskPanel(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "后台任务",
+                Messages.backgroundTasks,
                 modifier = Modifier
                     .weight(1f)
                     .semantics { heading() },
@@ -59,7 +60,7 @@ internal fun TaskPanel(
             )
             if (finished.isNotEmpty()) {
                 TextButton(onClick = { onClearFinished(finished.map { it.id }.toSet()) }) {
-                    Text("清除已结束")
+                    Text(Messages.clearFinished)
                 }
             }
         }
@@ -70,14 +71,14 @@ internal fun TaskPanel(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (tasks.isEmpty()) {
-                item { Text("暂无后台任务", style = MaterialTheme.typography.bodyMedium) }
+                item { Text(Messages.noBackgroundTasks, style = MaterialTheme.typography.bodyMedium) }
             }
             if (active.isNotEmpty()) {
-                item { Text("进行中", style = MaterialTheme.typography.labelLarge) }
+                item { Text(Messages.running, style = MaterialTheme.typography.labelLarge) }
                 items(active, key = { it.id.value }) { TaskCard(it, onCancel, onOpenModal, actions) }
             }
             if (finished.isNotEmpty()) {
-                item { Text("已结束", style = MaterialTheme.typography.labelLarge) }
+                item { Text(Messages.finished, style = MaterialTheme.typography.labelLarge) }
                 items(finished.asReversed(), key = { it.id.value }) {
                     TaskCard(
                         it,
@@ -100,12 +101,12 @@ private fun TaskCard(
 ) {
     val state = task.state
     val (status, color) = when (state) {
-        is TaskState.PendingConfirmation -> "待确认" to MaterialTheme.colorScheme.primary
-        is TaskState.Running -> "进行中" to MaterialTheme.colorScheme.primary
-        is TaskState.Cancelling -> "正在取消" to MaterialTheme.colorScheme.onSurfaceVariant
-        is TaskState.Succeeded -> "已完成" to MaterialTheme.colorScheme.success
-        is TaskState.Failed -> "失败" to MaterialTheme.colorScheme.error
-        is TaskState.Cancelled -> "已取消" to MaterialTheme.colorScheme.onSurfaceVariant
+        is TaskState.PendingConfirmation -> Messages.pending to MaterialTheme.colorScheme.primary
+        is TaskState.Running -> Messages.running to MaterialTheme.colorScheme.primary
+        is TaskState.Cancelling -> Messages.canceling to MaterialTheme.colorScheme.onSurfaceVariant
+        is TaskState.Succeeded -> Messages.completed to MaterialTheme.colorScheme.success
+        is TaskState.Failed -> Messages.failed to MaterialTheme.colorScheme.error
+        is TaskState.Cancelled -> Messages.taskCanceled to MaterialTheme.colorScheme.onSurfaceVariant
     }
     val (message, fraction) = when (state) {
         is TaskState.PendingConfirmation -> state.message to null
@@ -116,7 +117,7 @@ private fun TaskCard(
     val modifier = Modifier.fillMaxWidth()
     Card(
         if (task.modal is ComposeTaskModal) {
-            modifier.clickable(onClickLabel = "打开任务详情") { onOpenModal(task.id) }
+            modifier.clickable(onClickLabel = Messages.openTaskDetails) { onOpenModal(task.id) }
         } else modifier
     ) {
         Column(
@@ -134,11 +135,11 @@ private fun TaskCard(
             }
             if (!task.finished) {
                 task.stage?.let { stage ->
-                    Text("当前阶段 · $stage", style = MaterialTheme.typography.bodyMedium)
+                    Text(Messages.currentStage(stage), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (task.completedStages.isNotEmpty()) {
                     Text(
-                        "已完成 · " + task.completedStages.joinToString("、"),
+                        Messages.completedStages + task.completedStages.joinToString(Messages.listSeparator),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -147,7 +148,7 @@ private fun TaskCard(
             if (state is TaskState.Failed) {
                 task.stage?.let {
                     Text(
-                        "失败阶段 · $it",
+                        Messages.failedStage(it),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -178,7 +179,7 @@ private fun TaskCard(
                     onClick = { onCancel(task.id) },
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text("取消任务")
+                    Text(Messages.cancelTask)
                 }
             }
         }

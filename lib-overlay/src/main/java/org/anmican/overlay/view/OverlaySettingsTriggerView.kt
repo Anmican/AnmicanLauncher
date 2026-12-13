@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import org.anmican.overlay.Messages
 
 /**
  * Always-available, freely draggable circular gear button that opens the live overlay
@@ -71,11 +72,7 @@ internal class OverlaySettingsTriggerView(
     init {
         isFocusable = false
         isFocusableInTouchMode = false
-        contentDescription = if (context.resources.configuration.locales[0].language == "zh") {
-            "触控设置"
-        } else {
-            "Touch Settings"
-        }
+        contentDescription = Messages.touchSettings
     }
 
     fun updateBounds(containerWidth: Int, containerHeight: Int, defaultTopPx: Float) {

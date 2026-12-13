@@ -26,13 +26,13 @@ class JreImage(val home: Path) {
 
     /** 启动前只核对 Java 主版本和两个入口库。 */
     fun requireLaunchable(minimumJavaVersion: Int? = null): JreRelease {
-        val release = checkNotNull(readRelease()) { "无法读取 JRE release 文件：$home" }
-        val major = checkNotNull(release.majorVersion) { "无法读取 JRE release 版本：$home" }
+        val release = checkNotNull(readRelease()) { Messages.cannotReadJreReleaseFile(home) }
+        val major = checkNotNull(release.majorVersion) { Messages.cannotReadJreReleaseVersion(home) }
         check(minimumJavaVersion == null || major >= minimumJavaVersion) {
-            "需要 Java $minimumJavaVersion，实际为 Java $major"
+            Messages.javaRequiredFoundJava(minimumJavaVersion, major)
         }
-        check(Files.isRegularFile(jvmPath)) { "缺少 $jvmPath" }
-        check(Files.isRegularFile(jliPath)) { "缺少 $jliPath" }
+        check(Files.isRegularFile(jvmPath)) { Messages.missing(jvmPath) }
+        check(Files.isRegularFile(jliPath)) { Messages.missingModule(jliPath) }
         return release
     }
 
@@ -54,7 +54,7 @@ class JreImage(val home: Path) {
         if (!Files.isRegularFile(releaseFile)) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.RELEASE_MISSING,
-                "根目录没有 release 文件：$releaseFile 不是一份 JDK 运行时",
+                Messages.releaseFileMissing(releaseFile),
             )
             return RuntimeReport(home, null, problems, notes, minimumJavaVersion)
         }
@@ -64,7 +64,7 @@ class JreImage(val home: Path) {
         if (info == null || major == null) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.RELEASE_UNREADABLE,
-                "release 无法解析出 JAVA_VERSION：$releaseFile",
+                Messages.cannotParseJavaVersionFromRelease(releaseFile),
             )
             return RuntimeReport(home, info, problems, notes, minimumJavaVersion)
         }
@@ -88,7 +88,7 @@ class JreImage(val home: Path) {
             if (!osName.equals("Linux", ignoreCase = true)) {
                 problems += RuntimeProblem(
                     RuntimeProblem.Code.NOT_LINUX,
-                    "OS_NAME=$osName：Android 上能跑的是 Linux 系构建",
+                    Messages.unsupportedOs(osName),
                 )
             }
         }
@@ -96,13 +96,13 @@ class JreImage(val home: Path) {
         if (!Files.isRegularFile(jvmPath)) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.JVM_LIBRARY_MISSING,
-                "找不到 lib/server/libjvm.so：解包可能不完整，或者这只是一份 JRE 工具目录",
+                Messages.missingJvm,
             )
         }
         if (!Files.isRegularFile(jliPath)) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.JLI_LIBRARY_MISSING,
-                "缺少 lib/libjli.so"
+                Messages.missingLibLibjliSo
             )
         }
 
@@ -112,7 +112,7 @@ class JreImage(val home: Path) {
                 if (!Files.isRegularFile(file) || Files.size(file) == 0L) {
                     problems += RuntimeProblem(
                         RuntimeProblem.Code.FILE_MISSING,
-                        "必要文件缺失或为空：$relative"
+                        Messages.requiredFileMissingOrEmpty(relative)
                     )
                 }
             }
@@ -134,7 +134,7 @@ class JreImage(val home: Path) {
                         }
                     if (!valid) problems += RuntimeProblem(
                         RuntimeProblem.Code.INVALID_LIBRARY,
-                        "不是有效的 arm64 ELF：" + home.relativize(file)
+                        Messages.invalidArm64Elf + home.relativize(file)
                     )
                 }
             }
@@ -155,15 +155,15 @@ class JreImage(val home: Path) {
             if (HARD_MODULES.any { it !in modules }) {
                 problems += RuntimeProblem(
                     RuntimeProblem.Code.MODULES_MISSING,
-                    "release 列了模块但没有 ${HARD_MODULES.joinToString("/")}：这份运行时必然是坏的",
+                    Messages.moduleListLacksRuntimeIsIncomplete(HARD_MODULES.joinToString("/")),
                 )
             }
             val missing = RECOMMENDED_MODULES.filterNot { it in modules }
             if (missing.isNotEmpty()) {
-                notes += "缺少这些模块（能跑，但相关功能会失败）：${missing.joinToString(", ")}"
+                notes += Messages.missingModulesSomeFeaturesWillFail(missing.joinToString(", "))
             }
         } else {
-            notes += "release 没有 MODULES 字段，跳过模块检查"
+            notes += Messages.moduleCheckSkipped
         }
 
         return RuntimeReport(home, info, problems, notes, minimumJavaVersion)

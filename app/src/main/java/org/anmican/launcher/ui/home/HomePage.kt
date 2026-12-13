@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,14 +49,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.Messages
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.jre.JreState
+import org.anmican.launcher.components.vulkan.VulkanState
 import org.anmican.launcher.ui.LaunchError
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.theme.success
-import org.anmican.launcher.components.vulkan.VulkanState
 
 @Composable
 internal fun HomePage(
@@ -107,25 +108,25 @@ internal fun HomePage(
     )
 
     val action = when {
-        state.launchProgress != null -> HomeAction("正在启动…")
-        state.busy -> HomeAction("正在准备…")
-        !storageAccess -> HomeAction("授权游戏目录", onStoragePermission)
-        state.scanningInstalled -> HomeAction("正在扫描版本…")
-        id == null -> HomeAction("选择版本", pick)
-        repair -> HomeAction("修复此版本", { onRepair(checkNotNull(id)) })
-        catalog == null -> HomeAction("正在读取账号…")
-        accountBusy -> HomeAction("正在处理账号…")
-        account == null -> HomeAction("选择账号", onAccounts)
-        !idle -> HomeAction("正在准备环境…")
-        !javaReady -> HomeAction("配置 Java", onJavaSettings)
-        !driverReady -> HomeAction("检测驱动", onVulkanSettings)
+        state.launchProgress != null -> HomeAction(Messages.launching)
+        state.busy -> HomeAction(Messages.preparing)
+        !storageAccess -> HomeAction(Messages.grantFolderAccess, onStoragePermission)
+        state.scanningInstalled -> HomeAction(Messages.scanningVersions)
+        id == null -> HomeAction(Messages.selectVersion, pick)
+        repair -> HomeAction(Messages.repairVersion, { onRepair(checkNotNull(id)) })
+        catalog == null -> HomeAction(Messages.loadingAccounts)
+        accountBusy -> HomeAction(Messages.updatingAccount)
+        account == null -> HomeAction(Messages.selectAccount, onAccounts)
+        !idle -> HomeAction(Messages.preparingEnvironment)
+        !javaReady -> HomeAction(Messages.setUpJava, onJavaSettings)
+        !driverReady -> HomeAction(Messages.checkDriver, onVulkanSettings)
         state.canLaunch(runtimesReady, true, accountBusy) -> HomeAction(
-            "启动游戏",
+            Messages.launch,
             onLaunch,
             launch = true
         )
 
-        else -> HomeAction("正在准备…")
+        else -> HomeAction(Messages.preparing)
     }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -193,25 +194,25 @@ internal fun HomePage(
                             )
 
                             !storageAccess -> Triple(
-                                "需要文件访问权限才能读取游戏目录",
+                                Messages.fileAccessRequired,
                                 true,
                                 onStoragePermission,
                             )
 
                             idle && !javaReady -> Triple(
-                                jre.initializationProblem ?: "请选择可用的 Java 运行时",
+                                jre.initializationProblem ?: Messages.selectAWorkingJavaRuntime,
                                 true,
                                 { showEnvironmentDetails = true },
                             )
 
                             idle && !driverReady -> Triple(
-                                vulkan.initializationProblem ?: "请选择通过检测的 Vulkan 驱动",
+                                vulkan.initializationProblem ?: Messages.selectAVerifiedVulkanDriver,
                                 true,
                                 { showEnvironmentDetails = true },
                             )
 
                             else -> Triple(
-                                if (environmentReady) "环境就绪" else "环境详情",
+                                if (environmentReady) Messages.readyToLaunch else Messages.environmentDetails,
                                 false,
                                 { showEnvironmentDetails = true },
                             )
@@ -304,15 +305,15 @@ internal fun HomePage(
                 title = { Text(launchError.summary) },
                 text = {
                     Text(
-                        "这个实例需要以下版本的原生库。使用不匹配的库可能导致游戏崩溃，请先导入适配 ZIP。\n\n" +
+                        Messages.nativeLibraryMismatch +
                             launchError.requirements.joinToString("\n"),
                     )
                 },
                 confirmButton = { TextButton(onClick = {
                     showLaunchErrorDetails = false
                     onNativeSettings()
-                }) { Text("管理原生库") } },
-                dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text("关闭") } },
+                }) { Text(Messages.manageLibraries) } },
+                dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text(Messages.close) } },
             )
 
             null -> Unit
@@ -338,7 +339,7 @@ internal fun AccountButton(
     val type = MaterialTheme.typography
     Surface(
         onClick = onAccounts,
-        modifier = modifier.semantics { contentDescription = "账号管理" },
+        modifier = modifier.semantics { contentDescription = Messages.accounts },
         shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainerLow
     ) {
@@ -352,7 +353,7 @@ internal fun AccountButton(
             if (account != null) PlayerAvatar(account, 28.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    account?.name ?: if (catalog == null) "正在读取账号…" else "选择账号",
+                    account?.name ?: if (catalog == null) Messages.loadingAccounts else Messages.selectAccount,
                     style = type.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 if (account != null) Text(

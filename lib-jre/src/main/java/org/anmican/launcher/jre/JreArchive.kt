@@ -7,15 +7,15 @@
 package org.anmican.launcher.jre
 
 import com.github.luben.zstd.ZstdInputStreamNoFinalizer
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
-import org.apache.commons.compress.compressors.zstandard.ZstdUtils
-import org.tukaani.xz.XZInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import org.apache.commons.compress.compressors.zstandard.ZstdUtils
+import org.tukaani.xz.XZInputStream
 
 /** 解包到调用方创建的目录。导入失败时由调用方清理。 */
 object JreArchive {
@@ -36,7 +36,7 @@ object JreArchive {
     private const val MAX_BYTES = 1024L * 1024 * 1024
     private const val MAX_FILES = 20_000
     fun unpackInto(input: InputStream, home: Path, progress: (String) -> Unit = {}): RuntimeReport {
-        check(Files.isDirectory(home)) { "解包目标目录不存在" }
+        check(Files.isDirectory(home)) { Messages.extractionDirectoryMissing }
         return run {
             val unpack = Files.createDirectory(home.resolve(".unpack"))
             extract(input, unpack, progress)
@@ -46,13 +46,13 @@ object JreArchive {
                         Files.isDirectory(it) && Files.isRegularFile(it.resolve("release"))
                     }.toList()
                 }
-                check(roots.size == 1) { "压缩包中未找到唯一的 JRE 根目录" }
+                check(roots.size == 1) { Messages.invalidJreRoot }
                 roots.single()
             }
             val report = JreImage(root).requireValid()
             Files.list(root).use { paths ->
                 paths.forEach { source ->
-                    check(source.fileName.toString() != ".unpack") { "压缩包路径冲突" }
+                    check(source.fileName.toString() != ".unpack") { Messages.conflictingArchivePaths }
                     Files.move(source, home.resolve(source.fileName))
                 }
             }
@@ -72,7 +72,7 @@ object JreArchive {
             val tar = TarArchiveInputStream(decoded)
             while (true) {
                 val entry = tar.nextEntry ?: break
-                check(++entries <= MAX_FILES) { "JRE 压缩包文件过多" }
+                check(++entries <= MAX_FILES) { Messages.tooManyFilesInJreArchive }
                 var name = entry.name.removeSuffix("/")
                 while (name.startsWith("./")) name = name.removePrefix("./")
                 if (name.isEmpty() || name == ".") {
@@ -80,27 +80,27 @@ object JreArchive {
                 }
                 safeName(name)
                 val target = root.resolve(name).normalize()
-                check(target.startsWith(root)) { "压缩包路径越界" }
+                check(target.startsWith(root)) { Messages.archivePathOutsideDestination }
                 when {
                     entry.isDirectory -> Files.createDirectories(target)
                     entry.isSymbolicLink || entry.isLink -> {
-                        check(files.add(name)) { "压缩包含重复文件：$name" }
+                        check(files.add(name)) { Messages.duplicateArchiveFile(name) }
                         val link = entry.linkName
                         check(
                             !link.startsWith('/') && ':' !in link && '\\' !in link && link.none(
                                 Char::isISOControl
                             )
-                        ) { "压缩包链接越界" }
+                        ) { Messages.archiveLinkOutsideDestination }
                         val source =
                             (if (entry.isSymbolicLink) target.parent else root).resolve(link)
                                 .normalize()
-                        check(source.startsWith(root) && source != target) { "压缩包链接越界" }
+                        check(source.startsWith(root) && source != target) { Messages.archiveLinkOutsideDestination }
                         links += target to source
                     }
 
                     entry.isFile -> {
-                        check(files.add(name)) { "压缩包含重复文件：$name" }
-                        progress("正在解压：$name")
+                        check(files.add(name)) { Messages.duplicateArchiveFile(name) }
+                        progress(Messages.extracting(name))
                         Files.createDirectories(target.parent)
                         Files.newOutputStream(target, CREATE_NEW).use { output ->
                             val buffer = ByteArray(64 * 1024)
@@ -108,13 +108,13 @@ object JreArchive {
                                 val count = tar.read(buffer)
                                 if (count < 0) break
                                 total += count
-                                check(total <= MAX_BYTES) { "JRE 压缩包展开后超过允许大小" }
+                                check(total <= MAX_BYTES) { Messages.extractedJreExceedsSizeLimit }
                                 output.write(buffer, 0, count)
                             }
                         }
                     }
 
-                    else -> error("不支持的压缩包条目：$name")
+                    else -> error(Messages.unsupportedArchiveEntry(name))
                 }
             }
             // 读到压缩流末尾，让解码器完成尾部校验。
@@ -123,16 +123,16 @@ object JreArchive {
                 val count = decoded.read(buffer)
                 if (count < 0) break
                 total += count
-                check(total <= MAX_BYTES) { "JRE 压缩包展开后超过允许大小" }
+                check(total <= MAX_BYTES) { Messages.extractedJreExceedsSizeLimit }
             }
         }
         // 普通文件解包后再复制链接目标，使指向后续条目的链接也能展开。
         while (links.isNotEmpty()) {
             val ready = links.filter { Files.isRegularFile(it.second) }
-            check(ready.isNotEmpty()) { "JRE 压缩包包含无法解析的链接" }
+            check(ready.isNotEmpty()) { Messages.unresolvedLinksInJreArchive }
             for ((target, source) in ready) {
                 total += Files.size(source)
-                check(total <= MAX_BYTES) { "JRE 压缩包展开后超过允许大小" }
+                check(total <= MAX_BYTES) { Messages.extractedJreExceedsSizeLimit }
                 Files.createDirectories(target.parent)
                 Files.copy(source, target)
             }
@@ -154,7 +154,7 @@ object JreArchive {
         return when {
             XZCompressorInputStream.matches(header, length) -> XZInputStream(source, 256 * 1024)
             ZstdUtils.matches(header, length) -> ZstdInputStreamNoFinalizer(source).setLongMax(27)
-            else -> throw IOException("不支持的 JRE 压缩格式，请选择 tar.xz 或 tar.zst 包。")
+            else -> throw IOException(Messages.unsupportedJreArchive)
         }
     }
 
@@ -162,7 +162,7 @@ object JreArchive {
         check(
             !name.startsWith('/') && '\\' !in name && ':' !in name && name.none(Char::isISOControl) &&
                     name.split('/')
-                        .none { it.isEmpty() || it == "." || it == ".." }) { "压缩包包含无效路径" }
+                        .none { it.isEmpty() || it == "." || it == ".." }) { Messages.invalidArchivePath }
     }
 
 }

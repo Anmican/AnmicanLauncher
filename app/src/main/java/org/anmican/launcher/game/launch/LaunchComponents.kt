@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.game.launch
 
+import org.anmican.launcher.Messages
 import android.content.Context
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.components.jre.JreRecord
@@ -25,8 +26,8 @@ internal object LaunchComponents {
     fun selected(settings: SettingsData, jreId: String, environment: String): Selection {
         val jre = settings.jre.selected
         val driver = settings.vulkan.selected
-        check(jre != null && jre.id == jreId && jre.canUse(environment)) { "所选 JRE 尚未通过有效检测" }
-        check(driver != null && driver.canUse(environment)) { "所选 Vulkan 驱动尚未通过有效检测" }
+        check(jre != null && jre.id == jreId && jre.canUse(environment)) { Messages.jreCheckRequired }
+        check(driver != null && driver.canUse(environment)) { Messages.driverCheckRequired }
         return Selection(jre, driver)
     }
 

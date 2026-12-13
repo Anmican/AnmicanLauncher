@@ -20,15 +20,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclass
+import org.anmican.launcher.Messages
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.jre.JreState
+import org.anmican.launcher.components.vulkan.VulkanState
 import org.anmican.launcher.ui.Destination
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.ui.versions.VersionRoute
-import org.anmican.launcher.components.vulkan.VulkanState
 
 internal sealed interface HomeRoute : Destination {
     override val primaryDestination get() = Overview
@@ -87,13 +88,13 @@ internal fun EntryProviderScope<Destination>.homeEntries(
     entry<HomeRoute.Accounts> {
         val accounts = catalog.value
         if (accounts == null) {
-            org.anmican.launcher.ui.PageHeader(true, 128) { Text("正在读取账号…") }
+            org.anmican.launcher.ui.PageHeader(true, 128) { Text(Messages.loadingAccounts) }
             return@entry
         }
         val scope = rememberCoroutineScope()
         val context = LocalContext.current.applicationContext
         val reportError: (Exception) -> Unit = { error ->
-            Toast.makeText(context, error.message ?: "账号操作失败", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, error.message ?: Messages.accountOperationFailed, Toast.LENGTH_LONG).show()
         }
         val operation by AccountManager.operation.collectAsState()
         fun perform(action: suspend () -> Unit) {
