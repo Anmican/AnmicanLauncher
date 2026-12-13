@@ -21,6 +21,7 @@ jobs:
   build:
     name: Test & Build Debug
     runs-on: ubuntu-latest
+    environment: debug
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

@@ -6,5 +6,5 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     id("org.anmican.launcher.build.distribution")
-    id("org.anmican.launcher.build.release-signing")
+    id("org.anmican.launcher.build.signing")
 }

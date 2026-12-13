@@ -40,18 +40,19 @@ Turnip，默认关闭。重复构建同一类型时会覆盖同名文件，其�
 
 ### Release 与 Debug 签名
 
-启动器（`:app`）的 Release 构建使用项目根目录下的 `keystore.properties` 或 `KEYSTORE_*` 环境变量（`keystore.properties` 由 Git 忽略）。[签名插件](src/main/kotlin/ReleaseSigning.kt)在 Release APK 打包前强制校验签名配置存在且有效。
+启动器（`:app`）的 Release 构建使用项目根目录下的 `keystore.properties` 或 `KEYSTORE_*` 环境变量（`keystore.properties` 由 Git 忽略）。[签名插件](src/main/kotlin/Signing.kt)在 Release APK 打包前强制校验签名配置存在且有效。
 
 ```properties
 storeFile=C:/path/to/your-release.p12
 storeType=PKCS12
 keyAlias=your-release-key
 storePassword=你的密钥库密码
+debugStoreFile=C:/path/to/anmican-debug.keystore
 ```
 
 按密钥库实际格式设置 `storeType`。密钥密码和密钥库密码不同时，另填 `keyPassword`。
 
-Debug 构建与 Release 密钥完全隔离，默认使用 AGP 生成的本地调试证书。如需让跨机器或 CI 上的 Debug 构建保持一致签名，可配置独立的调试证书：通过环境变量 `DEBUG_KEYSTORE_BASE64` / `DEBUG_KEYSTORE_FILE`，或在项目根目录放置由 Git 忽略的 `debug-keystore.properties`（同样支持 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`、`storeType`，未指定密码和别名时默认沿用标准的 `android` / `androiddebugkey`）。
+Debug 构建默认同样强制要求调试签名（在 `packageDebug` 打包前校验）：可通过环境变量 `DEBUG_KEYSTORE_BASE64` / `DEBUG_KEYSTORE_FILE`，或在同一个 `keystore.properties` 中配置 `debugStoreFile`（可选配 `debugStorePassword`、`debugKeyAlias`、`debugKeyPassword`、`debugStoreType`，未指定密码和别名时默认沿用标准的 `android` / `androiddebugkey`）。在 PR CI 等明确不需要自定义调试签名的场景，可传入 `-PdebugSigning=false` 回退到 AGP 默认调试签名。所有启动器 APK 均使用 APK Signature Scheme v3 签名。
 
 ### 单独构建
 

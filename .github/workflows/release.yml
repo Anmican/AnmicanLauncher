@@ -13,6 +13,7 @@ jobs:
   release:
     name: Build & Draft Release
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
