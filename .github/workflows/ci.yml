@@ -45,7 +45,7 @@ jobs:
         run: ./gradlew testDebugUnitTest :build-logic:test
 
       - name: Build Debug distribution
-        run: ./gradlew :distDebug -PdebugSigning=false
+        run: ./gradlew :distDebug
 
       - name: Upload Debug artifacts
         uses: actions/upload-artifact@v7

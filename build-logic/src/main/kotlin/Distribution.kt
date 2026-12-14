@@ -27,7 +27,7 @@ class DistributionPlugin : Plugin<Project> {
             append(".apk")
         }
         val applications = mapOf(":app" to launcherApk)
-        val buildTypes = listOf("debug", "release")
+        val buildTypes = listOf("debug", "dev", "release")
 
         val standaloneComponents = buildList {
             if (!bundleJre) add(standaloneArtifact("distJreArchive", ":lib-jre", "jreArchive"))
