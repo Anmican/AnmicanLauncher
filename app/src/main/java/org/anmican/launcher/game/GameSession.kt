@@ -54,14 +54,13 @@ internal class GameSession(
         try {
             instance = InstanceManager(Path.of(request.gameRoot), Path.of(request.versionsRoot)).get(request.instanceId)
             version = instance.requireVersion()
-            val javaVersion = version.javaVersion?.majorVersion ?: 25
             val components = request.components
             val packages = context.runtimeNativePackages()
-            natives = packages.select(version, components.nativePackageIds)
+            natives = packages.loadSelected(components.nativePackageIds)
             natives.all.forEach { leases += packages.acquireForLaunch(it) }
             jre = app.jreStorage.image(components.jreId)
-            leases += app.jreStorage.acquireForLaunch(jre, javaVersion)
-            leases += VulkanDriverStorage(context.noBackupFilesDir).acquireUse(components.driverId)
+            leases += app.jreStorage.acquireUse(jre)
+            VulkanDriverStorage(context.noBackupFilesDir).acquireUse(components.driverId)?.let { leases += it }
             vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
             nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
         } catch (error: Throwable) {

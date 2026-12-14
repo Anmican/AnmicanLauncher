@@ -12,71 +12,48 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.components.common.operation.ComponentController
 import org.anmican.launcher.components.common.operation.ComponentOperations
-import org.anmican.launcher.components.common.operation.ComponentTasks
 import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import org.anmican.launcher.components.common.readFiles
-import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.utils.environmentFingerprint
 
 internal class JreComponentManager private constructor(
     private val app: AnmicanApplication,
-    tasks: TaskRegistry
 ) {
     private val storage = app.jreStorage
     private val environment = environmentFingerprint(app)
-    private val store = jreStore()
+    private val store = app.componentSettings.jre
     private val operations = ComponentOperations(store)
-    private val jobs = ComponentTasks(store, environment, tasks)
-    val state = jobs.state
+    private val controller = ComponentController(store, environment)
+    val state = controller.state
     val bundledNames by lazy { storage.bundledNames(app.assets) }
 
     init {
-        jobs.load { syncCatalog(refresh = false) }
+        controller.load(::recoverOperations)
     }
 
-    private suspend fun syncCatalog(refresh: Boolean) {
-        for (record in store.read().records.filter { it.operation != null }) {
-            try {
-                operations.recover(record) { storage.remove(record.id) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                jobs.initializationProblem(app.getString(R.string.cannot_clean_up_pending_jre_operation, record.name, error.message))
-            }
-        }
-        val current = store.read()
-        if (!current.initialized) {
-            val records = storage.installedIds().map { id ->
-                snapshot(JreRecord(id, id, JreDetails()))
-            }
-            store.initialize(records)
-        } else if (refresh) {
-            current.records.filter { it.operation == null }.forEach { store.replace(snapshot(it)) }
+    private suspend fun recoverOperations() {
+        operations.recoverPending({ storage.remove(it.id) }) { record, error ->
+            controller.initializationProblem(app.getString(R.string.cannot_clean_up_pending_jre_operation, record.name, error.message.orEmpty()))
         }
     }
 
-    fun refresh() {
-        if (!state.value.loaded && !state.value.initializing) {
-            jobs.load { syncCatalog(refresh = false) }
-            return
-        }
-        jobs.run(app.getString(R.string.verifying_component_files)) {
-            jobs.initializationProblem(null)
-            syncCatalog(refresh = true)
-            app.getString(R.string.done)
-        }
+    suspend fun prepareForLaunch(minimumJavaVersion: Int): String {
+        val id = store.read().requireSelected(environment).id
+        storage.checkForLaunch(id, minimumJavaVersion)
+        return id
     }
 
-    fun select(id: String) = jobs.run(app.getString(R.string.selecting)) {
+    fun select(id: String) = controller.run(appString(R.string.selecting)) {
         store.select(id, environment)
         app.getString(R.string.done)
     }
 
-    fun test(id: String, selectAfter: Boolean) = jobs.run(app.getString(R.string.checking), probeId = id) {
+    fun test(id: String, selectAfter: Boolean) = controller.run(app.getString(R.string.checking), probeId = id) {
         storage.acquireUse(storage.image(id)).use {
             val checked = snapshot(store.record(id))
             operations.check(checked, environment, selectAfter) {
@@ -86,12 +63,12 @@ internal class JreComponentManager private constructor(
         app.getString(R.string.done)
     }
 
-    fun rename(id: String, name: String) = jobs.run(app.getString(R.string.renaming)) {
+    fun rename(id: String, name: String) = controller.run(app.getString(R.string.renaming)) {
         store.rename(id, name)
         app.getString(R.string.done)
     }
 
-    fun remove(id: String) = jobs.run(app.getString(R.string.deleting)) {
+    fun remove(id: String) = controller.run(app.getString(R.string.deleting)) {
         operations.delete(store.record(id)) { storage.remove(id) }
         app.getString(R.string.done)
     }
@@ -108,7 +85,7 @@ internal class JreComponentManager private constructor(
     }
 
     private fun install(name: String, write: (String, (String) -> Unit) -> Unit) =
-        jobs.run(app.getString(R.string.importing)) { progress ->
+        controller.run(app.getString(R.string.importing)) { progress ->
             require(name.isNotBlank() && name.length <= 160) { app.getString(R.string.component_name_hint) }
             val record = JreRecord(UUID.randomUUID().toString(), name.trim(), JreDetails())
             operations.install(record, removeFiles = { storage.remove(record.id) }) {
@@ -157,10 +134,7 @@ internal class JreComponentManager private constructor(
         @Volatile
         private var instance: JreComponentManager? = null
         fun get(app: Application): JreComponentManager = instance ?: synchronized(this) {
-            instance ?: JreComponentManager(
-                app as AnmicanApplication,
-                app.tasks,
-            ).also { instance = it }
+            instance ?: JreComponentManager(app as AnmicanApplication).also { instance = it }
         }
     }
 }

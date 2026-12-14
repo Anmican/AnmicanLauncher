@@ -108,7 +108,7 @@ object JvmArguments {
         add("-Dorg.lwjgl.egl.libname=libEGL.so")
         add("-Dorg.lwjgl.system.allocator=system")
         for ([artifact, property] in RuntimeNativeLibraries.lwjglProperties) {
-            if (artifact in selection.requirements) {
+            if (artifact in selection.libraries) {
                 add("-Dorg.lwjgl.$property.libname=${selection.libraryPath(artifact)}")
             }
         }

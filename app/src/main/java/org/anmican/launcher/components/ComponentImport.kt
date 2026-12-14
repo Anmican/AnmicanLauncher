@@ -31,7 +31,11 @@ internal enum class ComponentImportKind(@StringRes val labelRes: Int) {
 }
 
 internal class ComponentImport(private val app: Application) {
-    data class Candidate(val uri: Uri, val displayName: String?, val kinds: List<ComponentImportKind>)
+    data class Candidate(
+        val uri: Uri,
+        val displayName: String?,
+        val kinds: List<ComponentImportKind>
+    )
 
     sealed interface Result {
         data object Started : Result
@@ -64,6 +68,7 @@ internal class ComponentImport(private val app: Application) {
                 val layouts = ControlLayoutManager.get(app)
                 Result.Layout(layouts.import(uri).await())
             }
+
             ComponentImportKind.JRE -> {
                 val jre = JreComponentManager.get(app)
                 val state = jre.state.first { !it.initializing }
@@ -71,6 +76,7 @@ internal class ComponentImport(private val app: Application) {
                 jre.importArchive(uri, jreName)
                 Result.Started
             }
+
             ComponentImportKind.VULKAN -> {
                 val drivers = VulkanComponentManager.get(app)
                 val state = drivers.state.first { !it.initializing }
@@ -78,6 +84,7 @@ internal class ComponentImport(private val app: Application) {
                 drivers.importDriver(uri, approveDriver)
                 Result.Started
             }
+
             ComponentImportKind.NATIVES -> withContext(Dispatchers.IO) {
                 Result.Natives(open(uri).use(app.runtimeNativePackages()::importArchive))
             }
@@ -88,8 +95,9 @@ internal class ComponentImport(private val app: Application) {
         app.contentResolver.openInputStream(uri) ?: error(app.getString(R.string.cannot_read_shared_file))
 
     private fun displayName(uri: Uri): String? = runCatching {
-        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0)?.take(160) else null
-        }
+        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use {
+                if (it.moveToFirst()) it.getString(0)?.take(160) else null
+            }
     }.getOrNull()
 }

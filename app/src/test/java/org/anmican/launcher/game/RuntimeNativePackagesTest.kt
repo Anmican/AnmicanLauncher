@@ -59,7 +59,9 @@ class RuntimeNativePackagesTest : StringResourceTest() {
 
         val selection = storage.select(version)
         assertEquals(listOf(lwjglCore.id, freetype.id, jna.id), selection.ids)
-        val args = JvmArguments.forAndroid(selection, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
+        val loaded = storage.loadSelected(selection.ids)
+        assertEquals(selection, loaded)
+        val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${freetype.directory}" in args)
         assertTrue("-Dorg.lwjgl.freetype.libname=${freetype.file}" in args)
         assertTrue("-Djna.boot.library.path=${jna.directory}" in args)
@@ -69,7 +71,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
             assertFailsWith<FileLeaseBusyException> { storage.remove(jna.id) }
         }
         storage.remove(jna.id)
-        assertFailsWith<IllegalStateException> { storage.select(version, selection.ids) }
+        assertFailsWith<IllegalStateException> { storage.loadSelected(selection.ids) }
     }
 
     @Test fun partialGroupHotfixSuggestsObsoleteRemovalAndUpdatesSelection() {
@@ -117,7 +119,9 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         val selection = storage.select(version)
         assertEquals(lwjglCore.file, selection.libraryPath("org.lwjgl:lwjgl"))
         assertEquals(newFreetype.file, selection.libraryPath("org.lwjgl:lwjgl-freetype"))
-        val args = JvmArguments.forAndroid(selection, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
+        val loaded = storage.loadSelected(selection.ids)
+        assertEquals(selection, loaded)
+        val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${newFreetype.directory}" in args)
         assertTrue("-Dorg.lwjgl.freetype.libname=${newFreetype.file}" in args)
         storage.acquireForLaunch(lwjglCore).close()

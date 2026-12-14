@@ -19,10 +19,13 @@ import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.storage.ComponentStore
-import org.anmican.launcher.tasks.TaskRegistry
+import org.anmican.launcher.tasks.TaskHandle
 
-/** Keeps catalog and task status observable across Activity recreation. */
-internal class ComponentTasks<D : ComponentDetails>(private val store: ComponentStore<D>, environment: String, private val tasks: TaskRegistry) {
+/** Observes the component catalog and runs one management operation at a time. */
+internal class ComponentController<D : ComponentDetails>(
+    private val store: ComponentStore<D>,
+    environment: String,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(ComponentState<D>(environment = environment))
     val state = mutable.asStateFlow()
@@ -59,16 +62,23 @@ internal class ComponentTasks<D : ComponentDetails>(private val store: Component
 
     fun run(
         label: String,
-        backgroundTitle: String? = null,
+        startTask: (() -> TaskHandle)? = null,
         probeId: String? = null,
         action: suspend ((String) -> Unit) -> String
     ) {
-        if (!state.value.loaded || state.value.busy) return
-        mutable.update { it.copy(operating = true, progress = label, probeId = probeId, operationMessage = null) }
-        val task = backgroundTitle?.let { tasks.start(it) }
-        task?.update(label)
+        if (!state.value.idle) return
+        val task = startTask?.invoke()
+        mutable.update {
+            it.copy(
+                operating = true,
+                progress = label,
+                probeId = probeId,
+                operationMessage = null
+            )
+        }
         scope.launch {
             try {
+                task?.update(label)
                 val message = withContext(Dispatchers.IO) {
                     action { step ->
                         mutable.update { it.copy(progress = step) }

@@ -16,7 +16,7 @@ import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
+import org.anmican.launcher.components.common.storage.ComponentStorage
 import org.anmican.launcher.jre.JreArchive
 import org.anmican.launcher.jre.JreImage
 import org.anmican.launcher.resolveString
@@ -27,28 +27,17 @@ internal class JreStorage(private val root: Path) {
         return JreImage(root.resolve(id), resolveString)
     }
 
-    fun installedIds(): List<String> = entries { path ->
-        val id = path.fileName.toString()
-        validId(id) && Files.isDirectory(path, NOFOLLOW_LINKS) &&
-                !Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)
-    }.sorted()
-
-    fun acquireForLaunch(image: JreImage, minimumJavaVersion: Int): AutoCloseable {
-        val lease = acquireUse(image)
-        try {
-            if (Files.exists(image.home.resolve(".importing")))
-                throw InvalidState(R.string.jre_import_incomplete)
+    fun checkForLaunch(id: String, minimumJavaVersion: Int) {
+        val image = image(id)
+        acquireUse(image).use {
+            check(!Files.exists(image.home.resolve(".importing"))) { appString(R.string.jre_import_incomplete) }
             image.requireLaunchable(minimumJavaVersion)
-            return lease
-        } catch (error: Throwable) {
-            runCatching { lease.close() }.exceptionOrNull()?.let(error::addSuppressed)
-            throw error
         }
     }
 
-    fun acquireUse(image: JreImage) = ComponentDirectoryStorage(image.home).acquireUse()
+    fun acquireUse(image: JreImage) = ComponentStorage(image.home).acquireUse()
 
-    fun remove(id: String) = ComponentDirectoryStorage(image(id).home).remove()
+    fun remove(id: String) = ComponentStorage(image(id).home).remove()
 
     fun bundledNames(assets: AssetManager): List<String> =
         bundledArchiveEntries(assets.list("jre")).keys.toList()
@@ -71,7 +60,7 @@ internal class JreStorage(private val root: Path) {
         }
         if (occupied.any { it.equals(id, ignoreCase = true) })
             throw InvalidState(R.string.name_already_in_use)
-        ComponentDirectoryStorage(image.home).create(populate)
+        ComponentStorage(image.home).createDirectory(populate)
         return image
     }
 

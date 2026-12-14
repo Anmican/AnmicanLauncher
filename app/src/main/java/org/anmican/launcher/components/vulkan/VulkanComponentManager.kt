@@ -12,101 +12,71 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.components.common.operation.ComponentController
 import org.anmican.launcher.components.common.operation.ComponentOperations
-import org.anmican.launcher.components.common.operation.ComponentTasks
 import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import org.anmican.launcher.components.common.readFiles
-import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.utils.environmentFingerprint
+import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.DriverBinary
 import org.anmican.vulkan.KnownVulkanDrivers
+import org.anmican.vulkan.VulkanDriver
 
 internal class VulkanComponentManager private constructor(
-    private val app: Application,
-    tasks: TaskRegistry
+    private val app: AnmicanApplication,
 ) {
     private val storage = VulkanDriverStorage(app.noBackupFilesDir)
     private val environment = environmentFingerprint(app)
-    private val store = vulkanStore()
+    private val store = app.componentSettings.vulkan
     private val operations = ComponentOperations(store)
-    private val jobs = ComponentTasks(store, environment, tasks)
-    val state = jobs.state
+    private val controller = ComponentController(store, environment)
+    val state = controller.state
 
     init {
-        jobs.load(::syncCatalog)
+        controller.load(::initializeCatalog)
     }
 
-    private suspend fun syncCatalog() {
-        for (record in store.read().records.filter { it.operation != null }) {
-            try {
-                operations.recover(record) { deleteFiles(record) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                jobs.initializationProblem(app.getString(R.string.cannot_clean_up_pending_vulkan_operation, record.name, error.message))
-            }
+    private suspend fun initializeCatalog() {
+        operations.recoverPending(::deleteFiles) { record, error ->
+            controller.initializationProblem(app.getString(R.string.cannot_clean_up_pending_vulkan_operation, record.name, error.message.orEmpty()))
         }
-        val previous = store.read().records.associateBy { it.id }
-        val records = scanCatalog().map { candidate ->
-            val record =
-                previous[candidate.id]?.takeIf { it.details == candidate.details } ?: candidate
-            if (record.operation == null) snapshot(record) else record
-        }
-        store.reconcile(records)
-    }
-
-    fun refresh() {
-        if (!state.value.loaded && !state.value.initializing) {
-            jobs.load(::syncCatalog)
-            return
-        }
-        jobs.run(app.getString(R.string.verifying_component_files)) {
-            jobs.initializationProblem(null)
-            syncCatalog()
-            app.getString(R.string.done)
+        store.register(VulkanRecord("vulkan:system", appString(R.string.system_vulkan), VulkanDetails(VulkanSource.SYSTEM)))
+        if (BundledVulkanDriver.find(app) != null) {
+            store.register(VulkanRecord("vulkan:bundled", appString(R.string.bundled_vulkan), VulkanDetails(VulkanSource.BUNDLED)))
+        } else {
+            store.remove("vulkan:bundled")
         }
     }
 
-    fun select(id: String) = jobs.run(app.getString(R.string.selecting)) {
+    suspend fun prepareForLaunch(version: MinecraftVersion): Pair<String, VulkanDriver> {
+        val record = store.read().requireSelected(environment)
+        val caps = checkNotNull(record.probe?.vulkanCapabilities) { appString(R.string.driver_check_required) }
+        MinecraftVulkanRequirements.check(version, caps)
+        return record.id to storage.acquireUse(record.id).use {
+            storage.resolveDriver(record.details.source, app, record.id, record.sha256)
+        }
+    }
+
+    fun select(id: String) = controller.run(appString(R.string.selecting)) {
         store.select(id, environment)
         app.getString(R.string.done)
     }
 
-    fun rename(id: String, name: String) = jobs.run(app.getString(R.string.renaming)) {
+    fun rename(id: String, name: String) = controller.run(app.getString(R.string.renaming)) {
         store.rename(id, name)
         app.getString(R.string.done)
     }
 
-    fun remove(id: String) = jobs.run(app.getString(R.string.deleting)) {
+    fun remove(id: String) = controller.run(app.getString(R.string.deleting)) {
         val record = store.record(id)
         operations.delete(record) { deleteFiles(record) }
         app.getString(R.string.done)
     }
 
-    private fun scanCatalog(): List<VulkanRecord> = buildList {
-        add(VulkanRecord("vulkan:system", app.getString(R.string.system_vulkan), VulkanDetails(VulkanSource.SYSTEM)))
-        if (BundledVulkanDriver.find(app) != null)
-            add(
-                VulkanRecord(
-                    "vulkan:bundled",
-                    app.getString(R.string.bundled_vulkan),
-                    VulkanDetails(VulkanSource.BUNDLED)
-                )
-            )
-        for (id in storage.discoverIds()) {
-            add(
-                VulkanRecord(
-                    id,
-                    app.getString(R.string.imported_vulkan_driver, id),
-                    VulkanDetails(VulkanSource.IMPORTED)
-                )
-            )
-        }
-    }
-
     fun importDriver(uri: Uri, approve: suspend (KnownVulkanDrivers.Identity) -> Boolean) =
-        jobs.run(
-            app.getString(R.string.importing), app.getString(R.string.vulkan_import_title),
+        controller.run(
+            appString(R.string.importing), startTask = { app.tasks.start(appString(R.string.vulkan_import_title)) },
         ) { progress ->
             val record = VulkanRecord(
                 UUID.randomUUID().toString(), app.getString(R.string.vulkan_drivers), VulkanDetails(VulkanSource.IMPORTED),
@@ -123,11 +93,14 @@ internal class VulkanComponentManager private constructor(
             app.getString(R.string.import_check_required)
         }
 
-    fun testDriver(id: String, selectAfter: Boolean) = jobs.run(app.getString(R.string.checking), probeId = id) {
+    fun testDriver(id: String, selectAfter: Boolean) = controller.run(app.getString(R.string.checking), probeId = id) {
         storage.acquireUse(id).use {
             val checked = snapshot(store.record(id))
             operations.check(checked, environment, selectAfter) {
-                ComponentProbeClient.run(app, VulkanProbeRequest(checked.id, checked.details.source, checked.sha256))
+                ComponentProbeClient.run(
+                    app,
+                    VulkanProbeRequest(checked.id, checked.details.source, checked.sha256)
+                )
             }
         }
         app.getString(R.string.done)
@@ -159,10 +132,7 @@ internal class VulkanComponentManager private constructor(
         @Volatile
         private var instance: VulkanComponentManager? = null
         fun get(app: Application): VulkanComponentManager = instance ?: synchronized(this) {
-            instance ?: VulkanComponentManager(
-                app,
-                (app as AnmicanApplication).tasks
-            ).also { instance = it }
+            instance ?: VulkanComponentManager(app as AnmicanApplication).also { instance = it }
         }
     }
 }

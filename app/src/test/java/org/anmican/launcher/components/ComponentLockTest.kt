@@ -1,12 +1,11 @@
 package org.anmican.launcher.components
 
-import org.anmican.launcher.StringResourceTest
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
-
 import java.nio.channels.FileChannel
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption.*
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.components.common.storage.ComponentStorage
 import org.anmican.launcher.utils.FileLease
 import org.junit.Assert.*
 import org.junit.Rule
@@ -18,8 +17,8 @@ class ComponentLockTest : StringResourceTest() {
 
     @Test fun sharedUsersBlockDeletionUntilLastReaderCloses() {
         val home = temporary.root.toPath().resolve("java")
-        val storage = ComponentDirectoryStorage(home)
-        storage.create { Files.writeString(it.resolve("data"), "keep") }
+        val storage = ComponentStorage(home)
+        storage.createDirectory { Files.writeString(it.resolve("data"), "keep") }
         val first = storage.acquireUse()
         val second = storage.acquireUse()
         try {
@@ -60,6 +59,6 @@ class ComponentLockTest : StringResourceTest() {
     }
 
     private fun assertBusy(action: () -> Unit) {
-        try { action(); fail("Expected a busy component") } catch (_: IllegalStateException) { }
+        try { action(); fail("Expected a busy component") } catch (_: org.anmican.launcher.utils.FileLeaseBusyException) { }
     }
 }

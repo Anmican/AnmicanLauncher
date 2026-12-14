@@ -1,28 +1,22 @@
 package org.anmican.launcher.components
 
-import org.anmican.launcher.StringResourceTest
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
-
-
-import org.anmican.launcher.components.jre.JreStorage
-
-import org.anmican.launcher.jre.*
-
 import java.nio.file.Files
 import kotlin.test.*
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.components.common.storage.ComponentStorage
+import org.anmican.launcher.jre.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class ComponentDirectoryStorageTest : StringResourceTest() {
+class ComponentStorageTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
-    @Test fun interruptedFinalDirectoryIsHiddenAndCanBeRecovered() {
+    @Test fun interruptedFinalDirectoryCanBeRecovered() {
         val root = temporary.root.toPath()
         val home = Files.createDirectory(root.resolve("runtime"))
         Files.createFile(home.resolve(".importing"))
         Files.writeString(home.resolve("partial"), "interrupted")
-        assertTrue(JreStorage(root).installedIds().isEmpty())
-        ComponentDirectoryStorage(home).create { directory ->
+        ComponentStorage(home).createDirectory { directory ->
             assertEquals(home, directory)
             assertFalse(Files.exists(directory.resolve("partial")))
             Files.writeString(directory.resolve("complete"), "ok")
@@ -36,11 +30,11 @@ class ComponentDirectoryStorageTest : StringResourceTest() {
         Files.writeString(existing.resolve("data"), "keep")
         val home = root.resolve("failed")
         assertFailsWith<IllegalStateException> {
-            ComponentDirectoryStorage(home).create { Files.writeString(it.resolve("partial"), "partial"); error("failed") }
+            ComponentStorage(home).createDirectory { Files.writeString(it.resolve("partial"), "partial"); error("failed") }
         }
         assertFalse(Files.exists(home))
         assertEquals("keep", Files.readString(existing.resolve("data")))
-        assertFailsWith<IllegalStateException> { ComponentDirectoryStorage(existing).create { error("must not run") } }
+        assertFailsWith<IllegalStateException> { ComponentStorage(existing).createDirectory { error("must not run") } }
         assertEquals("keep", Files.readString(existing.resolve("data")))
     }
 }

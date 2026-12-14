@@ -19,27 +19,12 @@ import org.anmican.launcher.components.common.ComponentRecord
 @Serializable
 data class ComponentCatalog<D : ComponentDetails>(
     val records: List<ComponentRecord<D>> = emptyList(),
-    val initialized: Boolean = false,
     val selectedId: String? = null,
 ) {
     val selected get() = records.firstOrNull { it.id == selectedId }
 
-    internal fun initialize(found: List<ComponentRecord<D>>): ComponentCatalog<D> {
-        if (initialized) return this
-        val existing = records.map { it.id }.toSet()
-        return copy(records = records + found.filterNot { it.id in existing }, initialized = true)
-    }
-
-    internal fun reconcile(found: List<ComponentRecord<D>>): ComponentCatalog<D> {
-        val discovered = found.associateBy { it.id }
-        require(discovered.size == found.size)
-        val existing = records.map { it.id }.toSet()
-        val updated = records.mapNotNull {
-            if (it.operation != null) it else discovered[it.id]
-        } + found.filterNot { it.id in existing }
-        return copy(records = updated, initialized = true,
-            selectedId = selectedId?.takeIf { id -> updated.any { it.id == id } })
-    }
+    internal fun register(record: ComponentRecord<D>) =
+        if (records.any { it.id == record.id }) this else copy(records = records + record)
 
     internal fun remove(id: String) = copy(
         records = records.filterNot { it.id == id },
@@ -70,13 +55,13 @@ internal class ComponentStore<D : ComponentDetails>(
 
     suspend fun replace(record: ComponentRecord<D>) = update { catalog ->
         val records = catalog.records
-        catalog.copy(records = if (records.any { it.id == record.id }) {
+        catalog.copy(
+            records = if (records.any { it.id == record.id }) {
             records.map { if (it.id == record.id) record else it }
         } else records + record)
     }
 
-    suspend fun initialize(records: List<ComponentRecord<D>>) = update { it.initialize(records) }
-    suspend fun reconcile(records: List<ComponentRecord<D>>) = update { it.reconcile(records) }
+    suspend fun register(record: ComponentRecord<D>) = update { it.register(record) }
     suspend fun remove(id: String) = update { it.remove(id) }
     suspend fun select(id: String, environment: String) = update { it.select(id, environment) }
 }

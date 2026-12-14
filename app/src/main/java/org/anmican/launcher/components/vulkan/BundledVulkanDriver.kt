@@ -16,6 +16,7 @@ import org.anmican.vulkan.DriverBinary
 
 internal class BundledVulkanDriver private constructor(private val apk: File) {
     val linkerPath: String get() = "${apk.absolutePath}!/$ENTRY"
+
     data class DriverInfo(val sha256: String, val sizeBytes: Long)
 
     fun inspect(): DriverInfo = ZipFile(apk).use { zip ->

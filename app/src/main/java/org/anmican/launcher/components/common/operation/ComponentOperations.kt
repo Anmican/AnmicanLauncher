@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.components.common.operation
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -48,6 +49,22 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
             throw error
         }
         if (selectAfter) store.select(checked.id, environment)
+    }
+
+    suspend fun recoverPending(
+        removeFiles: (ComponentRecord<D>) -> Unit,
+        onFailure: (ComponentRecord<D>, Exception) -> Unit,
+    ) {
+        for (record in store.read().records) {
+            if (record.operation == null) continue
+            try {
+                recover(record) { removeFiles(record) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onFailure(record, error)
+            }
+        }
     }
 
     suspend fun recover(record: ComponentRecord<D>, removeFiles: () -> Unit) {

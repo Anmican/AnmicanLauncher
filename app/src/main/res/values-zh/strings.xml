@@ -79,7 +79,7 @@
     <string name="vulkan_busy">Vulkan 管理正在处理另一项操作</string>
     <string name="cannot_read_shared_file">无法读取分享的文件</string>
     <string name="zip_exceeds_size_limit">ZIP 超过允许大小</string>
-    <string name="cannot_clean_up_pending_jre_operation">未完成的 JRE 操作暂时无法清理，请退出游戏后刷新：%1$s\n%2$s</string>
+    <string name="cannot_clean_up_pending_jre_operation">未完成的 JRE 操作暂时无法清理，请退出游戏后重启启动器：%1$s\n%2$s</string>
     <string name="verifying_component_files">正在核对组件文件</string>
     <string name="done">操作完成</string>
     <string name="selecting">正在选择</string>
@@ -156,7 +156,7 @@
     <string name="bundled_driver_checksum_missing">APK 中缺少随包 Vulkan 驱动校验值</string>
     <string name="bundled_vulkan_driver_checksum_mismatch">随包 Vulkan 驱动与校验值不一致</string>
     <string name="bundled_vulkan_driver_must_be_uncompressed">APK 中的随包 Vulkan 驱动必须未压缩</string>
-    <string name="cannot_clean_up_pending_vulkan_operation">未完成的 Vulkan 操作暂时无法清理，请退出游戏后刷新：%1$s\n%2$s</string>
+    <string name="cannot_clean_up_pending_vulkan_operation">未完成的 Vulkan 操作暂时无法清理，请退出游戏后重启启动器：%1$s\n%2$s</string>
     <string name="system_vulkan">系统 Vulkan</string>
     <string name="bundled_vulkan">随包 Vulkan</string>
     <string name="imported_vulkan_driver">导入的 Vulkan 驱动 (%1$s)</string>
@@ -701,6 +701,8 @@
     <string name="device_read_failure">读取设备能力失败（%1$s）</string>
     <string name="unsupported_driver">所选驱动不满足 Minecraft %1$s 的 Vulkan 要求</string>
     <string name="missing_loader_prefix">\nLoader 缺少：</string>
+    <string name="component_in_use">此组件正在使用中，请稍后重试。</string>
+    <string name="duplicate_native_coordinates">原生库选择包含重复坐标</string>
     <string name="download_network">下载网络</string>
     <string name="warn_on_metered_network">使用计费网络下载前提醒</string>
     <string name="warn_on_metered_network_hint">在移动数据或热点等按流量计费网络下安装或修复游戏时暂停并提醒，恢复 Wi-Fi 后自动继续。</string>

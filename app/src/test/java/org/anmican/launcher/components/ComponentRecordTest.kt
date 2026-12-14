@@ -1,4 +1,4 @@
-package org.anmican.launcher
+package org.anmican.launcher.components
 
 import kotlinx.coroutines.runBlocking
 import org.anmican.launcher.components.common.*
@@ -9,8 +9,6 @@ import org.anmican.launcher.components.vulkan.VulkanDetails
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
 import org.anmican.launcher.jre.JvmProbeResult
-import org.anmican.launcher.settings.SettingsData
-import org.anmican.launcher.settings.SettingsSerializer
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -49,40 +47,13 @@ class ComponentRecordTest {
         assertEquals(CheckState.UNTESTED, changed.effectiveState("env"))
         assertEquals(CheckState.STALE, passed.effectiveState("new"))
     }
-    @Test fun readsExistingPolymorphicDetailsWithoutMigration() = runBlocking {
-        val json = """
-            {
-              "jre":{"selectedId":"j","records":[
-                {"id":"j","name":"Java","details":{"type":"jre","version":"25","majorVersion":25},
-                 "probe":{"outcome":"PASSED","environment":"env","report":"JVM 启动成功，Java 25"}}
-              ]},
-              "vulkan":{"selectedId":"v","records":[
-                {"id":"v","name":"Driver","details":{"type":"vulkan","source":"IMPORTED"},
-                 "operation":"CHECKING"}
-              ]}
-            }
-        """.trimIndent()
-        val restored = SettingsSerializer.readFrom(json.byteInputStream())
-        assertEquals(25, restored.jre.selected?.details?.majorVersion)
-        val jre = checkNotNull(restored.jre.selected)
-        assertFalse(jre.canUse("env"))
-        assertNull(jre.probe)
-        assertEquals(VulkanSource.IMPORTED, restored.vulkan.selected?.details?.source)
-        assertEquals(ComponentOperation.CHECKING, restored.vulkan.selected?.operation)
-    }
-
     @Test fun typedRecordsAndJournalRoundTrip() = runBlocking {
         val records = ComponentOperation.entries.map { passed.copy(id = it.name, operation = it) }
         val driver = ComponentRecord("system", "System", VulkanDetails(VulkanSource.SYSTEM))
-        val settings = SettingsData(jre = JreSettingsData(records, true, records.first().id),
-            vulkan = VulkanSettingsData(listOf(driver), true, "system"))
+        val settings = ComponentSettingsData(jre = JreSettingsData(records, records.first().id),
+            vulkan = VulkanSettingsData(listOf(driver), "system"))
         val output = ByteArrayOutputStream()
-        SettingsSerializer.writeTo(settings, output)
-        assertEquals(settings, SettingsSerializer.readFrom(ByteArrayInputStream(output.toByteArray())))
-        val encoded = output.toString("UTF-8")
-        assertTrue(encoded.contains("\"type\":\"jre\""))
-        assertTrue(encoded.contains("\"type\":\"vulkan\""))
-        assertFalse(encoded.contains("gameDriver"))
-        assertFalse(encoded.contains("driverReport"))
+        ComponentSettingsSerializer.writeTo(settings, output)
+        assertEquals(settings, ComponentSettingsSerializer.readFrom(ByteArrayInputStream(output.toByteArray())))
     }
 }

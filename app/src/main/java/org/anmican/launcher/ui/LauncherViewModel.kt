@@ -33,8 +33,8 @@ import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.game.GameActivity
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
-import org.anmican.launcher.game.launch.LaunchComponents
 import org.anmican.launcher.game.launch.OnlineGameSession
+import org.anmican.launcher.game.launch.RuntimeComponents
 import org.anmican.launcher.settings.GameSettings
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.Settings
@@ -54,6 +54,7 @@ import org.anmican.launcher.version.files.VersionResources
 import org.anmican.launcher.version.files.summaryTitle
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.vulkan.VulkanDriver
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val mutableState = MutableStateFlow(LauncherUiState())
@@ -88,7 +89,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (it.message == message) it.copy(message = null) else it
     }
 
-    internal fun refreshJre() = jres.refresh()
     internal fun selectJre(id: String) = jres.select(id)
     internal fun renameJre(id: String, name: String) = jres.rename(id, name)
     internal fun removeJre(id: String) = jres.remove(id)
@@ -96,7 +96,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     internal fun installBundledJre(name: String) = jres.installBundled(name)
     internal fun importJre(uri: android.net.Uri, name: String) = jres.importArchive(uri, name)
 
-    internal fun refreshVulkan() = vulkan.refresh()
     internal fun selectVulkan(id: String) = vulkan.select(id)
     internal fun renameVulkan(id: String, name: String) = vulkan.rename(id, name)
     internal fun removeVulkan(id: String) = vulkan.remove(id)
@@ -306,7 +305,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val app = getApplication<Application>()
                 val settings = Settings.data.first()
-                val jreId = checkNotNull(settings.jre.selectedId) { getApplication<Application>().getString(R.string.select_a_working_jre_first) }
                 val account = checkNotNull(settings.account.selected) { getApplication<Application>().getString(R.string.select_a_valid_game_account_first) }
                 withContext(Dispatchers.IO) {
                     val root = GameDirectory.resolve(app, settings.version.gameDirectory)
@@ -318,11 +316,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         val gameSettings = GameSettings.resolve(overrides, settings.game)
                         val version = instance.requireVersion()
                         val natives = app.runtimeNativePackages().select(version)
-                        val components = LaunchComponents.checkForLaunch(
-                            app, settings, jreId,
-                            version.javaVersion?.majorVersion ?: 25,
-                            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { getApplication<Application>().getString(R.string.unrecognized_version) }
-                        ).copy(nativePackageIds = natives.ids)
+                        val jreId = jres.prepareForLaunch(version.javaVersion?.majorVersion ?: 25)
+                        val (driverId, driver) = vulkan.prepareForLaunch(
+                            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { app.getString(R.string.unrecognized_version) }
+                        )
+                        val components = RuntimeComponents(jreId, driverId, (driver as? VulkanDriver.Custom)?.path, natives.ids)
                         mutableState.update { it.copy(launchProgress = R.string.verifying_game_files) }
                         val files = instance.files()
                         val issues = mutableListOf<ResourceVerificationIssue>()

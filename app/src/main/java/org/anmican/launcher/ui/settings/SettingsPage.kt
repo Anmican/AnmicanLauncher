@@ -47,12 +47,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -133,12 +133,6 @@ internal fun SettingsPage(
                 SettingsCategory.Controls -> importControlLayout
                 else -> ({})
             }
-            val onRefresh = when (category) {
-                SettingsCategory.Java -> vm::refreshJre
-                SettingsCategory.Vulkan -> vm::refreshVulkan
-                SettingsCategory.Controls -> layoutManager::refresh
-                else -> ({})
-            }
             PageHeader(true, 104) { roomy ->
                 if (roomy) {
                     FilledTonalButton(onClick = onImport, enabled = loaded && !busy) {
@@ -151,8 +145,10 @@ internal fun SettingsPage(
                         Icon(painterResource(R.drawable.ic_import), stringResource(R.string.import_label))
                     }
                 }
-                IconButton(onClick = onRefresh, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_file_status))
+                if (category == SettingsCategory.Controls) {
+                    IconButton(onClick = layoutManager::refresh, enabled = !busy) {
+                        Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_file_status))
+                    }
                 }
             }
         } else {
