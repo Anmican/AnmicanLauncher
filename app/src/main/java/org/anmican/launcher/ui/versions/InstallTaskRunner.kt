@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.R
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskHandle
 import org.anmican.launcher.version.GameDirectory
@@ -50,7 +51,7 @@ internal class InstallTaskRunner(
         acquireInstanceLock(app.noBackupFilesDir.toPath(), name).use {
             val manager = root.manager()
             val directory = manager.instanceDir(name).toAbsolutePath().normalize()
-            check(expectedDirectory == null || directory == expectedDirectory) { "实例目录已切换，请在版本库确认后重试" }
+            check(expectedDirectory == null || directory == expectedDirectory) { app.getString(R.string.check_instance_folder) }
             if (!newInstall || java.nio.file.Files.notExists(directory)) details.directory = directory
             action(InstanceInstaller(manager, preferences))
         }
@@ -86,8 +87,8 @@ internal class InstallTaskRunner(
         cancellation.operation = operation
         val result = action(operation)
         val message = when {
-            result.cancelled -> "操作已取消，已下载文件会保留，可从版本管理中修复"
-            result.ok -> "${details.instance} ${verb}完成"
+            result.cancelled -> app.getString(R.string.install_canceled)
+            result.ok -> app.getString(R.string.operation_complete, details.instance, verb)
             else -> details.failure(result.assets ?: result.clientAndLibs)
         }
         if (publishUi) mutableState.update { it.copy(task = VersionInstallTaskState.Idle, downloadMessage = message) }

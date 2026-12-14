@@ -6,6 +6,8 @@
 
 package org.anmican.launcher.ui.versions
 
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadPhase
 import org.anmican.launcher.download.DownloadProgress
 import org.anmican.launcher.download.formatByteCount
@@ -31,13 +33,13 @@ sealed interface VersionInstallTaskState {
                 }
             }?.coerceIn(0f, 1f)
 
-        val stage: String get() = phase?.label ?: "准备任务"
+        val stage: String get() = phase?.label ?: appString(R.string.preparing_task)
 
         val detail: String?
             get() {
                 val value = progress ?: return null
                 if (value.phase == DownloadPhase.Verifying) {
-                    return "校验已有文件 ${value.done} / ${value.total}"
+                    return appString(R.string.verifying_files, value.done, value.total)
                 }
                 val bytes = value.bytesTotal?.let {
                     "${formatByteCount(value.bytesDone)} / ${
@@ -47,7 +49,7 @@ sealed interface VersionInstallTaskState {
                     ?: formatByteCount(value.bytesDone)
                 val speed =
                     if (value.bytesPerSecond > 0) " · ${formatTransferRate(value.bytesPerSecond)}" else ""
-                return "下载 ${value.done} / ${value.total} 个文件 · $bytes$speed"
+                return appString(R.string.downloading_files, value.done, value.total, bytes, speed)
             }
 
         val description: String get() = detail?.let { "$stage · $it" } ?: stage

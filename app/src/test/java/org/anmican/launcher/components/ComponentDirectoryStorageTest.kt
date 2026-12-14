@@ -1,5 +1,6 @@
 package org.anmican.launcher.components
 
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
 
 
@@ -7,13 +8,13 @@ import org.anmican.launcher.components.jre.JreStorage
 
 import org.anmican.launcher.jre.*
 
+import java.nio.file.Files
+import kotlin.test.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.nio.file.Files
-import kotlin.test.*
 
-class ComponentDirectoryStorageTest {
+class ComponentDirectoryStorageTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
     @Test fun interruptedFinalDirectoryIsHiddenAndCanBeRecovered() {
         val root = temporary.root.toPath()

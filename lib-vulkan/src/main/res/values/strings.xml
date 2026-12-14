@@ -13,4 +13,8 @@
     <string name="vulkan_probe_queue_unsupported">No queue family supports both graphics and compute</string>
     <string name="vulkan_probe_device_extensions">Device extensions</string>
     <string name="vulkan_probe_features">Supported features</string>
+
+    <string name="driver_incomplete_file">Incomplete driver file</string>
+    <string name="driver_format_hint">Choose a little-endian ARM64 ELF64 shared library (.so). ZIP files and other architectures are unsupported.</string>
+    <string name="driver_exceeds_128_mib">Driver exceeds 128 MiB</string>
 </resources>

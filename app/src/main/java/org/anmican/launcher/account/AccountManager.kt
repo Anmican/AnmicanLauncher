@@ -6,25 +6,28 @@
 
 package org.anmican.launcher.account
 
-import kotlinx.coroutines.flow.first
 import android.app.Application
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.settings.Settings
 
 internal object AccountManager {
@@ -49,7 +52,7 @@ internal object AccountManager {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    android.util.Log.w("AccountManager", "账号凭据清理未完成，下次启动重试", error)
+                    android.util.Log.w("AccountManager", appString(R.string.credential_cleanup_will_retry_on_startup), error)
                 }
             }
         }
@@ -111,8 +114,9 @@ internal object AccountManager {
             status.value = Operation.Verifying
         }
         val session = microsoftAuth.minecraft(tokens.accessToken)
-        check(expectedId == null || session.account.id == expectedId) { "请使用原先绑定的 Microsoft 账号重新登录" }
-        val refresh = checkNotNull(tokens.refreshToken) { "Microsoft 未提供续期凭据，请重新登录" }
+        if (expectedId != null && session.account.id != expectedId)
+            throw InvalidState(R.string.original_account_required)
+        val refresh = tokens.refreshToken ?: throw InvalidState(R.string.refresh_token_missing)
         status.value = Operation.Saving
         withContext(NonCancellable) {
             val id = session.account.id
@@ -131,14 +135,16 @@ internal object AccountManager {
     }
 
     suspend fun refresh(account: LauncherAccount) = lock.withLock {
-        check(Settings.data.first().account.entries.any { it.id == account.id }) { "此账号已移除" }
+        if (Settings.data.first().account.entries.none { it.id == account.id })
+            throw InvalidState(R.string.account_removed)
         val refresh = checkNotNull(microsoftCredentials.read(account.id)) {
-            "Microsoft 登录凭据不可用，请在账号管理中重新登录"
+            appString(R.string.credentials_unavailable)
         }
         val tokens = microsoftAuth.refresh(refresh)
         tokens.refreshToken?.let { microsoftCredentials.write(account.id, it) }
         microsoftAuth.minecraft(tokens.accessToken).also { session ->
-            check(session.account.id == account.id) { "Minecraft 玩家身份不匹配，请重新登录" }
+            if (session.account.id != account.id)
+                throw InvalidState(R.string.minecraft_profile_mismatch)
             if (session.account != account) {
                 update { it.saveMicrosoft(session.account) }
             }

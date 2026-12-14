@@ -42,7 +42,7 @@ namespace {
                 open_flags, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hooks.get(),
                 driver_path.c_str(), name.get(), nullptr, nullptr);
         if (!has_loader_entry_points(loader)) {
-            throw_loader_error(env, "adrenotools 未返回可用的 Vulkan loader");
+            throw_loader_error(env, "adrenotools returned no usable Vulkan loader");
             return nullptr;
         }
         return loader;
@@ -65,7 +65,7 @@ Java_org_anmican_vulkan_VulkanRuntime_nativeOpenDriver(
                    ? android_dlopen_ext("libvulkan.so", open_flags, &info)
                    : dlopen("libvulkan.so", open_flags);
     if (!has_loader_entry_points(loader)) {
-        throw_loader_error(env, "系统 Vulkan loader 无法打开或缺少必要入口");
+        throw_loader_error(env, "System Vulkan loader unavailable or missing required entry points");
         if (loader) dlclose(loader);
         return 0;
     }

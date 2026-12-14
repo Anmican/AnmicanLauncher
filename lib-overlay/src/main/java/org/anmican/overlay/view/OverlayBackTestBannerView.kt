@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
+import org.anmican.overlay.R
 
 @SuppressLint("ViewConstructor")
 internal class OverlayBackTestBannerView(
@@ -42,7 +43,7 @@ internal class OverlayBackTestBannerView(
         onModeChanged(usesCallback)
         render(triggered = false)
     }
-    private val saveButton = actionChip("可以打开，保存") {
+    private val saveButton = actionChip(context.getString(R.string.overlay_works_save)) {
         onSave(usesCallback)
         onDismiss()
     }
@@ -58,7 +59,7 @@ internal class OverlayBackTestBannerView(
             orientation = HORIZONTAL
             addView(switchButton)
             addView(saveButton, spacedChipLayoutParams())
-            addView(actionChip("关闭", onDismiss), spacedChipLayoutParams())
+            addView(actionChip(context.getString(R.string.overlay_close), onDismiss), spacedChipLayoutParams())
         }
         addView(titleView)
         addView(messageView)
@@ -83,13 +84,13 @@ internal class OverlayBackTestBannerView(
     }
 
     private fun render(triggered: Boolean) {
-        val modeName = if (usesCallback) "新版回调" else "传统返回键"
-        val switchLabel = if (usesCallback) "改用传统返回键" else "改用新版回调"
-        val title = if (triggered) "已收到返回触发（$modeName）" else "返回键映射测试（$modeName）"
+        val modeName = if (usesCallback) context.getString(R.string.overlay_new_callback) else context.getString(R.string.overlay_legacy_back_key)
+        val switchLabel = if (usesCallback) context.getString(R.string.overlay_use_legacy_back) else context.getString(R.string.overlay_use_new_callback)
+        val title = if (triggered) context.getString(R.string.overlay_back_received, modeName) else context.getString(R.string.overlay_test_back_mapping, modeName)
         val message = if (triggered) {
-            "如果游戏已弹出暂停菜单，说明当前模式可用，点保存即可。"
+            context.getString(R.string.overlay_back_test_success)
         } else {
-            "请按系统返回键或手势：能打开暂停菜单就点保存；无反应则切换模式再试。"
+            context.getString(R.string.overlay_back_test_instructions)
         }
         titleView.text = title
         messageView.text = message

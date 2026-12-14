@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.R
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskHandle
 import org.anmican.launcher.tasks.TaskId
@@ -70,7 +71,7 @@ internal class VanillaUpdateCoordinator(
                         gameDirectory.manager().findVanillaUpdates(manifest) to existing
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        Log.w("AnmicanLauncher", "无法检查实例原版更新", error)
+                        Log.w("AnmicanLauncher", app.getString(R.string.cannot_check_for_vanilla_updates), error)
                         emptyList<VanillaUpdate>() to emptySet<Path>()
                     }
                 }
@@ -99,7 +100,7 @@ internal class VanillaUpdateCoordinator(
                 (candidate != null && candidate != proposed)
             ) {
                 pendingUpdates.remove(directory)
-                pending.first.cancelled("实例或版本清单已变化")
+                pending.first.cancelled(app.getString(R.string.instance_or_version_manifest_changed))
             }
         }
         for (update in updates) {
@@ -122,7 +123,7 @@ internal class VanillaUpdateCoordinator(
                 }
             }
             val task = tasks.requestConfirmation(
-                "更新原版配置 · ${update.instanceId}", details, modal, "上游原版配置已更新"
+                app.getString(R.string.update_instance_configuration, update.instanceId), details, modal, app.getString(R.string.upstream_vanilla_configuration_updated)
             )
             pendingUpdates[update.directory] = task to details
         }
@@ -136,7 +137,7 @@ internal class VanillaUpdateCoordinator(
         if (pending.first.id != id) return
         pendingUpdates.remove(update.directory)
         ignoredUpdates += update.ignoreKey()
-        pending.first.cancelled("本次会话暂不更新")
+        pending.first.cancelled(app.getString(R.string.skip_for_this_session))
     }
 
     private fun confirmVanillaUpdate(id: TaskId, details: VanillaUpdateTaskDetails) {
@@ -146,7 +147,7 @@ internal class VanillaUpdateCoordinator(
         val current = latestManifest?.versions?.firstOrNull { it.id == update.summary.id }
         if (current != update.summary) {
             pendingUpdates.remove(update.directory)
-            pending.first.cancelled("版本清单已变化")
+            pending.first.cancelled(app.getString(R.string.version_manifest_changed))
             requestUpdateScan()
             return
         }
@@ -155,20 +156,20 @@ internal class VanillaUpdateCoordinator(
         if (!task.beginRunning(cancellation::cancel)) return
         pendingUpdates.remove(update.directory)
         runningUpdates.add(update.directory)
-        task.update(stage = "准备任务")
+        task.update(stage = app.getString(R.string.preparing_task))
         val updateJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                runner.performInstall(task, details.log, cancellation, "更新并修复", publishUi = false) { operation ->
+                runner.performInstall(task, details.log, cancellation, app.getString(R.string.update_and_repair), publishUi = false) { operation ->
                     runner.withInstance(update.instanceId, details.log, update.directory) { installer ->
                         installer.updateVanillaAndRepair(update, operation)
                     }
                 }
             } catch (cancelled: CancellationException) {
-                details.log.append("操作已取消")
+                details.log.append(app.getString(R.string.canceled))
                 task.cancelled()
                 throw cancelled
             } catch (error: Exception) {
-                task.fail(details.log.failure(error.message ?: "更新失败"))
+                task.fail(details.log.failure(error.message ?: app.getString(R.string.update_failed)))
             } finally {
                 cancellation.operation = null
                 cancellation.job = null

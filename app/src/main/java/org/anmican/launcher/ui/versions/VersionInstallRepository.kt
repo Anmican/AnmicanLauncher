@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.R
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskHandle
 import org.anmican.launcher.tasks.TaskId
@@ -202,7 +203,7 @@ class VersionInstallRepository private constructor(
         val snapshot = state.value
         if (!snapshot.canInstall || job?.isActive == true || isOperatingOn(snapshot.instanceName)) return
         val target = snapshot.installTarget ?: return
-        beginOperation(snapshot.instanceName, "安装", newInstall = true) { installer, operation ->
+        beginOperation(snapshot.instanceName, app.getString(R.string.install), newInstall = true) { installer, operation ->
             installer.install(target, snapshot.instanceName, snapshot.loader, snapshot.loaderBuild?.version, operation)
         }
     }
@@ -210,7 +211,7 @@ class VersionInstallRepository private constructor(
     /** Repair uses the persisted instance metadata, just like pre-launch preparation. */
     fun repair(name: String, expectedDirectory: Path? = null): Boolean {
         if (state.value.versionBusy || job?.isActive == true || isOperatingOn(name)) return false
-        beginOperation(name, "修复", expectedDirectory) { installer, operation ->
+        beginOperation(name, app.getString(R.string.repair), expectedDirectory) { installer, operation ->
             installer.repair(name, operation)
         }
         return true
@@ -236,7 +237,7 @@ class VersionInstallRepository private constructor(
         }
         val task = tasks.start("$verb · $name", details, cancellation::cancel, modal)
         activeTask = task
-        task.update(stage = "准备任务")
+        task.update(stage = app.getString(R.string.preparing_task))
         val operationJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 runner.performInstall(task, details, cancellation, verb) { operation ->
@@ -248,15 +249,15 @@ class VersionInstallRepository private constructor(
                 mutableState.update {
                     it.copy(
                         task = VersionInstallTaskState.Idle,
-                        downloadMessage = "操作已取消"
+                        downloadMessage = app.getString(R.string.canceled)
                     )
                 }
-                details.append("操作已取消")
+                details.append(app.getString(R.string.canceled))
                 task.cancelled()
                 throw cancelled
             } catch (error: Exception) {
                 val reason =
-                    details.failure(error.instanceNameMessage() ?: error.message ?: "${verb}失败")
+                    details.failure(error.instanceNameMessageRes()?.let { app.getString(it) } ?: error.message ?: app.getString(R.string.task_failed_with_name, verb))
                 mutableState.update { it.copy(task = VersionInstallTaskState.Failed(reason)) }
                 task.fail(reason)
             } finally {
@@ -282,7 +283,7 @@ class VersionInstallRepository private constructor(
     }
 
     private fun fail(error: Exception) {
-        val message = error.instanceNameMessage() ?: error.message ?: error.toString()
+        val message = error.instanceNameMessageRes()?.let { app.getString(it) } ?: error.message ?: error.toString()
         log(message)
         mutableState.update { it.copy(task = VersionInstallTaskState.Failed(message)) }
     }

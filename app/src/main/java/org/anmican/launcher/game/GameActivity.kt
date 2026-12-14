@@ -6,10 +6,6 @@
 
 package org.anmican.launcher.game
 
-import org.anmican.launcher.game.launch.GameRequest
-import org.anmican.launcher.settings.RuntimeGameSettings
-import org.anmican.launcher.settings.sidePadding
-import org.anmican.launcher.utils.SidePadding
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -19,27 +15,32 @@ import android.os.Process
 import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.MotionEvent
+import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.core.content.IntentCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.io.IOException
+import kotlin.math.abs
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import android.widget.FrameLayout
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.content.IntentCompat
-import kotlin.math.abs
+import org.anmican.launcher.R
+import org.anmican.launcher.game.launch.GameRequest
+import org.anmican.launcher.settings.RuntimeGameSettings
+import org.anmican.launcher.settings.sidePadding
+import org.anmican.launcher.utils.SidePadding
 import org.libsdl.app.AnmicanSurface
 import org.libsdl.app.SDLActivity
 import org.libsdl.app.SDLSurface
 import org.libsdl.app.anmican.TouchMouseConfig
-import java.io.IOException
 
 /** SDL invokes main() on its game thread after the Surface is ready. */
 class GameActivity : SDLActivity() {
@@ -72,7 +73,7 @@ class GameActivity : SDLActivity() {
             val runtimeSettings = try {
                 RuntimeGameSettings.data.first()
             } catch (error: IOException) {
-                Log.e("AnmicanLauncher/Game", "无法读取游戏内设置", error)
+                Log.e("AnmicanLauncher/Game", getString(R.string.cannot_read_game_settings), error)
                 RuntimeGameSettingsData()
             }
             val binding = GameOverlayBinding(
@@ -151,7 +152,7 @@ class GameActivity : SDLActivity() {
 
     private fun launchRequest() = requireNotNull(
             IntentCompat.getParcelableExtra(intent, EXTRA_REQUEST, GameRequest::class.java)
-        ) { "缺少游戏启动请求" }
+        ) { getString(R.string.missing_game_launch_request) }
 
     override fun loadLibraries() {
         session.prepareLaunch(launchRequest())
