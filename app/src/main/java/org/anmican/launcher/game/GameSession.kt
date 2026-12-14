@@ -6,31 +6,32 @@
 
 package org.anmican.launcher.game
 
+import android.content.Context
+import android.util.Log
+import java.nio.file.Files
+import java.nio.file.Path
+import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.R
+import org.anmican.launcher.components.natives.RuntimeNativePackages
+import org.anmican.launcher.components.natives.runtimeNativePackages
+import org.anmican.launcher.components.vulkan.VulkanDriverStorage
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.game.launch.LaunchPlan
 import org.anmican.launcher.game.launch.LaunchPlanBuilder
 import org.anmican.launcher.game.launch.ResolvedGameVersion
-import org.anmican.launcher.utils.WindowSize
-import android.content.Context
-import android.util.Log
-import org.anmican.launcher.AnmicanApplication
-import org.anmican.launcher.components.vulkan.VulkanDriverStorage
+import org.anmican.launcher.game.utils.NativeLibraries
 import org.anmican.launcher.jre.JreImage
 import org.anmican.launcher.jre.JvmLaunchRequest
 import org.anmican.launcher.jre.JvmLauncher
 import org.anmican.launcher.utils.DeviceMemory
+import org.anmican.launcher.utils.WindowSize
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.GameOptions
-import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.InstanceManager
-import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.runtimeNativePackages
-import org.anmican.launcher.game.utils.NativeLibraries
+import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.vulkan.VulkanDriver
-import java.nio.file.Files
-import java.nio.file.Path
 
 /** 一次游戏会话的生命周期：从组件准备、JVM 运行到 Activity 销毁的清理都由它持有。 */
 internal class GameSession(
@@ -53,14 +54,13 @@ internal class GameSession(
         try {
             instance = InstanceManager(Path.of(request.gameRoot), Path.of(request.versionsRoot)).get(request.instanceId)
             version = instance.requireVersion()
-            val javaVersion = version.javaVersion?.majorVersion ?: 25
             val components = request.components
             val packages = context.runtimeNativePackages()
-            natives = packages.select(version, components.nativePackageIds)
+            natives = packages.loadSelected(components.nativePackageIds)
             natives.all.forEach { leases += packages.acquireForLaunch(it) }
             jre = app.jreStorage.image(components.jreId)
-            leases += app.jreStorage.acquireForLaunch(jre, javaVersion)
-            leases += VulkanDriverStorage(context.noBackupFilesDir).acquireUse(components.driverId)
+            leases += app.jreStorage.acquireUse(jre)
+            VulkanDriverStorage(context.noBackupFilesDir).acquireUse(components.driverId)?.let { leases += it }
             vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
             nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
         } catch (error: Throwable) {
@@ -73,28 +73,28 @@ internal class GameSession(
         try {
             runGame(buildPlan())
         } catch (error: Exception) {
-            Log.e(TAG, "启动失败", error)
+            Log.e(TAG, context.getString(R.string.launch_failed), error)
         }
     }
 
     private fun runGame(plan: LaunchPlan) {
-        Log.i(TAG, "[game] 版本 ${plan.instanceId}，主类 ${plan.mainClass}，" +
-            "JVM 参数 ${plan.jvmArgs.size} 项，游戏参数 ${plan.gameArgs.size} 项，classpath ${plan.classpath.size} 项")
+        Log.i(TAG, context.getString(R.string.game_version_main_class, plan.instanceId, plan.mainClass) +
+            context.getString(R.string.launch_argument_counts, plan.jvmArgs.size, plan.gameArgs.size, plan.classpath.size))
         val tmpDir = Files.createDirectories(context.cacheDir.toPath().resolve("jvm-tmp"))
-        val driverName = (vulkanDriver as? VulkanDriver.Custom)?.path ?: "系统"
+        val driverName = (vulkanDriver as? VulkanDriver.Custom)?.path ?: context.getString(R.string.system)
 
         try {
             nativeRuntime.installVulkanDriver(context, vulkanDriver)
         } catch (error: Exception) {
-            Log.e(TAG, "[vulkan] 驱动接入游戏命名空间失败，驱动=$driverName", error)
-            Log.e(TAG, "[game] JVM 启动前失败：-7")
+            Log.e(TAG, context.getString(R.string.driver_binding_failed, driverName), error)
+            Log.e(TAG, context.getString(R.string.jvm_startup_failed))
             return
         }
-        Log.i(TAG, "[vulkan] 已接入 Vulkan 驱动，驱动=$driverName")
+        Log.i(TAG, context.getString(R.string.vulkan_loaded_driver, driverName))
 
         val arguments = plan.argv()
-        Log.i(TAG, "[launch] 命令行 ${arguments.size} 项，主类 ${plan.mainClass}")
-        Log.i(TAG, "[launch] Minecraft 图形后端：vulkan（官方 --graphicsBackend 参数）")
+        Log.i(TAG, context.getString(R.string.launch_arguments_main_class, arguments.size, plan.mainClass))
+        Log.i(TAG, context.getString(R.string.graphics_backend))
         plan.jvmArgs.filter {
             it.startsWith("-Dorg.lwjgl.") || it.startsWith("-Djna.") ||
                 it.startsWith("-Xms") || it.startsWith("-Xmx") ||
@@ -107,8 +107,8 @@ internal class GameSession(
             argv = arguments,
             linkerNamespace = nativeRuntime.linkerNamespace.handle,
         ))
-        if (exitCode == 0) Log.i(TAG, "[game] 正常退出")
-        else Log.e(TAG, "[game] 异常退出：$exitCode")
+        if (exitCode == 0) Log.i(TAG, context.getString(R.string.game_normal_exit))
+        else Log.e(TAG, context.getString(R.string.game_abnormal_exit, exitCode))
     }
 
     fun buildLaunchPlan(request: GameRequest, windowSize: WindowSize): LaunchPlan {
@@ -123,8 +123,8 @@ internal class GameSession(
             extractionDirectory,
             NativeLibraries.directPath(context, "libanmican_sdl_input.so"),
         )
-        val plan = LaunchPlanBuilder.build(files, windowSize, request, heap, runtime)
-        plan.notes.filter { it.contains("没有取值来源") }.forEach { Log.w(TAG, "[plan] $it") }
+        val plan = LaunchPlanBuilder(files).runtime(runtime).build(windowSize, request, heap)
+        plan.notes.filter { it.contains(context.getString(R.string.unresolved_argument_prefix)) }.forEach { Log.w(TAG, "[plan] $it") }
         return plan
     }
 

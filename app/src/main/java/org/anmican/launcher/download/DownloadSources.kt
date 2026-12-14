@@ -6,11 +6,16 @@
 
 package org.anmican.launcher.download
 
+import androidx.annotation.StringRes
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.anmican.launcher.R
 
 @Serializable
-enum class DownloadSource(val label: String) { DEFAULT("使用默认"), BMCLAPI("使用 BMCLAPI") }
+enum class DownloadSource(@StringRes val labelRes: Int) {
+    DEFAULT(R.string.use_default),
+    BMCLAPI(R.string.use_bmclapi),
+}
 
 /** URL policy for actual transfers. */
 @Serializable
@@ -18,6 +23,7 @@ data class DownloadSources(
     val game: DownloadSource,
     val fabric: DownloadSource,
     val neoForge: DownloadSource,
+    val warnOnMeteredNetwork: Boolean = true,
 ) {
     fun resolve(original: String): String {
         val url = original.toHttpUrlOrNull() ?: return original

@@ -1,5 +1,6 @@
 package org.anmican.launcher.version
 
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.metadata.MinecraftJson
 
 import java.nio.file.Path
@@ -13,9 +14,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.game.GameSettingsData
+import org.anmican.launcher.game.PreTouchPolicy
 import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.game.launch.ResolvedGameVersion
-import org.anmican.launcher.game.PreTouchPolicy
 import org.anmican.launcher.game.testPlan
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.VersionFileKind
@@ -28,7 +29,7 @@ import org.anmican.launcher.version.metadata.VersionRuleContext
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
-class VersionMetadataTest {
+class VersionMetadataTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     private fun resource(name: String) = javaClass.getResource("/version/$name")!!.readText()

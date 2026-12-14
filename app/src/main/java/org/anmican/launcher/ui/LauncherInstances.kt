@@ -11,11 +11,12 @@ import android.os.Environment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.version.GameDirectory
-import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.InstanceDirectorySnapshot
 
 internal class LauncherInstances(private val app: Application) {
     private suspend fun manager() =
@@ -29,7 +30,7 @@ internal class LauncherInstances(private val app: Application) {
 
     suspend fun setAutoCheck(instance: InstalledInstance, enabled: Boolean) = withContext(Dispatchers.IO) {
         val directory = manager().instanceDir(instance.id).toAbsolutePath().normalize()
-        check(directory == instance.directory) { "实例目录已切换，请重新打开实例管理页" }
+        check(directory == instance.directory) { app.getString(R.string.reopen_instance_management) }
         InstanceSettings.get(directory).updateData { it.copy(autoCheckVanillaUpdates = enabled) }
     }
 

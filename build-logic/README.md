@@ -14,14 +14,15 @@ CMake。SDK 路径可通过 `local.properties` 的 `sdk.dir` 或 `ANDROID_HOME` 
 
 ```powershell
 .\gradlew.bat :distDebug
+.\gradlew.bat :distDev
 .\gradlew.bat :distRelease
 ```
 
-Release 需要先配置签名。Gradle 依赖和第三方组件缓存齐备后，可以在命令末尾加 `--offline`。
+Release 与 Dev 需要先配置对应签名，Debug 默认使用 AGP 调试签名。Gradle 依赖和第三方组件缓存齐备后，可以在命令末尾加 `--offline`。
 
 ### 分发包内容
 
-dist 系列任务将构建结果收集到`dist`。以下参数适用于两种构建类型。
+dist 系列任务将构建结果收集到`dist`。以下参数适用于三种构建类型（`:distDebug`、`:distDev`、`:distRelease`）。
 
 | 参数                                      | 启动器 APK                    | 此次分发写入 `dist/common/` 的组件 |
 |-------------------------------------------|-------------------------------|------------------------------------|
@@ -33,30 +34,31 @@ dist 系列任务将构建结果收集到`dist`。以下参数适用于两种构
 
 默认 APK 内置 JRE 和 LWJGL/JNA 原生库压缩包。后缀按 `noJRE`、`noNatives`、`withTurnip` 的顺序组合。
 
-检测工具固定命名为 `VulkanProbe.apk`，始终内置 Turnip。`bundleVulkan` 控制启动器是否内置
+`bundleVulkan` 控制启动器是否内置
 Turnip，默认关闭。重复构建同一类型时会覆盖同名文件，其他已有产物会保留。独立驱动文件名为
 `libvulkan_freedreno.so`。独立 JRE 直接分发上游 `Anmican/AndroidJre-build` 发布的 `tar.zst` 包，不再经由构建阶段重打包。
 根构建脚本启用[分发插件](src/main/kotlin/Distribution.kt)，由插件收集模块产物。
 
-### Release 签名
+### Release 与 Dev 签名
 
-启动器和 VulkanProbe 共用项目根目录下的 `keystore.properties`，该文件由 Git
-忽略。[签名插件](src/main/kotlin/ReleaseSigning.kt)在 Release APK 打包前检查配置，Debug 和单独编译不依赖签名文件。
+启动器（`:app`）的 Release 与 Dev 构建使用项目根目录下的 `keystore.properties` 或对应环境变量（`keystore.properties` 由 Git 忽略）。[签名插件](src/main/kotlin/Signing.kt)在 Release 与 Dev APK 打包前分别强制校验对应签名配置存在且有效；`debug` 构建直接使用 AGP 默认调试签名，不依赖 `keystore.properties`。
 
 ```properties
 storeFile=C:/path/to/your-release.p12
 storeType=PKCS12
 keyAlias=your-release-key
 storePassword=你的密钥库密码
+debugStoreFile=C:/path/to/anmican-debug.keystore
 ```
 
 按密钥库实际格式设置 `storeType`。密钥密码和密钥库密码不同时，另填 `keyPassword`。
+
+Dev 构建（用于主线调试分发）可通过环境变量 `DEBUG_KEYSTORE_BASE64` / `DEBUG_KEYSTORE_FILE`，或在同一个 `keystore.properties` 中配置 `debugStoreFile`（可选配 `debugStorePassword`、`debugKeyAlias`、`debugKeyPassword`、`debugStoreType`，未指定密码和别名时默认沿用标准的 `android` / `androiddebugkey`）。所有启动器 APK 均使用 APK Signature Scheme v3 签名。
 
 ### 单独构建
 
 ```powershell
 .\gradlew.bat :app:assembleDebug
-.\gradlew.bat :vulkanprobe:assembleDebug
 .\gradlew.bat :lib-jre:downloadJre
 ```
 
@@ -99,14 +101,14 @@ APK 位于对应模块的 `build/outputs/apk/debug/`，同一构建类型的不�
 | JRE            | `downloadJre`                                                                     | `:lib-jre` 提供 `jreArchive`，默认由 `AppPlugin` 打入 `assets/jre/`，关闭内置时分发到 `dist/common/` |
 | LWJGL/JNA      | `downloadLwjglNatives`、`downloadJnaNatives` → `stage<Variant>BundledNatives`     | 默认由 `AppPlugin` 打入 `assets/natives/`，可用 `-PbundleNatives=false` 关闭内置                     |
 | SDL            | `downloadSdlNatives` → `stageSdlNatives`                                          | `:app` 的 SDL AAR、jniLibs 与许可 assets                                                             |
-| Turnip         | `downloadTurnip` → `stageTurnip`                                                  | `:lib-vulkan` 提供独立 `.so`，Probe 始终内置，启动器按 `bundleVulkan` 内置或分发到 `dist/common/`    |
+| Turnip         | `downloadTurnip` → `stageTurnip`                                                  | `:lib-vulkan` 提供独立 `.so`，启动器按 `bundleVulkan` 内置或分发到 `dist/common/`                     |
 | adrenotools    | `downloadAdrenotoolsArchive` → `stageAdrenotools` → AGP externalNativeBuild       | `:lib-vulkan` 打包 hook SO                                                                           |
 | linkernsbypass | `downloadLinkernsbypassArchive` → `stageLinkernsbypass` → AGP externalNativeBuild | `:lib-linkernsbypass` 通过 Prefab 向 `:lib-vulkan` 提供共享库和头文件                                |
 
 构建下载的组件在各自的处理任务中提取包内许可证。APK 使用
 `assets/native-licenses/<组件>/`，JRE 的许可文件随运行时留在 `legal/`。
 `stageAdrenotoolsLicenses` 和 `stageLinkernsbypassLicense` 分别从各自的源码归档读取许可文件，
-随 Launcher 和 VulkanProbe 打包。升级组件时，如果包内路径有变化，在相应组件的处理逻辑中更新提取路径。
+随启动器打包。升级组件时，如果包内路径有变化，在相应组件的处理逻辑中更新提取路径。
 
 Android Studio 的 Android 视图中，可以从 Gradle Scripts 打开各模块的构建脚本查看下载配置。
 [:app](../app/build.gradle.kts) 声明 SDL，[:lib-jre](../lib-jre/build.gradle.kts)
@@ -141,7 +143,7 @@ CMake 版本统一配置在 `gradle/libs.versions.toml`，安装与调用交给 
 ## 运行时分发
 
 [AppPlugin](src/main/kotlin/App.kt) 默认注册 `stage<Variant>BundledJre` 任务消费 `:lib-jre` 的 `jreArchive` 配置，直接将 `Anmican/AndroidJre-build` 发布的 `.tar.zst` 压缩包打入 `:app` APK 的 `assets/jre/<assetName>`（并通过 `androidResources.noCompress` 避免二次压缩），玩家从设置导入内置 JRE 时由运行时 `JreStorage` / `JreArchive` 直接流式解压校验，不再在构建期解包或重打包，也不影响 `:lib-jre` AAR。
-设置 `-PbundleJre=false` 后，`:distDebug` / `:distRelease` 会直接把同一份 `.tar.zst` 分发到 `dist/common/`。
+设置 `-PbundleJre=false` 后，`:distDebug` / `:distDev` / `:distRelease` 会直接把同一份 `.tar.zst` 分发到 `dist/common/`。
 设备可从设置中的 JRE 管理直接导入该 `.tar.zst` 包，也仍支持导入历史/第三方的 `.tar.xz` 包。
 
 内嵌开关实现见 [Jre.kt](src/main/kotlin/Jre.kt) 与 [App.kt](src/main/kotlin/App.kt)，版本声明见 [lib-jre 构建配置](../lib-jre/build.gradle.kts)。

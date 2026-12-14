@@ -34,17 +34,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountType
 
+@get:Composable
 internal val AccountType.label: String
     get() = when (this) {
-        AccountType.OFFLINE -> "离线账号"
-        AccountType.MICROSOFT -> "Microsoft 账号"
+        AccountType.OFFLINE -> stringResource(R.string.offline_account)
+        AccountType.MICROSOFT -> stringResource(R.string.microsoft_account)
     }
 
 @Composable
@@ -68,7 +71,7 @@ internal fun AccountsPage(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         org.anmican.launcher.ui.PageHeader(true, 128) { roomy ->
             Text(
-                "账号管理",
+                stringResource(R.string.accounts),
                 Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
@@ -79,27 +82,27 @@ internal fun AccountsPage(
                     androidx.compose.ui.res.painterResource(org.anmican.launcher.R.drawable.ic_add),
                     null
                 )
-                Text("添加账号")
+                Text(stringResource(R.string.add_account))
             } else androidx.compose.material3.IconButton(
                 onClick = { choosingType = true },
                 enabled = !busy
             ) {
                 androidx.compose.material3.Icon(
                     androidx.compose.ui.res.painterResource(org.anmican.launcher.R.drawable.ic_add),
-                    "添加账号"
+                    stringResource(R.string.add_account)
                 )
             }
         }
         if (signingIn) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val message =
-                    if (verifying) "授权已完成，正在验证 Minecraft 账号" else "请在浏览器中完成 Microsoft 授权"
+                    if (verifying) stringResource(R.string.authorized_verifying_minecraft_account) else stringResource(R.string.complete_microsoft_authorization_in_your_browser)
                 Text(message, Modifier.weight(1f))
-                TextButton(onClick = onCancelSignIn) { Text("取消登录") }
+                TextButton(onClick = onCancelSignIn) { Text(stringResource(R.string.cancel_sign_in)) }
             }
         }
         if (accounts.entries.isEmpty()) {
-            Text("还没有账号。添加账号后即可选择。", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.no_accounts_hint), style = MaterialTheme.typography.bodyMedium)
         }
         LazyColumn(
             modifier = Modifier
@@ -150,15 +153,15 @@ internal fun AccountsPage(
                                 editingId = account.id
                                 name = account.name
                                 editing = true
-                            }) { Text("改名") }
+                            }) { Text(stringResource(R.string.rename)) }
                         } else {
                             TextButton(
                                 enabled = !busy,
-                                onClick = { onMicrosoft(account.id) }) { Text("重新登录") }
+                                onClick = { onMicrosoft(account.id) }) { Text(stringResource(R.string.sign_in_again)) }
                         }
                         TextButton(
                             enabled = !busy,
-                            onClick = { removingId = account.id }) { Text("移除") }
+                            onClick = { removingId = account.id }) { Text(stringResource(R.string.remove)) }
                     }
                 }
             }
@@ -168,7 +171,7 @@ internal fun AccountsPage(
     if (choosingType) {
         AlertDialog(
             onDismissRequest = { choosingType = false },
-            title = { Text("添加账号") },
+            title = { Text(stringResource(R.string.add_account)) },
             text = {
                 Column {
                     TextButton(onClick = {
@@ -176,14 +179,14 @@ internal fun AccountsPage(
                         editingId = null
                         name = ""
                         editing = true
-                    }) { Text("创建离线账号") }
+                    }) { Text(stringResource(R.string.create_offline_account)) }
                     TextButton(enabled = !busy, onClick = {
                         choosingType = false
                         onMicrosoft(null)
-                    }) { Text("登录 Microsoft 账号") }
+                    }) { Text(stringResource(R.string.sign_in_with_microsoft)) }
                 }
             },
-            confirmButton = { TextButton(onClick = { choosingType = false }) { Text("取消") } },
+            confirmButton = { TextButton(onClick = { choosingType = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -194,26 +197,26 @@ internal fun AccountsPage(
         val save = { if (canSave) onSaveOffline(editingId, name) { editing = false } }
         AlertDialog(
             onDismissRequest = { if (!busy) editing = false },
-            title = { Text(if (editingId == null) "创建离线账号" else "修改玩家名称") },
+            title = { Text(if (editingId == null) stringResource(R.string.create_offline_account) else stringResource(R.string.change_player_name)) },
             text = {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("玩家名称") },
+                    label = { Text(stringResource(R.string.player_name)) },
                     isError = showError,
-                    supportingText = if (showError) ({ Text(checkNotNull(error)) }) else null,
+                    supportingText = if (showError) ({ Text(stringResource(checkNotNull(error))) }) else null,
                     enabled = !busy,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),
                 )
             },
-            confirmButton = { Button(onClick = save, enabled = canSave) { Text("保存") } },
+            confirmButton = { Button(onClick = save, enabled = canSave) { Text(stringResource(R.string.save)) } },
             dismissButton = {
                 TextButton(
                     onClick = { editing = false },
                     enabled = !busy
-                ) { Text("取消") }
+                ) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -222,18 +225,18 @@ internal fun AccountsPage(
     if (removing != null) {
         AlertDialog(
             onDismissRequest = { if (!busy) removingId = null },
-            title = { Text("移除账号") },
-            text = { Text("移除「${removing.name}」？") },
+            title = { Text(stringResource(R.string.remove_account)) },
+            text = { Text(stringResource(R.string.confirm_account_removal, removing.name)) },
             confirmButton = {
                 Button(
                     enabled = !busy,
-                    onClick = { onRemove(removing.id) { removingId = null } }) { Text("移除") }
+                    onClick = { onRemove(removing.id) { removingId = null } }) { Text(stringResource(R.string.remove)) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { removingId = null },
                     enabled = !busy
-                ) { Text("取消") }
+                ) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

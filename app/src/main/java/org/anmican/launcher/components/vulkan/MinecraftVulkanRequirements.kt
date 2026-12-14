@@ -6,6 +6,8 @@
 
 package org.anmican.launcher.components.vulkan
 
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.VulkanProbe
 
@@ -40,10 +42,10 @@ internal object MinecraftVulkanRequirements {
         val deviceMissing = caps.devices.map { device ->
             buildList {
                 if (device.hasError) {
-                    add(device.failure?.let { "读取设备能力失败（${it.operation}）" } ?: device.error)
+                    add(device.failure?.let { appString(R.string.device_read_failure, it.operation) } ?: device.error)
                 } else {
                     if (!supports(device.apiVersion, 2)) add("Vulkan API ≥ 1.2")
-                    if (!device.graphicsComputeQueue) add("同时支持图形与计算的队列族")
+                    if (!device.graphicsComputeQueue) add(appString(R.string.graphics_compute_queue))
                     addAll(extensions - device.extensions.toSet())
                     addAll(features - device.features.toSet())
                 }
@@ -51,12 +53,12 @@ internal object MinecraftVulkanRequirements {
         }
         check(loaderMissing.isEmpty() && deviceMissing.any { it.isEmpty() }) {
             buildString {
-                append("所选驱动不满足 Minecraft $version 的 Vulkan 要求")
+                append(appString(R.string.unsupported_driver, version.toString()))
                 if (loaderMissing.isNotEmpty()) {
-                    append("\nLoader 缺少：${loaderMissing.joinToString("、")}")
+                    append(appString(R.string.missing_loader_prefix) + loaderMissing.joinToString(appString(R.string.list_separator)))
                 }
                 for ((device, missing) in caps.devices.zip(deviceMissing)) {
-                    if (missing.isNotEmpty()) append("\n${device.name}：${missing.joinToString("、")}")
+                    if (missing.isNotEmpty()) append("\n${device.name}: ${missing.joinToString(appString(R.string.list_separator))}")
                 }
             }
         }

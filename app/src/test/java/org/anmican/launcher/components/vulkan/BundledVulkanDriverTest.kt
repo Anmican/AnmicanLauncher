@@ -4,6 +4,7 @@ import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.anmican.launcher.StringResourceTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -11,7 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class BundledVulkanDriverTest {
+class BundledVulkanDriverTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     private val entryName = "assets/libvulkan_freedreno.so"

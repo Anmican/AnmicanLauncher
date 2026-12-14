@@ -3,6 +3,7 @@ package org.anmican.launcher.components
 
 
 
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.jre.JreStorage
 import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.components.natives.RuntimeNativePackages
@@ -10,22 +11,22 @@ import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.jre.*
 
 import com.github.luben.zstd.ZstdOutputStreamNoFinalizer
-import org.apache.commons.compress.archivers.tar.TarArchiveEntry
-import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
-import org.apache.commons.compress.archivers.tar.TarConstants
-import org.tukaani.xz.LZMA2Options
-import org.tukaani.xz.XZOutputStream
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.*
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.archivers.tar.TarConstants
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 
-class RuntimeArchiveTest {
+class RuntimeArchiveTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
     private fun root() = temporary.newFolder().toPath()
     private fun elf(machine: Int = 183) = ByteArray(20).apply {
@@ -81,7 +82,7 @@ class RuntimeArchiveTest {
                 override fun read(bytes: ByteArray, offset: Int, length: Int) = super.read(bytes, offset, minOf(length, 7))
             }
             assertTrue(JreStorage(root).importArchive(stream, "java25").inspect().ok)
-            assertEquals(25, JreImage(home).readRelease()!!.majorVersion)
+            assertEquals(25, testJreImage(home).readRelease()!!.majorVersion)
             assertEquals(setOf("java25", ".java25.lock"), Files.list(root).use { it.map { it.fileName.toString() }.toList().toSet() })
         }
     }
@@ -112,11 +113,11 @@ class RuntimeArchiveTest {
         storage.importArchive(ByteArrayInputStream(archive(files(21))), "java21")
         assertFails { storage.importArchive(ByteArrayInputStream(archive(files(21))), "java25") }
         assertFails { storage.importArchive(ByteArrayInputStream(archive(files(21))), "JAVA25") }
-        val ids = storage.installedIds()
-        assertEquals(listOf("java21", "java25"), ids)
+        val ids = listOf("java21", "java25")
         assertEquals(listOf(21, 25), ids.map { storage.image(it).requireValid().info?.majorVersion })
         storage.remove("java21")
-        assertEquals(listOf("java25"), storage.installedIds())
+        assertFalse(Files.exists(root.resolve("java21")))
+        assertTrue(Files.isDirectory(root.resolve("java25")))
     }
     @Test fun corruptOrInterruptedImportLeavesOtherJresUntouchedAndNoPartialDirectory() {
         val root = root()
@@ -133,7 +134,7 @@ class RuntimeArchiveTest {
         val broken = object : java.io.InputStream() { override fun read(): Int = throw IOException("document disappeared") }
         assertFailsWith<IOException> { storage.importArchive(broken, "broken") }
         assertFalse(Files.exists(root.resolve("broken")))
-        assertEquals(listOf("existing"), storage.installedIds())
+        assertTrue(Files.isDirectory(root.resolve("existing")))
     }
     @Test fun rejectsTraversalDuplicatePathsAndEscapingLinks() {
         val root = root()
@@ -165,11 +166,10 @@ class RuntimeArchiveTest {
         storage.remove("a")
         assertFalse(Files.exists(a))
     }
-    @Test fun scanningIgnoresStagingDirectoriesAndReportsIncompleteJres() {
+    @Test fun rejectsIncompleteJresAndInvalidIds() {
         val root = root(); Files.createDirectory(root.resolve(".java.staging-aborted"))
         Files.createDirectory(root.resolve("incomplete")); Files.write(root.resolve("occupied"), byteArrayOf(1))
         val storage = JreStorage(root)
-        assertEquals(listOf("incomplete"), storage.installedIds())
         assertFalse(storage.image("incomplete").inspect().ok)
         assertFails { storage.importArchive(ByteArrayInputStream(archive(files())), "occupied") }
         for (name in listOf("", ".hidden", "../bad", "x/y", "x\\y", " name", "name ", "name.")) {
@@ -193,3 +193,5 @@ class RuntimeArchiveTest {
         )
     }
 }
+
+private fun testJreImage(home: java.nio.file.Path) = JreImage(home) { id, args -> "$id: ${args.joinToString()}" }

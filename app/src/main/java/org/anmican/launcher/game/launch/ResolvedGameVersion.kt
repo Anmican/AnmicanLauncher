@@ -6,11 +6,14 @@
 
 package org.anmican.launcher.game.launch
 
-import org.anmican.launcher.version.files.VersionFileResolver
+import java.nio.file.Path
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.version.GameInstance
+import org.anmican.launcher.version.files.VersionFileResolver
+import org.anmican.launcher.version.loader.LoaderProfile
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
-import java.nio.file.Path
 
 /** Version and paths resolved under the same rules as the launch arguments. */
 internal data class ResolvedGameVersion(
@@ -22,10 +25,12 @@ internal data class ResolvedGameVersion(
     val classpath: List<String>,
     val instanceId: String,
     val librariesDir: String? = null,
+    val launchProfile: LoaderProfile? = null,
 ) {
     fun requireClasspathFiles() {
         val missing = classpath.filterNot { java.nio.file.Files.isRegularFile(Path.of(it)) }
-        check(missing.isEmpty()) { "classpath 里缺 ${missing.size} 个文件，例如 ${missing.first()}" }
+        if (missing.isNotEmpty())
+            throw InvalidState(R.string.classpath_missing_files_including, missing.size, missing.first())
     }
 
     companion object {
@@ -40,6 +45,7 @@ internal data class ResolvedGameVersion(
             val directory = instance.directory
             return ResolvedGameVersion(
                 version = version,
+                launchProfile = instance.launchProfile,
                 profile = profile,
                 gameDir = directory.toString(),
                 assetsDir = sharedRoot.resolve("assets").toString(),

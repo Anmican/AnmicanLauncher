@@ -9,12 +9,16 @@ package org.anmican.launcher.version
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.serialization.json.JsonObject
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.utils.writeAtomically
 import org.anmican.launcher.version.files.VersionFiles
+import org.anmican.launcher.version.loader.LoaderProfile
 import org.anmican.launcher.version.loader.ModLoader
 import org.anmican.launcher.version.loader.ModLoaders
-import org.anmican.launcher.version.loader.VersionJsonMerge
 import org.anmican.launcher.version.metadata.SupportedVersions
 import org.anmican.launcher.version.metadata.VersionJson
 
@@ -45,19 +49,6 @@ class GameInstance internal constructor(
             else -> null
         }
 
-        internal fun mergeProfile(vanilla: JsonObject, profile: JsonObject, loader: ModLoader): JsonObject {
-            val base = VersionJson.fromJsonObject(vanilla)
-            val overlay = VersionJson.fromJsonObject(profile)
-            require(base.id != null && overlay.inheritsFrom == base.id) { "加载器配置与原版版本不匹配" }
-            require(loader.matches(overlay)) { "加载器配置与文件名不匹配" }
-            val merged = VersionJsonMerge.merge(vanilla, profile)
-            val vanillaClient = (vanilla["downloads"] as? JsonObject)?.get("client")
-            require((merged["downloads"] as? JsonObject)?.get("client") == vanillaClient) {
-                "加载器配置不能覆盖原版客户端"
-            }
-            return merged
-        }
-
         internal fun parseMetadata(bytes: ByteArray): JsonObject =
             VersionJson.parseRaw(bytes.decodeToString(throwOnInvalidSequence = true))
     }
@@ -79,8 +70,9 @@ class GameInstance internal constructor(
             return if (jar.startsWith(root)) root.relativize(jar) else jar
         }
 
-    private data class Metadata(val raw: JsonObject, val version: VersionJson, val loader: ModLoader?)
+    private data class Metadata(val raw: JsonObject, val version: VersionJson, val loader: ModLoader?, val profile: LoaderProfile? = null)
     private var loaded = runCatching { readMetadata() }
+    internal val launchProfile get() = loaded.getOrThrow()?.profile
     val rawJson: JsonObject? get() = loaded.getOrNull()?.raw
     val versionJson: VersionJson? get() = loaded.getOrNull()?.version
     val minecraftVersion: String? get() = versionJson?.minecraftVersion
@@ -98,13 +90,11 @@ class GameInstance internal constructor(
             return Metadata(base, version, ModLoaders.detect(version))
         }
         val loaders = ModLoaders.adapters.filter { Files.exists(directory.resolve(it.configFileName)) }
-        require(loaders.size <= 1) { "实例目录包含多个加载器配置" }
+        if (loaders.size > 1) throw InvalidInput(R.string.multiple_loader_configs)
         val loader = loaders.singleOrNull()
-        val raw = if (loader == null) base else {
-            val profile = parseMetadata(Files.readAllBytes(directory.resolve(loader.configFileName)))
-            mergeProfile(base, profile, loader)
-        }
-        return Metadata(raw, VersionJson.fromJsonObject(raw), loader)
+        val profile = loader?.parseProfile(base, Files.readAllBytes(directory.resolve(loader.configFileName)))
+        val raw = profile?.fileMetadata ?: base
+        return Metadata(raw, VersionJson.fromJsonObject(raw), loader, profile)
     }
 
     internal fun readVanilla(): ByteArray? =
@@ -123,7 +113,7 @@ class GameInstance internal constructor(
 
     // Kept for callers creating a single-file instance, such as importers.
     fun save(text: String) {
-        check(!isSplit) { "请使用独立的原版与加载器配置" }
+        if (isSplit) throw InvalidState(R.string.separate_configs_required)
         val raw = VersionJson.parseRaw(text)
         VersionJson.fromJsonObject(raw).validate()
         legacyJson.writeAtomically(text.encodeToByteArray())
@@ -136,7 +126,7 @@ class GameInstance internal constructor(
         VersionFiles(version, root, clientPath, rawJson ?: JsonObject(emptyMap()))
 
     fun requireVersion(): VersionJson =
-        checkNotNull(loaded.getOrThrow()?.version) { "读不到版本 JSON，请修复此实例" }.also {
+        checkNotNull(loaded.getOrThrow()?.version) { appString(R.string.repair_version_json) }.also {
             it.validate()
             SupportedVersions.unsupportedReason(it)?.let { reason -> error(reason) }
         }

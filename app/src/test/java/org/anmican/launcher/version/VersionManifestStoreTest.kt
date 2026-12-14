@@ -1,5 +1,9 @@
 package org.anmican.launcher.version
 
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.test.*
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
@@ -11,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.DownloadSource
 import org.anmican.launcher.download.DownloadSources
@@ -19,12 +24,8 @@ import org.anmican.launcher.version.metadata.VersionManifest
 import org.anmican.launcher.version.metadata.VersionManifestStore
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
-import java.nio.file.Files
-import java.nio.file.attribute.FileTime
-import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.test.*
 
-class VersionManifestStoreTest {
+class VersionManifestStoreTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     private fun bytes(release: String) = """

@@ -7,12 +7,24 @@
 package org.anmican.launcher.version.loader
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.VersionFiles
 import org.anmican.launcher.version.metadata.VersionJson
 
 @Serializable
 data class LoaderBuild(val version: String, val stable: Boolean)
+
+/** File resolution still consumes the full document, including loader-specific extensions. */
+data class LoaderProfile(
+    val fileMetadata: JsonObject,
+    val vanilla: VersionJson,
+    val mainClass: String?,
+    val arguments: VersionJson.Arguments?,
+)
 
 /** Each loader resolves its own profile and prepares loader-specific files. */
 interface ModLoader {
@@ -21,6 +33,22 @@ interface ModLoader {
     val displayName: String
     fun matches(version: VersionJson): Boolean
     fun version(version: VersionJson): String?
+
+    fun parseProfile(vanilla: JsonObject, bytes: ByteArray): LoaderProfile {
+        val profile = VersionJson.parseRaw(bytes.decodeToString(throwOnInvalidSequence = true))
+        val base = VersionJson.fromJsonObject(vanilla)
+        val overlay = VersionJson.fromJsonObject(profile)
+        if (base.id == null || overlay.inheritsFrom != base.id)
+            throw InvalidInput(R.string.loader_version_mismatch)
+        if (!matches(overlay)) throw InvalidInput(R.string.loader_file_name_mismatch)
+        val merged = VersionJsonMerge.merge(vanilla, profile)
+        val vanillaClient = (vanilla["downloads"] as? JsonObject)?.get("client")
+        require((merged["downloads"] as? JsonObject)?.get("client") == vanillaClient) {
+            appString(R.string.vanilla_client_override)
+        }
+        return LoaderProfile(merged, base, overlay.mainClass, overlay.arguments)
+    }
+
     suspend fun builds(
         gameVersion: String,
         operation: DownloadSession,

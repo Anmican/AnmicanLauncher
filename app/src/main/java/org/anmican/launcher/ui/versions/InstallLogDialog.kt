@@ -8,6 +8,7 @@ package org.anmican.launcher.ui.versions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,12 +30,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
 import org.anmican.launcher.version.VanillaUpdate
@@ -55,12 +58,33 @@ internal fun VanillaUpdateConfirmation(
 ) {
     AlertDialog(
         onDismissRequest = onMinimize,
-        title = { Text("更新原版配置") },
+        title = { Text(stringResource(R.string.update_vanilla_configuration)) },
         text = {
-            Text("实例 ${update.instanceId} 使用 Minecraft ${update.summary.id}。上游原版配置的 SHA-1 已变化，更新后将校验并修复所需的游戏文件。")
+            Text(stringResource(R.string.vanilla_update_prompt, update.instanceId, update.summary.id.orEmpty()))
         },
-        confirmButton = { TextButton(onClick = onConfirm, enabled = canConfirm) { Text("更新并修复") } },
-        dismissButton = { TextButton(onClick = onSkip) { Text("暂不更新") } },
+        confirmButton = { TextButton(onClick = onConfirm, enabled = canConfirm) { Text(stringResource(R.string.update_and_repair)) } },
+        dismissButton = { TextButton(onClick = onSkip) { Text(stringResource(R.string.skip_for_now)) } },
+    )
+}
+
+@Composable
+internal fun MeteredNetworkDownloadDialog(
+    taskTitle: String,
+    onWaitForWifi: () -> Unit,
+    onContinueOnMetered: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onWaitForWifi,
+        title = { Text(stringResource(R.string.metered_network_title)) },
+        text = { Text(stringResource(R.string.metered_network_download_prompt, taskTitle)) },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel_task)) }
+                TextButton(onClick = onWaitForWifi) { Text(stringResource(R.string.wait_for_wifi)) }
+                TextButton(onClick = onContinueOnMetered) { Text(stringResource(R.string.continue_on_metered)) }
+            }
+        },
     )
 }
 
@@ -70,6 +94,8 @@ internal fun InstallLogDialog(
     log: InstallTaskLog,
     onCancel: () -> Unit,
     dismiss: () -> Unit,
+    pausedForMetered: Boolean = false,
+    onContinueOnMetered: (() -> Unit)? = null,
 ) {
     val failed = task.state is TaskState.Failed
     var errors by remember(task.id, failed) { mutableStateOf(failed) }
@@ -92,16 +118,22 @@ internal fun InstallLogDialog(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     if (failed) TextButton(onClick = { errors = !errors }) {
-                        Text(if (errors) "完整日志" else "错误摘要")
+                        Text(if (errors) stringResource(R.string.full_log) else stringResource(R.string.error_summary))
                     }
-                    if (task.cancellable) TextButton(onClick = onCancel) { Text("取消任务") }
-                    TextButton(onClick = dismiss) { Text(if (task.finished) "关闭" else "后台运行") }
+                    if (task.cancellable) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel_task)) }
+                    TextButton(onClick = dismiss) { Text(if (task.finished) stringResource(R.string.close) else stringResource(R.string.run_in_background)) }
                 }
                 when (val state = task.state) {
                     is TaskState.Running -> InstallProgress(task.stage, state.message, state.fraction)
-                    is TaskState.Cancelling -> InstallProgress("正在取消", state.message, state.fraction)
+                    is TaskState.Paused -> InstallProgress(stringResource(R.string.paused), state.message, state.fraction, paused = true)
+                    is TaskState.Cancelling -> InstallProgress(stringResource(R.string.canceling), state.message, state.fraction)
                     is TaskState.Finished -> if (!failed) Text(state.message, style = MaterialTheme.typography.bodyMedium)
                     is TaskState.PendingConfirmation -> Unit
+                }
+                if (pausedForMetered && onContinueOnMetered != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onContinueOnMetered) { Text(stringResource(R.string.continue_on_metered)) }
+                    }
                 }
                 if (errors) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -116,7 +148,7 @@ internal fun InstallLogDialog(
                                 TextButton(onClick = {
                                     expanded = if (expanded == reason) null else reason
                                 }) {
-                                    Text("$reason · ${records.size} 条 · ${if (expanded == reason) "收起" else "展开"}")
+                                    Text(stringResource(R.string.log_entry_count, reason, records.size, if (expanded == reason) stringResource(R.string.collapse) else stringResource(R.string.expand)))
                                 }
                             }
                             if (expanded == reason) items(records) { LogLine(it) }
@@ -129,7 +161,7 @@ internal fun InstallLogDialog(
                             if (!task.finished) delay(1500)
                         } while (!task.finished)
                     }
-                    Text("最新记录在前", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.newest_first), style = MaterialTheme.typography.labelMedium)
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(lines) { LogLine(it) }
                     }
@@ -140,17 +172,25 @@ internal fun InstallLogDialog(
 }
 
 @Composable
-private fun InstallProgress(stage: String?, message: String?, fraction: Float?) {
+private fun InstallProgress(
+    stage: String?,
+    message: String?,
+    fraction: Float?,
+    paused: Boolean = false,
+) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(stage ?: "准备任务", style = MaterialTheme.typography.bodyMedium)
+        Text(stage ?: stringResource(R.string.preparing_task), style = MaterialTheme.typography.bodyMedium)
         fraction?.let { Text("${(it * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium) }
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    if (fraction != null) {
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    } else if (!paused) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
 }
 
 @Composable

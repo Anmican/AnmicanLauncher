@@ -7,6 +7,11 @@
 package org.anmican.launcher.ui.settings
 
 import android.app.Application
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
+import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
@@ -42,12 +47,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,9 +66,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.anmican.launcher.R
-import org.anmican.launcher.download.DownloadSource
+import org.anmican.launcher.BuildConfig
+import org.anmican.launcher.LauncherUpdates
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalUriHandler
+import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
+import org.anmican.launcher.components.vulkan.VulkanComponentManager
+import org.anmican.launcher.download.DownloadSource
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.SettingsData
@@ -71,11 +82,15 @@ import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.version.GameDirectory
-import org.anmican.launcher.components.vulkan.VulkanComponentManager
 
-internal enum class SettingsCategory(val title: String) {
-    Game("全局游戏设置"), Controls("控制布局"), Java("Java 运行时"), Vulkan("Vulkan 驱动"),
-    Natives("游戏原生库"), Settings("启动器设置"), About("关于")
+internal enum class SettingsCategory(@StringRes val titleRes: Int) {
+    Game(R.string.global_game_settings),
+    Controls(R.string.control_layouts),
+    Java(R.string.java_runtime),
+    Vulkan(R.string.vulkan_drivers),
+    Natives(R.string.native_libraries),
+    Settings(R.string.launcher_settings),
+    About(R.string.about),
 }
 
 @Composable
@@ -118,26 +133,22 @@ internal fun SettingsPage(
                 SettingsCategory.Controls -> importControlLayout
                 else -> ({})
             }
-            val onRefresh = when (category) {
-                SettingsCategory.Java -> vm::refreshJre
-                SettingsCategory.Vulkan -> vm::refreshVulkan
-                SettingsCategory.Controls -> layoutManager::refresh
-                else -> ({})
-            }
             PageHeader(true, 104) { roomy ->
                 if (roomy) {
                     FilledTonalButton(onClick = onImport, enabled = loaded && !busy) {
                         Icon(painterResource(R.drawable.ic_import), null)
                         Spacer(Modifier.width(6.dp))
-                        Text("导入")
+                        Text(stringResource(R.string.import_label))
                     }
                 } else {
                     FilledTonalIconButton(onClick = onImport, enabled = loaded && !busy) {
-                        Icon(painterResource(R.drawable.ic_import), "导入")
+                        Icon(painterResource(R.drawable.ic_import), stringResource(R.string.import_label))
                     }
                 }
-                IconButton(onClick = onRefresh, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_refresh), "刷新文件状态")
+                if (category == SettingsCategory.Controls) {
+                    IconButton(onClick = layoutManager::refresh, enabled = !busy) {
+                        Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_file_status))
+                    }
                 }
             }
         } else {
@@ -187,7 +198,7 @@ internal fun SettingsPage(
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
                                     Text(
-                                        item.title,
+                                        stringResource(item.titleRes),
                                         style = MaterialTheme.typography.titleSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -225,7 +236,7 @@ internal fun SettingsPage(
                             FilterChip(
                                 selected = category == item,
                                 onClick = { category = item },
-                                label = { Text(item.title) },
+                                label = { Text(stringResource(item.titleRes)) },
                             )
                         }
                     }
@@ -286,18 +297,18 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
         val root = LocalContext.current.getExternalFilesDir(null)?.toPath()
         val current = saved.version.gameDirectory.orEmpty()
         var path by rememberSaveable(current) { mutableStateOf(current) }
-        val error = if (root == null) "应用外部存储不可用" else runCatching {
+        val error = if (root == null) stringResource(R.string.external_app_storage_unavailable) else runCatching {
             GameDirectory.layout(root, path.trim())
         }.exceptionOrNull()?.message
 
         Panel {
-            Text("实例目录", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.instance_folder), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = path,
                 onValueChange = { path = it },
                 singleLine = true,
-                label = { Text("实例目录（留空使用应用专属目录）") },
-                supportingText = { Text(error ?: "默认位置：$root/versions") },
+                label = { Text(stringResource(R.string.instance_folder_hint)) },
+                supportingText = { Text(error ?: stringResource(R.string.default_instance_path, root.toString())) },
                 isError = error != null,
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {
@@ -313,11 +324,11 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                                 )
                             }
                         }
-                    }) { Text("保存") }
+                    }) { Text(stringResource(R.string.save)) }
                 },
             )
             Text(
-                "自定义路径直接存放实例，切换不会移动文件。依赖库与资源始终保存在应用目录。卸载会删除默认目录内的存档。",
+                stringResource(R.string.instance_folder_warning),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -334,12 +345,12 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "自定义实例目录",
+                            stringResource(R.string.custom_instance_folder),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            "授予所有文件访问权限",
+                            stringResource(R.string.allow_all_files_access),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -349,13 +360,13 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
         }
         Panel {
             val runtimeState by RuntimeGameSettings.data.collectAsState(initial = null)
-            Text("快速上手与排查", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.quick_start_and_troubleshooting), style = MaterialTheme.typography.titleMedium)
             Text(
                 buildString {
-                    appendLine("1. 版本与账号：在「版本库」安装游戏（支持原版、Fabric 与 NeoForge，MC 26.3+），在首页添加离线或微软账号。国内下载慢可在「启动器设置」切换 BMCLAPI。")
-                    appendLine("2. 环境检测：首次使用需在「Java 运行时」与「Vulkan 驱动」中检测并选中可用项；若系统驱动异常，可使用带 Turnip 的安装包或导入外部驱动。")
-                    appendLine("3. 画面与触控：如画面被挖孔/圆角遮挡，可在「全局游戏设置 → 游戏画面」微调留白；进游戏后点触控设置按钮可调灵敏度与查看手势说明。")
-                    append("4. 日志与存档：游戏日志位于实例目录的 logs/latest.log 与 crash-reports/。默认实例目录随卸载清除，重要存档建议配置自定义实例目录。")
+                    appendLine(stringResource(R.string.quick_start_accounts))
+                    appendLine(stringResource(R.string.quick_start_environment))
+                    appendLine(stringResource(R.string.quick_start_touch))
+                    append(stringResource(R.string.quick_start_logs))
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -371,7 +382,7 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                     }
                 },
             ) {
-                Text(if (alreadyReset) "已重置：下次启动游戏时将重新显示触控引导" else "重置游戏内触控引导")
+                Text(if (alreadyReset) stringResource(R.string.tutorial_reset) else stringResource(R.string.reset_touch_tutorial))
             }
         }
         Panel {
@@ -383,8 +394,67 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                 stringResource(R.string.minecraft_disclaimer),
                 style = MaterialTheme.typography.bodyMedium
             )
+            LauncherUpdateButton()
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun LauncherUpdateButton() {
+    val scope = rememberCoroutineScope()
+    val handler = LocalUriHandler.current
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<Int?>(null) }
+    Text(stringResource(R.string.launcher_version, BuildConfig.VERSION_NAME))
+    TextButton(enabled = !checking, onClick = {
+        checking = true
+        status = null
+        scope.launch {
+            try {
+                val url = LauncherUpdates.check(BuildConfig.VERSION_NAME)
+                if (url == null) {
+                    status = R.string.launcher_up_to_date
+                } else {
+                    try {
+                        handler.openUri(url)
+                    } catch (_: IllegalArgumentException) {
+                        status = R.string.release_open_failed
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                status = R.string.update_check_failed
+            } finally {
+                checking = false
+            }
+        }
+    }) {
+        Text(stringResource(if (checking) R.string.checking_updates else R.string.check_updates))
+    }
+    status?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+}
+
+@Composable
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun LauncherLanguageSettings() {
+    val manager = LocalContext.current.getSystemService(LocaleManager::class.java) ?: return
+    var selected by remember(manager) { mutableStateOf(manager.applicationLocales.get(0)?.language.orEmpty()) }
+    Panel {
+        Text(stringResource(R.string.launcher_language), style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("" to stringResource(R.string.follow_system), "en" to "English", "zh-CN" to "简体中文").forEach { (tag, label) ->
+                FilterChip(
+                    selected = selected == tag.substringBefore('-'),
+                    onClick = {
+                        manager.applicationLocales = LocaleList.forLanguageTags(tag)
+                        selected = tag.substringBefore('-')
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
     }
 }
 
@@ -394,13 +464,13 @@ private fun LanguageSettings() {
         val scope = LocalLifecycleOwner.current.lifecycleScope
         val saved = loadedSettings() ?: return@Panel
         var draft by rememberSaveable { mutableStateOf<String?>(null) }
-        Text("自动填写游戏选项", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.fill_in_game_options), style = MaterialTheme.typography.titleMedium)
         Text(
-            "安装或修复时只追加 options.txt 中缺失的选项。已有空值也会保留，关闭开关后不写入对应选项。",
+            stringResource(R.string.fill_game_options_hint),
             style = MaterialTheme.typography.bodySmall,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("游戏语言", Modifier.weight(1f))
+            Text(stringResource(R.string.game_language), Modifier.weight(1f))
             Switch(saved.version.autoFillLanguage, { enabled ->
                 scope.launch {
                     Settings.updateData {
@@ -435,18 +505,18 @@ private fun LanguageSettings() {
                                 }
                             }
                             draft = null
-                        }) { Text("保存") }
+                        }) { Text(stringResource(R.string.save)) }
                     }
                 },
-                label = { Text("游戏语言代码") },
-                supportingText = { Text(if (valid) "例如 zh_cn，留空时不写入语言" else "仅支持字母、数字和下划线") },
+                label = { Text(stringResource(R.string.game_language_code)) },
+                supportingText = { Text(if (valid) stringResource(R.string.language_code_hint) else stringResource(R.string.invalid_language_characters)) },
                 singleLine = true,
                 isError = !valid,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("启用全屏", Modifier.weight(1f))
+            Text(stringResource(R.string.enable_fullscreen), Modifier.weight(1f))
             Switch(saved.version.autoFillFullscreen, { enabled ->
                 scope.launch {
                     Settings.updateData {
@@ -465,7 +535,7 @@ private fun LanguageSettings() {
 @Composable
 private fun loadedSettings(): SettingsData? {
     val saved by Settings.data.collectAsStateWithLifecycle(initialValue = null)
-    if (saved == null) Text("正在加载设置…")
+    if (saved == null) Text(stringResource(R.string.loading_settings))
     return saved
 }
 
@@ -479,15 +549,18 @@ internal fun DownloadSourceSettings() {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            LauncherLanguageSettings()
+        }
         Panel {
-            Text("下载源设置", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.download_sources), style = MaterialTheme.typography.titleMedium)
             Text(
-                "使用默认会保留原始下载链接。修改后在下一批需要下载的文件上生效；版本列表不会自动刷新。",
+                stringResource(R.string.download_source_hint),
                 style = MaterialTheme.typography.bodySmall,
             )
             val entries: List<Triple<String, DownloadSource, (DownloadSource) -> Unit>> = listOf(
                 Triple(
-                    "游戏本体",
+                    stringResource(R.string.base_game),
                     state.download.game
                 ) { source ->
                     scope.launch {
@@ -547,12 +620,37 @@ internal fun DownloadSourceSettings() {
                             FilterChip(
                                 selected = selected == source,
                                 onClick = { change(source) },
-                                label = { Text(source.label) },
+                                label = { Text(stringResource(source.labelRes)) },
                             )
                         }
                     }
                 }
             }
+        }
+        Panel {
+            Text(stringResource(R.string.download_network), style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.warn_on_metered_network), Modifier.weight(1f))
+                Switch(
+                    checked = state.download.warnOnMeteredNetwork,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            Settings.updateData {
+                                it.copy(
+                                    download = it.download.copy(
+                                        warnOnMeteredNetwork = enabled
+                                    )
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+            Text(
+                stringResource(R.string.warn_on_metered_network_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         LanguageSettings()
         Spacer(Modifier.height(4.dp))

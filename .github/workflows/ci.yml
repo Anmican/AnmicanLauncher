@@ -54,4 +54,4 @@ jobs:
           path: |
             dist/debug/
             dist/common/
-          retention-days: 14
+          retention-days: 7

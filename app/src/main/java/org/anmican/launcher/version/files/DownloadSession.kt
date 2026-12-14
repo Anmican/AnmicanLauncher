@@ -6,20 +6,23 @@
 
 package org.anmican.launcher.version.files
 
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.DownloadHandle
 import org.anmican.launcher.download.DownloadItem
+import org.anmican.launcher.download.DownloadNetworkGuard
 import org.anmican.launcher.download.DownloadProgress
 import org.anmican.launcher.download.DownloadResult
 import org.anmican.launcher.download.DownloadTask
 import org.anmican.launcher.download.ExpectedHash
 import org.anmican.launcher.download.Sha1
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** One cancellable operation shared by metadata downloads and instance file preparation. */
 class DownloadSession(
@@ -29,6 +32,7 @@ class DownloadSession(
     val onPhase: (InstallPhase) -> Unit = {},
     val onDownloadProgress: (DownloadProgress) -> Unit = {},
     private val engine: DownloadEngine = DownloadEngine.shared,
+    private val networkGuard: DownloadNetworkGuard? = null,
 ) {
     @Volatile
     private var activeDownload: DownloadHandle? = null
@@ -39,8 +43,12 @@ class DownloadSession(
         cancelRequested.set(true); activeDownload?.cancel()
     }
 
+    fun resumeFromMeteredApproval() {
+        activeDownload?.let(engine::resumeFromMeteredApproval)
+    }
+
     fun checkActive() {
-        if (cancelled) throw kotlinx.coroutines.CancellationException("操作已取消")
+        if (cancelled) throw kotlinx.coroutines.CancellationException(appString(R.string.canceled))
     }
 
     fun metadataPath(url: String): Path = cacheDir.resolve("version-metadata")
@@ -66,7 +74,7 @@ class DownloadSession(
             val result = download(DownloadTask(listOf(DownloadItem(url, target, hash))))
             checkActive()
             check(result.ok) {
-                result.items.firstNotNullOfOrNull { it.error } ?: "元数据下载失败：$url"
+                result.items.firstNotNullOfOrNull { it.error } ?: appString(R.string.metadata_download_failed, url)
             }
         }
         return Files.readAllBytes(target)
@@ -74,7 +82,7 @@ class DownloadSession(
 
     suspend fun download(task: DownloadTask): DownloadResult = coroutineScope {
         checkActive()
-        val handle = engine.submit(task, onLog)
+        val handle = engine.submit(task, onLog, networkGuard)
         activeDownload = handle
         handle.start()
         if (cancelled) handle.cancel()

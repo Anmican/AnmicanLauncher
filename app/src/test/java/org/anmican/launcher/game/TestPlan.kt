@@ -17,4 +17,5 @@ internal fun testPlan(
     extraJvmArgs: List<String> = emptyList(),
     extraGameArgs: List<String> = emptyList(),
     windowSize: org.anmican.launcher.utils.WindowSize = org.anmican.launcher.utils.WindowSize(2176, 1080),
-) = LaunchPlanBuilder.build(files, windowSize, player.copy(gameSettings = settings), heap, runtime, extraJvmArgs, extraGameArgs)
+) = LaunchPlanBuilder(files).runtime(runtime).extraArguments(extraJvmArgs, extraGameArgs)
+    .build(windowSize, player.copy(gameSettings = settings), heap)

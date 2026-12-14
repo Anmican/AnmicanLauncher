@@ -1,6 +1,7 @@
 package org.anmican.launcher.components
 
 import kotlinx.serialization.json.Json
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.FileState
@@ -15,15 +16,15 @@ import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
 import org.anmican.launcher.components.vulkan.toPayload
 import org.anmican.launcher.components.vulkan.vulkanCapabilities
-import org.anmican.launcher.game.launch.LaunchComponents
+import org.anmican.launcher.components.jre.requireSelected
+import org.anmican.launcher.components.vulkan.requireSelected
 import org.anmican.launcher.jre.JvmProbeResult
-import org.anmican.launcher.settings.SettingsData
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.VulkanProbe
 import org.junit.Assert.*
 import org.junit.Test
 
-class LaunchComponentsTest {
+class LaunchComponentsTest : StringResourceTest() {
     private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord("env", JvmProbeResult("25").toPayload()))
     private val api12 = (1 shl 22) or (2 shl 12)
     private val caps = VulkanProbe.Caps(
@@ -41,10 +42,11 @@ class LaunchComponentsTest {
     )
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
         sha256 = "hash", probe = ProbeRecord("env", caps.toPayload()))
-    private val settings = SettingsData(jre = JreSettingsData(listOf(jre), selectedId = jre.id), vulkan = VulkanSettingsData(listOf(driver), selectedId = driver.id))
+    private val settings = ComponentSettingsData(jre = JreSettingsData(listOf(jre), selectedId = jre.id), vulkan = VulkanSettingsData(listOf(driver), selectedId = driver.id))
 
     @Test fun resolvesOnlyTheExplicitSelections() {
-        assertEquals(LaunchComponents.Selection(jre, driver), LaunchComponents.selected(settings, jre.id, "env"))
+        assertEquals(jre, settings.jre.requireSelected("env"))
+        assertEquals(driver, settings.vulkan.requireSelected("env"))
         rejects(settings.copy(jre = settings.jre.copy(selectedId = null)))
         rejects(settings.copy(vulkan = settings.vulkan.copy(selectedId = null)))
         rejects(settings.copy(vulkan = settings.vulkan.copy(selectedId = jre.id)))
@@ -58,8 +60,8 @@ class LaunchComponentsTest {
         rejects(settings.copy(vulkan = settings.vulkan.copy(records = listOf(driver.readFiles { driver.copy(sha256 = "changed") }))))
         rejects(settings.copy(jre = settings.jre.copy(records = listOf(jre.copy(files = FileState.MISSING)))))
     }
-    private fun rejects(value: SettingsData) {
-        try { LaunchComponents.selected(value, jre.id, "env"); fail("Expected launch to be rejected") }
+    private fun rejects(value: ComponentSettingsData) {
+        try { value.jre.requireSelected("env"); value.vulkan.requireSelected("env"); fail("Expected launch to be rejected") }
         catch (_: IllegalStateException) { }
     }
 

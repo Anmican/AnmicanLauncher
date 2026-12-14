@@ -6,11 +6,14 @@
 
 package org.anmican.launcher.game.launch
 
+import java.nio.file.Path
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.natives.RuntimeNativeLibraries
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
-import java.nio.file.Path
 
 object JvmArguments {
 
@@ -68,12 +71,12 @@ object JvmArguments {
         addAll(arguments)
         if (arguments.none { it.contains("-Djava.library.path=") }) {
             add("-Djava.library.path=$nativesDir")
-            notes += "version json 没有给 -Djava.library.path，已按 $nativesDir 补上"
+            notes += appString(R.string.library_path_fallback, nativesDir)
         }
         if (arguments.none { it == "-cp" || it.startsWith("-cp=") || it == "-classpath" }) {
             add("-cp")
             add(classpath)
-            notes += "version json 没有给 -cp，已按 classpath 补上"
+            notes += appString(R.string.classpath_fallback)
         }
         if (modulePath != null) {
             add("--module-path")
@@ -82,7 +85,7 @@ object JvmArguments {
                 add("--add-modules")
                 add(it)
             }
-            notes += "以模块路径启动：--module-path $modulePath" +
+            notes += appString(R.string.module_path, modulePath) +
                     (addModules?.let { " --add-modules $it" } ?: "")
         }
     }
@@ -105,7 +108,7 @@ object JvmArguments {
         add("-Dorg.lwjgl.egl.libname=libEGL.so")
         add("-Dorg.lwjgl.system.allocator=system")
         for ([artifact, property] in RuntimeNativeLibraries.lwjglProperties) {
-            if (artifact in selection.requirements) {
+            if (artifact in selection.libraries) {
                 add("-Dorg.lwjgl.$property.libname=${selection.libraryPath(artifact)}")
             }
         }
@@ -119,7 +122,8 @@ object JvmArguments {
      */
     fun parseCustomArgs(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
-        require('\u0000' !in raw) { "自定义 JVM 参数不能包含空字符" }
+        if ('\u0000' in raw)
+            throw InvalidInput(R.string.jvm_arguments_cannot_contain_null_characters)
 
         val result = mutableListOf<String>()
         val current = StringBuilder()
@@ -171,7 +175,7 @@ object JvmArguments {
             i++
         }
 
-        require(quote == null) { "自定义 JVM 参数存在未闭合的引号" }
+        if (quote != null) throw InvalidInput(R.string.unclosed_quote_in_jvm_arguments)
         if (hasToken) {
             result += current.toString()
         }

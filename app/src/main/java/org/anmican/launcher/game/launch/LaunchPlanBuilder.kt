@@ -6,46 +6,53 @@
 
 package org.anmican.launcher.game.launch
 
-import org.anmican.launcher.utils.WindowSize
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.account.ANMICAN_CLIENT_ID
+import org.anmican.launcher.appString
+import org.anmican.launcher.utils.WindowSize
+import org.anmican.launcher.version.metadata.VersionArgument
 
-internal object LaunchPlanBuilder {
+internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
+    private var runtime: List<String> = emptyList()
+    private var extraJvmArgs: List<String> = emptyList()
+    private var extraGameArgs: List<String> = emptyList()
 
-    private const val UNKNOWN = ""
+    fun runtime(args: List<String>?) = apply { runtime = args.orEmpty() }
 
-    fun build(
-        files: ResolvedGameVersion,
-        windowSize: WindowSize,
-        request: GameRequest,
-        heap: JvmMemory.Heap,
-        runtime: List<String>?,
-        extraJvmArgs: List<String> = emptyList(),
-        extraGameArgs: List<String> = emptyList(),
-        modulePath: String? = null,
-        addModules: String? = null,
-    ): LaunchPlan {
+    fun extraArguments(jvm: List<String>, game: List<String>) = apply {
+        extraJvmArgs = jvm
+        extraGameArgs = game
+    }
+
+    fun build(windowSize: WindowSize, request: GameRequest, heap: JvmMemory.Heap): LaunchPlan {
         require(files.instanceId == request.instanceId)
-        val version = files.version
-        val mainClass = version.mainClass ?: error("version json 缺少 mainClass")
+        // Single-file imports already contain their loader arguments.
+        val split = files.launchProfile
+        val version = split?.vanilla ?: files.version
+        val mainClass = split?.mainClass ?: version.mainClass ?: throw InvalidState(R.string.missing_mainclass_in_version_json)
         val notes = mutableListOf<String>()
         val profile = files.profile
         val classpath = files.classpath.joinToString(":")
         val subs = substitutions(files, windowSize, request, classpath)
-        val versionJvm =
-            version.resolveJvmArguments(profile, notes).map { substitute(it, subs, notes) }
-        val versionGame = version.resolveArguments(version.arguments?.game, profile, notes)
-            .map { substitute(it, subs, notes) }
+        // Preserve loader priority within each group, with defaults before explicit JVM flags.
+        val sources = listOfNotNull(split?.arguments, version.arguments)
+        fun resolve(args: List<VersionArgument>) =
+            version.resolveArguments(args, profile, notes).map { substitute(it, subs, notes) }
+        val versionJvm = resolve(sources.flatMap { it.defaultUserJvm.orEmpty() } +
+            sources.flatMap { it.jvm.orEmpty() })
+        val versionGame = resolve(sources.flatMap { it.game.orEmpty() })
 
         val jvmArgs = JvmArguments.build(
             versionArgs = versionJvm,
-            androidArgs = runtime.orEmpty(),
+            androidArgs = runtime,
             customArgs = request.customJvmArgs + extraJvmArgs,
             settings = request.gameSettings,
             heap = heap,
             nativesDir = files.nativesDir,
             classpath = classpath,
-            modulePath = modulePath,
-            addModules = addModules,
+            modulePath = null,
+            addModules = null,
             notes = notes,
         )
 
@@ -104,8 +111,8 @@ internal object LaunchPlanBuilder {
             val key = m.groupValues[1]
             val v = subs[key]
             if (v == null) {
-                if (notes.none { it.contains(key) }) notes += "参数里的 \${$key} 没有取值来源，已清成空串"
-                UNKNOWN
+                if (notes.none { it.contains(key) }) notes += appString(R.string.unresolved_argument, key)
+                ""
             } else {
                 v
             }

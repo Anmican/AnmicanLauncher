@@ -6,10 +6,6 @@
 
 package org.anmican.launcher.download
 
-import kotlinx.coroutines.delay
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -22,8 +18,19 @@ import java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.CancellationException
+import kotlinx.coroutines.delay
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
-internal class FileTransfer(private val client: OkHttpClient, private val attempts: Int) {
+internal class FileTransfer(
+    private val client: OkHttpClient,
+    private val attempts: Int,
+    private val networkGeneration: () -> Long = { 0L },
+    private val onStaleTransferComplete: () -> Unit = {},
+) {
     init {
         require(attempts > 0)
     }
@@ -71,11 +78,11 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
             } catch (error: Exception) {
                 attempt.checkActive()
                 lastError = error
-                log("GET ${item.url} 失败（${index + 1}/$attempts）：${error.message}")
+                log(appString(R.string.get_failed, item.url, index + 1, attempts, error.message))
                 if (index + 1 < attempts) delay(500L * (index + 1))
             }
         }
-        throw IOException("下载失败：${item.url} -> $target，${lastError?.message}", lastError)
+        throw IOException(appString(R.string.download_failed, item.url, target, lastError?.message), lastError)
     }
 
     private fun transfer(
@@ -102,6 +109,7 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
         if (offset > 0) request.header("Range", "bytes=$offset-")
         val call = client.newCall(request.build())
         attempt.register(call)
+        val startGeneration = networkGeneration()
         try {
             call.execute().use { response ->
                 if (offset > 0 && response.code == 416) {
@@ -116,9 +124,9 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
                 } else item.expectedSize
                 val finalUrl = response.request.url
                 val redirect =
-                    if (finalUrl != call.request().url) "（302 → ${finalUrl.host}）" else ""
-                val resumed = if (append) "，续传自 $offset" else ""
-                log("GET ${item.url} -> ${item.destination.fileName}（HTTP ${response.code}$resumed）$redirect")
+                    if (finalUrl != call.request().url) " (302 → ${finalUrl.host})" else ""
+                val resumed = if (append) appString(R.string.resumed_from, offset) else ""
+                log("GET ${item.url} -> ${item.destination.fileName} (HTTP ${response.code}$resumed)$redirect")
                 var done = if (append) offset else 0L
                 onProgress(done)
                 val mode = if (append) APPEND else TRUNCATE_EXISTING
@@ -143,6 +151,7 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
             }
         } finally {
             attempt.unregister(call)
+            if (networkGeneration() != startGeneration) onStaleTransferComplete()
         }
         return commit(part, item, attempt)
     }
@@ -162,7 +171,7 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
         val size = Files.size(part)
         if (!matches(part, size, item, attempt)) {
             Files.deleteIfExists(part)
-            throw IOException("文件大小或哈希校验失败：${item.destination}")
+            throw IOException(appString(R.string.size_or_hash_mismatch, item.destination))
         }
         attempt.checkActive()
         Files.move(part, item.destination, REPLACE_EXISTING)

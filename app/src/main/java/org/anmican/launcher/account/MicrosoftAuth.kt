@@ -6,6 +6,9 @@
 
 package org.anmican.launcher.account
 
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -13,11 +16,11 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 internal const val ANMICAN_CLIENT_ID = "916a8b5e-a89b-43ab-acb8-cc6313286424"
 internal const val MICROSOFT_OAUTH = "https://login.microsoftonline.com/consumers/oauth2/v2.0"
@@ -43,54 +46,54 @@ internal class MicrosoftAuth {
     private suspend fun microsoftToken(vararg fields: Pair<String, String>): MicrosoftTokens {
         val form = FormBody.Builder().add("client_id", ANMICAN_CLIENT_ID).add("scope", MICROSOFT_SCOPE)
         fields.forEach { (key, value) -> form.add(key, value) }
-        val result = request("Microsoft 登录", Request.Builder().url("$MICROSOFT_OAUTH/token").post(form.build())) {
-            _, body -> if (body?.optString("error") == "invalid_grant") "Microsoft 授权已失效，请重新登录" else null
+        val result = request(appString(R.string.microsoft_sign_in), Request.Builder().url("$MICROSOFT_OAUTH/token").post(form.build())) {
+            _, body -> if (body?.optString("error") == "invalid_grant") appString(R.string.authorization_expired) else null
         }
         return MicrosoftTokens(result.required("access_token", "Microsoft"), result.text("refresh_token"))
     }
 
     suspend fun minecraft(microsoftToken: String): MinecraftSession {
-        val xbox = request("Xbox 登录", post(
+        val xbox = request(appString(R.string.xbox_sign_in), post(
             "https://user.auth.xboxlive.com/user/authenticate",
             JSONObject().put("Properties", JSONObject()
                 .put("AuthMethod", "RPS").put("SiteName", "user.auth.xboxlive.com")
                 .put("RpsTicket", "d=$microsoftToken"))
                 .put("RelyingParty", "http://auth.xboxlive.com").put("TokenType", "JWT"),
         ).header("x-xbl-contract-version", "1"))
-        val xsts = request("Xbox 授权", post(
+        val xsts = request(appString(R.string.xbox_authorization), post(
             "https://xsts.auth.xboxlive.com/xsts/authorize",
             JSONObject().put("Properties", JSONObject().put("SandboxId", "RETAIL")
                 .put("UserTokens", JSONArray().put(xbox.required("Token", "Xbox"))))
                 .put("RelyingParty", "rp://api.minecraftservices.com/").put("TokenType", "JWT"),
         ).header("x-xbl-contract-version", "1")) { _, body ->
             when (body?.optLong("XErr")) {
-                2148916233L -> "此 Microsoft 账号还没有 Xbox 档案，请先到 Xbox 创建档案"
-                2148916235L -> "当前账号所在地区无法使用 Xbox 服务"
-                2148916238L -> "此 Xbox 儿童账号需要家庭组管理，或尚未获准访问"
+                2148916233L -> appString(R.string.xbox_profile_required)
+                2148916235L -> appString(R.string.xbox_region_unavailable)
+                2148916238L -> appString(R.string.xbox_child_restrictions)
                 else -> null
             }
         }
-        val claims = xsts.xboxClaims() ?: error("Xbox 授权缺少玩家信息")
+        val claims = xsts.xboxClaims() ?: throw InvalidState(R.string.xbox_player_info_missing)
         val hash = claims.required("uhs", "Xbox")
-        check(hash == xbox.xboxClaims()?.text("uhs")) { "Xbox 登录返回了不同的玩家身份，请重试" }
+        if (hash != xbox.xboxClaims()?.text("uhs")) throw InvalidState(R.string.xbox_identity_mismatch)
         val xstsToken = xsts.required("Token", "Xbox")
-        val login = request("Minecraft 登录", post(
+        val login = request(appString(R.string.minecraft_sign_in), post(
             "$MINECRAFT/launcher/login",
             JSONObject().put("xtoken", "XBL3.0 x=$hash;$xstsToken").put("platform", "PC_LAUNCHER"),
-        )) { status, _ -> if (status == 403) "Minecraft 服务拒绝了此应用的登录（HTTP 403）" else null }
+        )) { status, _ -> if (status == 403) appString(R.string.minecraft_sign_in_forbidden) else null }
         val token = login.required("access_token", "Minecraft")
         val requestId = UUID.randomUUID()
-        val entitlements = request("检查 Minecraft 游玩权限", bearer(
+        val entitlements = request(appString(R.string.minecraft_entitlement_check), bearer(
             "$MINECRAFT/entitlements/license?requestId=$requestId", token,
-        )).optJSONArray("items") ?: error("Minecraft 返回的游玩权限无效")
+        )).optJSONArray("items") ?: throw InvalidState(R.string.invalid_minecraft_entitlement_response)
         check((0 until entitlements.length()).any { index ->
             entitlements.optJSONObject(index)?.optString("name") in playableEntitlements
-        }) { "此账号没有 Minecraft Java 版游玩权限" }
-        val profile = request("读取 Minecraft 玩家档案", bearer("$MINECRAFT/minecraft/profile", token)) { status, _ ->
-            if (status == 404) "暂时找不到 Minecraft Java 版档案，请确认该账号已在 Minecraft 创建 Java 玩家档案" else null
+        }) { appString(R.string.minecraft_access_required) }
+        val profile = request(appString(R.string.minecraft_profile_lookup), bearer("$MINECRAFT/minecraft/profile", token)) { status, _ ->
+            if (status == 404) appString(R.string.minecraft_profile_missing) else null
         }
         val uuid = profile.required("id", "Minecraft")
-        check(profileId.matches(uuid)) { "Minecraft 返回了无效的玩家 UUID" }
+        if (!profileId.matches(uuid)) throw InvalidState(R.string.invalid_minecraft_player_uuid)
         return MinecraftSession(
             LauncherAccount(uuid.lowercase(), profile.required("name", "Minecraft"), AccountType.MICROSOFT,
                 profile.optJSONArray("skins")?.let { skins ->
@@ -119,17 +122,17 @@ internal class MicrosoftAuth {
                 val status = response.code
                 val body = response.body.string()
                 val fields = runCatching { JSONObject(body) }.getOrNull()
-                check(response.isSuccessful) { describeError(status, fields) ?: "$label 失败（HTTP $status）" }
-                fields ?: error("$label 返回了无法读取的响应")
+                check(response.isSuccessful) { describeError(status, fields) ?: appString(R.string.failed_http, label, status) }
+                fields ?: throw InvalidState(R.string.unreadable_response_from, label)
             }
         } catch (_: IOException) {
-            error("$label 时网络连接失败，请检查网络后重试")
+            throw InvalidState(R.string.network_error, label)
         }
     }
 
     private fun JSONObject.xboxClaims() = optJSONObject("DisplayClaims")?.optJSONArray("xui")?.optJSONObject(0)
     private fun JSONObject.text(key: String) = (opt(key) as? String)?.takeIf(String::isNotBlank)
-    private fun JSONObject.required(key: String, service: String) = text(key) ?: error("$service 响应缺少必要信息")
+    private fun JSONObject.required(key: String, service: String) = text(key) ?: throw InvalidState(R.string.missing_information_in_the_response, service)
 
     private companion object {
         const val MINECRAFT = "https://api.minecraftservices.com"

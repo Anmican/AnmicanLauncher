@@ -26,8 +26,8 @@ class DistributionPlugin : Plugin<Project> {
             if (bundleVulkan) append("-withTurnip")
             append(".apk")
         }
-        val applications = mapOf(":app" to launcherApk, ":vulkanprobe" to "VulkanProbe.apk")
-        val buildTypes = listOf("debug", "release")
+        val applications = mapOf(":app" to launcherApk)
+        val buildTypes = listOf("debug", "dev", "release")
 
         val standaloneComponents = buildList {
             if (!bundleJre) add(standaloneArtifact("distJreArchive", ":lib-jre", "jreArchive"))

@@ -10,53 +10,69 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.NoSuchFileException
-import java.nio.file.Path
-import java.nio.file.StandardOpenOption.CREATE_NEW
-import java.nio.file.StandardOpenOption.WRITE
-import java.nio.file.attribute.BasicFileAttributes
-import java.security.MessageDigest
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.components.common.storage.ComponentStorage
 import org.anmican.vulkan.DriverBinary
+import org.anmican.vulkan.VulkanDriver
 
 /** Driver files and cross-process lifetime protection, independent of application settings. */
-internal class VulkanDriverStorage(private val privateRoot: File) {
+internal class VulkanDriverStorage(privateRoot: File) {
     data class Imported(val name: String, val sha256: String)
 
     private val driverId = Regex("[a-zA-Z0-9-]+")
     private val driverRoot = privateRoot.resolve("vulkan")
 
+    private fun storage(id: String): ComponentStorage {
+        require(driverId.matches(id)) { appString(R.string.invalid_driver_id) }
+        val legacy = driverRoot.resolve(id).toPath()
+        val path = if (Files.isDirectory(legacy, NOFOLLOW_LINKS)) legacy
+            else driverRoot.resolve("$id.so").toPath()
+        return ComponentStorage(path)
+    }
+
     fun file(id: String): File {
-        require(driverId.matches(id)) { "驱动 ID 无效" }
-        return driverRoot.resolve(id).resolve("driver.so")
+        val path = storage(id).path
+        return if (Files.isDirectory(path, NOFOLLOW_LINKS)) path.resolve("driver.so").toFile()
+            else path.toFile()
     }
 
-    fun discoverIds(): List<String> {
-        val entries = try {
-            Files.newDirectoryStream(driverRoot.toPath())
-        } catch (_: NoSuchFileException) {
-            return emptyList()
+    /** Verify that a custom driver matches the selected component's digest. */
+    fun resolveDriver(
+        source: VulkanSource,
+        context: Context,
+        componentId: String,
+        approvedSha256: String?,
+    ): VulkanDriver {
+        if (source != VulkanSource.SYSTEM) {
+            checkNotNull(approvedSha256) { appString(R.string.confirm_driver) }
         }
-        return entries.use { directories ->
-            directories.filter { directory ->
-                driverId.matches(directory.fileName.toString()) &&
-                        attributes(directory)?.isDirectory == true &&
-                        attributes(directory.resolve(".importing")) == null &&
-                        attributes(directory.resolve("driver.so"))?.isRegularFile == true
-            }.map { it.fileName.toString() }.sorted()
+        return when (source) {
+            VulkanSource.SYSTEM -> VulkanDriver.System
+            VulkanSource.BUNDLED -> {
+                val bundled = BundledVulkanDriver.require(context)
+                checkApprovedDigest(bundled.inspect().sha256, approvedSha256)
+                VulkanDriver.Custom(bundled.linkerPath)
+            }
+
+            VulkanSource.IMPORTED -> {
+                val file = file(componentId).canonicalFile
+                check(file.isFile) { appString(R.string.vulkan_driver_file_missing) }
+                checkApprovedDigest(DriverBinary.sha256(file), approvedSha256)
+                VulkanDriver.Custom(file)
+            }
         }
     }
 
-    private fun attributes(path: Path): BasicFileAttributes? = try {
-        Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-    } catch (_: NoSuchFileException) {
-        null
+    private fun checkApprovedDigest(actual: String, approved: String?) {
+        check(actual == approved) { appString(R.string.driver_changed) }
     }
 
     fun importDriver(context: Context, uri: Uri, id: String, fallbackName: String): Imported {
-        require(uri.scheme == "content") { "请通过系统文件选择器选择驱动" }
+        require(uri.scheme == "content") { context.getString(R.string.choose_driver_file) }
         val resolver = context.contentResolver
         val name = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -64,31 +80,17 @@ internal class VulkanDriverStorage(private val privateRoot: File) {
             }
         }.getOrNull()?.take(160)?.ifBlank { null } ?: fallbackName
         val hash =
-            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error("无法读取驱动")
+            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error(context.getString(R.string.cannot_read_driver))
         return Imported(name, hash)
     }
 
-    fun importStream(input: java.io.InputStream, id: String): String {
-        var hash: String? = null
-        directory(id).create {
-            Files.newOutputStream(file(id).toPath(), CREATE_NEW, WRITE).use { output ->
-                hash = DriverBinary.validateAndCopy(input, output)
-            }
-        }
-        return requireNotNull(hash)
+    fun importStream(input: InputStream, id: String): String =
+        storage(id).createFile { output -> DriverBinary.validateAndCopy(input, output) }
+
+    fun acquireUse(id: String): AutoCloseable? = when (id) {
+        "vulkan:system", "vulkan:bundled" -> null
+        else -> storage(id).acquireUse()
     }
 
-    private fun lockFile(id: String) = privateRoot.toPath().resolve("vulkan-locks").resolve(
-        MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
-            .joinToString("") { "%02x".format(it) })
-
-    private fun directory(id: String) =
-        ComponentDirectoryStorage(file(id).parentFile!!.toPath(), lockFile(id))
-
-    fun acquireUse(id: String): AutoCloseable = ComponentDirectoryStorage(
-        driverRoot.toPath(), lockFile(id)
-    ).acquireUse()
-
-    fun remove(id: String) = directory(id).remove()
-
+    fun remove(id: String) = storage(id).remove()
 }

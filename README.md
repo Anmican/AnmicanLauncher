@@ -1,106 +1,91 @@
 # Anmican Launcher
 
-在 Android-arm64 上用**原生 Vulkan** 跑 Minecraft Java 的启动器
+English | [简体中文](README.zh-CN.md)
+
+Run Minecraft Java Edition on ARM64 Android devices with **native Vulkan**.
 
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
->
-> 非 Minecraft 官方产品。未经 Mojang 或 Microsoft 认可，与两者没有关联。
 
-## 快速上手（玩家向）
+## Quick start
 
-如果你是第一次使用，建议直接看完整的 [玩家上手指南](docs/player-guide.md)。
+1. Install `Anmican.apk`. It includes OpenJDK 25, LWJGL and JNA. On a compatible Snapdragon device, try `Anmican-withTurnip.apk` if the system driver fails.
+2. Open **Versions** and install a stable **Minecraft 26.3 or later** release. Choose vanilla, Fabric or NeoForge. In China, you can switch to BMCLAPI under **Settings → Launcher settings**.
+3. Add an offline or Microsoft account on **Home**.
+4. Follow the prompts on Home. Under **Settings**, check and select a **Java runtime** and a **Vulkan driver**, then launch the game.
 
-1. **选包安装**：普通玩家直接下载 `Anmican.apk`（已内置 OpenJDK 25 与 LWJGL / JNA）；骁龙设备若系统驱动异常，换用 `Anmican-withTurnip.apk`。
-2. **安装版本**：在「版本库」安装 **MC ≥ 26.3** 正式版（支持原版 / Fabric / NeoForge，国内可在「设置 → 启动器设置」切 BMCLAPI）。
-3. **账号设置**：在「首页」添加离线或微软账号。
-4. **检测环境**：按首页主按钮提示，在「设置」中检测并选中可用的 **Java 运行时** 与 **Vulkan 驱动**，随后即可启动。
+The launcher follows the device language and supports English and Simplified Chinese. On Android 13 and later, choose **Settings → Launcher settings → Launcher language** to override the system default. Minecraft has a separate **Game language** setting on the same page.
 
-## 支持范围
+On first setup, the launcher sets the default game language to `zh_cn` for Chinese system locales and `en_us` for all others. Changing the system or launcher language later leaves this setting and existing game options intact.
 
-| 项         | 要求          | 为什么                                                                         |
-| ---------- | ------------- | ------------------------------------------------------------------------------ |
-| 游戏版本   | **≥ 26.3**    | 26.2 起 MC 才有 Vulkan 后端，26.3 抛弃 GLFW 转向使用对 Android 更友好的 SDL3。 |
-| Java       | **25**        | 26.1 起官方要求 Java 25。                                                      |
-| ABI        | **arm64-v8a** | 项目目前目标                                                                   |
+See the [player guide](docs/player-guide.md) for more help. The detailed guides and module documentation are in Chinese.
 
-- 启动器目前最低支持 Android 11
-- 启动器暂不支持测试版
-- Vulkan 兼容性取决于设备与驱动，可先使用独立的 [VulkanProbe](vulkanprobe/README.md) 检测系统驱动
+## Requirements
 
-> 完全没测试过Mali GPU，因为作者手头只有骁龙的设备，理论上来讲系统驱动能满足游戏需求的话也能跑，不行的话可以开一个issue
-> 好像用PanVK Kbase可以解决，类似Turnip
+| Component | Requirement | Notes |
+| --- | --- | --- |
+| Android | 11 or later | ARM64 (`arm64-v8a`) |
+| Minecraft Java Edition | Stable releases from 26.3 | Minecraft introduced Vulkan in 26.2 and switched from GLFW to SDL3 in 26.3, making Android integration easier. |
+| Java | 25 | Required since Minecraft 26.1. |
+| Vulkan | Compatible GPU and driver | Check the system driver or a custom driver under **Settings → Vulkan drivers**. |
 
-## 安装包
+The maintainer has only tested Snapdragon devices. Mali GPUs are untested. PanVK Kbase may be an option on some devices. Please open an issue if you encounter problems.
 
-默认安装包 `Anmican.apk` 内置 OpenJDK 25、原生库（LWJGL和JNA）。
-Turnip 默认单独分发。
+## APK variants
 
-| 分类         | 包含内容                    | 用途                                   |
-|--------------|-----------------------------|----------------------------------------|
-| Java 运行时  | OpenJDK 25（arm64）         | 运行 Minecraft Java                    |
-| 游戏原生组件 | LWJGL、JNA、SDL3            | 提供图形、窗口、输入和音频等支持       |
-| 候选图形驱动 | 驱动加载组件、可选的 Turnip | 为兼容设备提供系统驱动之外的选择       |
+The default `Anmican.apk` includes the Java runtime and native libraries. Turnip is distributed separately or in the `-withTurnip` variant.
 
-### 安装包命名方式
+| Component | Contents | Purpose |
+| --- | --- | --- |
+| Java runtime | OpenJDK 25 for ARM64 | Runs Minecraft Java Edition |
+| Native libraries | LWJGL, JNA and SDL3 | Graphics, windows, input and audio |
+| Graphics driver support | Driver loader and optional Turnip | Alternative to the system driver on compatible hardware |
 
-默认包叫做`Anmican.apk`，根据打包内容添加后缀，不内置 jre/natives 的会加上 `-noJRE/-noNatives`，
-同理，打包 Turnip 的会加上`-withTurnip`。
-具体请参考 [分发包内容](build-logic/README.md#分发包内容)
+The `-noJRE` and `-noNatives` suffixes indicate that the runtime or native libraries are omitted, respectively. See [package contents](build-logic/README.md#分发包内容).
 
-## 注意事项
+## Back up your worlds
 
-默认游戏内容（包括存档、mods）保存在 `/sdcard/Android/data/org.anmican.launcher/files/versions/` 下，
-卸载启动器或清除启动器数据时默认目录内的内容会被系统移除。
-如需长期保留存档，可在「设置 → 关于 → 实例目录」授予所有文件访问权限并指定自定义目录（详见[玩家上手指南](docs/player-guide.md#4-存档位置备份与日志排查)）。
+**Uninstalling the launcher or clearing its data deletes the default instance folder**, including worlds and mods.
 
-## 已知问题
+The default path is `/sdcard/Android/data/org.anmican.launcher/files/versions/`. To keep worlds outside app storage, grant all files access and set a custom folder under **Settings → About → Instance folder**. Changing folders does not move existing files. See [storage, backups and logs](docs/player-guide.md#4-存档位置备份与日志排查).
 
-> 已知问题并非待解决问题；如有需要，请提交 Issue。
+## Known issues
 
-- **游戏朗读功能（Narrator）不可用**: NarratorLinux 依赖的 Flite 尚未提供。
-- **空白处双指同时按下可能打断长按挖掘**: 在游戏空白处单指长按挖掘时，若第二根手指同时落在空白处（`POINTER_DOWN`），会先释放已按下的鼠标键；需要边移动边挖掘时可使用摇杆或悬浮左键按钮。
+Open an issue if you need help with either of these limitations.
 
-## 开发与构建
+- **Narrator is unavailable.** The Flite dependency for NarratorLinux is missing.
+- **A second touch can interrupt mining.** Touching empty space with a second finger releases the mouse button held by the first finger. Use the joystick and the floating LMB button to mine while moving.
 
-从源码构建或打包请见[构建与分发指南](build-logic/README.md#构建与分发)。各模块的实现入口见下表。
+## Development and builds
 
-| 模块                                 | 职责                           |
-| ------------------------------------ | ------------------------------ |
-| [app](app/README.md)                 | 启动器界面、版本安装与游戏启动 |
-| [lib-jre](lib-jre/README.md)         | Java 运行环境与 JVM 启动支持   |
-| [lib-vulkan](lib-vulkan/README.md)   | Vulkan 驱动加载与兼容性检测    |
-| [vulkanprobe](vulkanprobe/README.md) | 独立的设备与驱动检测工具       |
+See the [build and distribution guide](build-logic/README.md#构建与分发) and [contributing guidelines](CONTRIBUTING.md). Start with the code navigation section in each module README. The [design directory](design/) records design decisions.
 
-阅读代码可先从各模块 README 的“代码导航”进入。~~（实际一股AI味）~~
+| Module | Responsibilities |
+| --- | --- |
+| [app](app/README.md) | Launcher UI, version installation and game startup |
+| [lib-jre](lib-jre/README.md) | Runtime extraction, validation and JVM startup |
+| [lib-vulkan](lib-vulkan/README.md) | Vulkan driver loading and compatibility checks |
 
-[design/](design/) 用于记录~~无厘头的~~设计决策。
+### How the modules work together
 
-### 模块如何协作
+The app manages JRE and Vulkan installation directories, component records, selection, deletion safeguards and locks for components in use.
 
-JRE 与 Vulkan 的安装目录、组件记录、选择、删除保护和使用锁由 app 统一管理。
-lib-jre 负责 JRE 解包、目录校验和 JVM 入口；lib-vulkan 负责驱动校验、加载与检测。
+- **Import** — The app creates a temporary directory and asks the relevant library to process and validate the files. It commits the installation on success and cleans up temporary files on failure.
+- **Check** — The app runs the library in a temporary `:probe` process and ends the process after receiving the result.
+- **Launch** — In the `:game` process, the app prepares arguments, the window and the driver, then starts the JVM through lib-jre. The process ends when the game exits.
 
-导入时，app 创建临时目录，调用对应库处理和校验文件，再提交安装；失败时清理临时目录。
-检测时，app 创建一次性的 `:probe` 进程调用库，接收结果后结束进程。
-运行游戏时，app 在 `:game` 进程准备参数、窗口和驱动，再调用 lib-jre 启动 JVM；游戏结束后回收该进程。
+See [component management](app/README.md#jre-与-vulkan-管理) and [game startup](app/README.md#启动) for implementation details.
 
-组件管理细节见 [app 组件目录](app/src/main/java/org/anmican/launcher/components/README.md)，
-游戏启动实现见 [app README](app/README.md#启动)。各目录的 README 说明本目录的功能与接口，跨模块关系在此概述。
+## License
 
-## 许可证
+Anmican Launcher is licensed under MPL-2.0. Bundled third-party components retain their respective licenses. The APK includes notices in `assets/native-licenses/`, `assets/licenses/` and the runtime’s `legal/` directory.
 
-项目采用MPL-2.0开源协议。
-内置及随包分发的第三方组件各自适用其原有许可证，对应声明随 APK 保留在 `assets/native-licenses/`、`assets/licenses/` 与运行时 `legal/` 目录中。
+## Acknowledgments
 
-## 致谢
+- [PCL](https://github.com/Meloong-Git/PCL) informed BMCLAPI mirror rules and parts of the download and launch workflows.
+- [Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android) demonstrated how to start a JVM inside an Android app process.
+- [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2) inspired hotbar gestures. The overlay supports its v12 layout format.
+- [libadrenotools](https://github.com/Anmican/libadrenotools) and [liblinkernsbypass](https://github.com/bylaws/liblinkernsbypass) (BSD-2-Clause) enable custom Vulkan drivers without root.
+- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7) provides an open-source Vulkan driver for compatible Adreno devices.
+- [AndroidLWJGL](https://github.com/yuyi2439/AndroidLWJGL) and [SDL3](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) (zlib) provide native graphics, windowing, input, audio and JNI support. [Material Symbols](https://github.com/google/material-design-icons) (Apache-2.0) supplies the icons.
 
-感谢以下开源项目与组件为本项目提供的设计参考或底层支持：
-
-- [PCL](https://github.com/Meloong-Git/PCL)：参考了 BMCLAPI 镜像规则及部分下载与启动流程设计。
-- [Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android)：参考了应用进程内启动 JVM 的思路。
-- [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2)：控制层兼容其 v12 布局格式，并参考了快捷栏手势交互设计。
-- [libadrenotools](https://github.com/Anmican/libadrenotools) 与 [liblinkernsbypass](https://github.com/bylaws/liblinkernsbypass)（BSD-2-Clause）：无 root 加载自定义 Vulkan 驱动。
-- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7)：为兼容的 Adreno 设备提供候选开源 Vulkan 驱动。
-- [AndroidLWJGL](https://github.com/yuyi2439/AndroidLWJGL)、[SDL3](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22)（zlib）与 [Material Symbols](https://github.com/google/material-design-icons)（Apache-2.0）：提供游戏运行所需的原生图形、窗口输入、音频、JNI 桥接及界面图标。
-
-Gradle 依赖与具体版本配置见 [版本目录](gradle/libs.versions.toml) 及各模块的 `build.gradle.kts`。
+For Gradle dependencies and versions, see the [version catalog](gradle/libs.versions.toml) and each module’s `build.gradle.kts`.

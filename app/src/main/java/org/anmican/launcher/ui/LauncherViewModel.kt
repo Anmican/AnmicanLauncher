@@ -22,20 +22,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountManager
+import org.anmican.launcher.components.jre.JreComponentManager
+import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.game.GameActivity
 import org.anmican.launcher.game.launch.GameLaunchPreparation
-import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.sidePadding
 import org.anmican.launcher.ui.settings.DriverRiskPrompt
 import org.anmican.launcher.ui.versions.VersionFolderOpener
 import org.anmican.launcher.ui.versions.VersionInstallRepository
-import org.anmican.launcher.ui.versions.instanceNameMessage
+import org.anmican.launcher.ui.versions.instanceNameMessageRes
 import org.anmican.launcher.utils.SidePadding
-import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.InstalledInstance
-import org.anmican.launcher.components.vulkan.VulkanComponentManager
+import org.anmican.launcher.version.InstanceDirectorySnapshot
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val mutableState = MutableStateFlow(LauncherUiState())
@@ -48,7 +49,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val jre = JreComponentManager.get(app)
     private val vulkan = VulkanComponentManager.get(app)
     private val instances = LauncherInstances(app)
-    private val launchPreparation = GameLaunchPreparation(app as AnmicanApplication)
+    private val launchPreparation = GameLaunchPreparation(app as AnmicanApplication, jre, vulkan)
 
     init {
         viewModelScope.launch { observeInstalledVersions() }
@@ -72,8 +73,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (it.message == message) it.copy(message = null) else it
     }
 
-    internal fun refreshJre() = jre.refresh()
-    internal fun refreshVulkan() = vulkan.refresh()
     internal fun selectJre(id: String) = jre.select(id)
     internal fun renameJre(id: String, name: String) = jre.rename(id, name)
     internal fun removeJre(id: String) = jre.remove(id)
@@ -143,7 +142,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 if (accepted && (it.launchError as? LaunchError.ResourceVerification)?.instanceId == id) {
                     it.copy(launchError = null)
                 } else it
-            updated.copy(message = if (accepted) "已提交修复任务" else "安装模块正忙，请稍后再试")
+            updated.copy(message = if (accepted) getApplication<Application>().getString(R.string.repair_queued) else getApplication<Application>().getString(R.string.installer_busy_try_again_later))
         }
     }
 
@@ -178,7 +177,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (state.value.busy) return
         if (old == name) return onRenamed(name)
         if (downloads.isOperatingOn(old)) {
-            mutableState.update { it.copy(message = "此版本正在安装 / 修复，请完成或取消后再改名") }
+            mutableState.update { it.copy(message = getApplication<Application>().getString(R.string.rename_while_busy)) }
             return
         }
         mutableState.update { it.copy(managingVersion = true) }
@@ -213,7 +212,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteVersion(id: String, onDeleted: () -> Unit) {
         if (state.value.busy || state.value.scanningInstalled) return
         if (downloads.isOperatingOn(id)) {
-            mutableState.update { it.copy(message = "此版本正在安装 / 修复，请完成或取消后再删除") }
+            mutableState.update { it.copy(message = getApplication<Application>().getString(R.string.delete_while_busy)) }
             return
         }
         mutableState.update { it.copy(managingVersion = true) }
@@ -246,12 +245,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         ) return
         val versionId = state.value.launchVersionId ?: return
         if (downloads.isOperatingOn(versionId)) {
-            mutableState.update { it.copy(message = "此版本正在安装 / 修复，请完成或取消任务后再启动") }
+            mutableState.update { it.copy(message = getApplication<Application>().getString(R.string.launch_while_busy)) }
             return
         }
         mutableState.update {
             it.copy(
-                launchProgress = "检查运行环境",
+                launchProgress = R.string.checking_environment,
                 launchError = null,
             )
         }
@@ -262,12 +261,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         mutableState.update { it.copy(launchProgress = progress) }
                     }
                 }
-                mutableState.update { it.copy(launchProgress = "打开游戏") }
+                mutableState.update { it.copy(launchProgress = R.string.opening_game) }
                 GameActivity.start(getApplication<Application>(), request)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.e("AnmicanLauncher/Game", "启动失败", error)
+                Log.e("AnmicanLauncher/Game", getApplication<Application>().getString(R.string.launch_preparation_failed), error)
                 val failure = LaunchError.from(versionId, error)
                 mutableState.update { it.copy(launchError = failure) }
             } finally {
@@ -277,7 +276,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fail(error: Exception) {
-        val message = error.instanceNameMessage() ?: error.message ?: error.toString()
+        val message = error.instanceNameMessageRes()?.let { getApplication<Application>().getString(it) } ?: error.message ?: error.toString()
         Log.i("AnmicanLauncher", message)
         mutableState.update { it.copy(message = message) }
     }

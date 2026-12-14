@@ -6,11 +6,14 @@
 
 package org.anmican.launcher.ui
 
+import androidx.annotation.StringRes
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.natives.NativePackagesMissing
-import org.anmican.launcher.version.files.ResourceVerificationException
-import org.anmican.launcher.version.files.summaryTitle
 import org.anmican.launcher.version.InstanceDirectorySnapshot
+import org.anmican.launcher.version.files.ResourceVerificationException
 import org.anmican.launcher.version.files.ResourceVerificationIssue
+import org.anmican.launcher.version.files.summaryTitle
 
 sealed interface LaunchError {
     val summary: String
@@ -21,8 +24,8 @@ sealed interface LaunchError {
             is ResourceVerificationException ->
                 ResourceVerification(instanceId, error.issues.summaryTitle(), error.issues)
             else -> {
-                val detail = error.message?.takeIf { it.isNotBlank() } ?: "启动失败，请重试。"
-                General(detail.lineSequence().first().trim().ifEmpty { "启动失败" }, detail)
+                val detail = error.message?.takeIf { it.isNotBlank() } ?: appString(R.string.launch_retry)
+                General(detail.lineSequence().first().trim().ifEmpty { appString(R.string.launch_preparation_failed) }, detail)
             }
         }
     }
@@ -39,7 +42,7 @@ sealed interface LaunchError {
     ) : LaunchError
 
     data class NativePackages(val requirements: List<String>) : LaunchError {
-        override val summary = "缺少适配的 Android 原生库"
+        override val summary get() = appString(R.string.missing_native_libraries_title)
     }
 }
 
@@ -47,7 +50,7 @@ data class LauncherUiState(
     val selectedInstanceId: String? = null,
     val versionDirectory: InstanceDirectorySnapshot = InstanceDirectorySnapshot(),
     val scanningInstalled: Boolean = false,
-    val launchProgress: String? = null,
+    @StringRes val launchProgress: Int? = null,
     val launchError: LaunchError? = null,
     val managingVersion: Boolean = false,
     val gameSidePaddingPx: Int = 0,
