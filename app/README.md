@@ -24,7 +24,7 @@ Kotlin 源码位于 `src/main/java/org/anmican/launcher/`，可按下面的入�
 沉浸式横屏侧栏提供启动、版本、日志、设置。
 启动页展示当前账号、启动版本与 JRE，并提供启动按钮。通过「账号管理」可创建离线账号、在浏览器中登录 Microsoft 账号，以及选择或移除已添加的账号。版本页负责本地版本管理与单选启动版本，并提供「安装版本」入口。
 
-Microsoft 登录使用授权码和 PKCE。Entra 应用注册的「身份验证」中须为包名 `org.anmican.launcher` 添加 Android 平台回调，签名哈希取自实际安装 APK 的签名证书。调试签名和发布签名分别登记。续期令牌由 Android Keystore 加密并保存在应用不参与备份的私有目录，启动游戏时仅传入当前的 Minecraft 会话。
+Microsoft 登录使用授权码和 PKCE。Entra 应用注册的「身份验证」中须为发布版包名 `org.anmican.launcher` 与调试版包名 `org.anmican.launcher.debug` 分别添加 Android 平台回调，签名哈希分别取自对应构建的签名证书。续期令牌由 Android Keystore 加密并保存在应用不参与备份的私有目录，启动游戏时仅传入当前的 Minecraft 会话。
 安装版本子页面负责在线清单、下载源设置入口、待安装版本、名称和任务进度，保留独立 VersionInstallViewModel 与 VersionInstallUiState。
 每个本地版本提供“管理”入口，管理页显示 Minecraft 版本和目录，可改名、修复并一键打开版本文件夹。
 打开目录使用系统文件管理器支持的目录 document URI；没有支持的处理程序时显示错误与完整路径。
@@ -90,7 +90,7 @@ VersionInstallRepository 独立持有任务和协程；管理页通过模块命�
 
 实现入口：[GameOptions.ensureDefaults](src/main/java/org/anmican/launcher/install/GameOptions.kt#L20)。
 
-准备实例资源时补齐默认语言（设置页默认值为 `zh_cn`）和 `fullscreen:true`。玩家已保存的语言和全屏选择会保留。
+首次创建启动器配置时，系统语言为中文则将默认游戏语言设为 `zh_cn`，其他语言设为 `en_us`。之后切换启动器或系统语言不会改写该设置。准备实例资源时，按设置补齐缺失的语言和 `fullscreen:true`，保留玩家已有的选项。
 缺失值的补齐、已有配置的保留与文件写入规则见上述函数注释。
 
 ## 游戏存储

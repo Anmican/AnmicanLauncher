@@ -7,6 +7,8 @@
 package org.anmican.launcher.version.metadata
 
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 @Serializable
 data class Rule(
@@ -84,7 +86,7 @@ internal object RuleEngine {
             if (os.version != null) {
                 val actual = profile.osVersion
                 if (actual == null) {
-                    notes?.add("规则含 os.version=${os.version}，未提供系统版本，按不命中处理")
+                    notes?.add(appString(R.string.missing_os_version, os.version))
                     return false
                 } else if (!runCatching { Regex(os.version).containsMatchIn(actual) }.getOrDefault(
                         false

@@ -7,6 +7,8 @@
 package org.anmican.launcher.components.vulkan
 
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.ProbeRecord
@@ -27,7 +29,7 @@ typealias VulkanSettingsData = ComponentCatalog<VulkanDetails>
 internal typealias VulkanState = ComponentState<VulkanDetails>
 
 internal fun VulkanSettingsData.requireSelected(environment: String): VulkanRecord {
-    val record = checkNotNull(selected) { "请选择 Vulkan 驱动" }
-    check(record.canUse(environment)) { "请重新检测或选择 Vulkan 驱动" }
+    val record = checkNotNull(selected) { appString(R.string.select_a_verified_vulkan_driver) }
+    check(record.canUse(environment)) { appString(R.string.driver_check_required) }
     return record
 }

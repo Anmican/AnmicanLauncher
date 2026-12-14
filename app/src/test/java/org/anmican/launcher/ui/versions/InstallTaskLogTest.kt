@@ -1,12 +1,13 @@
 package org.anmican.launcher.ui.versions
 
+import java.nio.file.Path
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.*
 import org.anmican.launcher.tasks.TaskRegistry
 import org.junit.Assert.*
 import org.junit.Test
-import java.nio.file.Path
 
-class InstallTaskLogTest {
+class InstallTaskLogTest : StringResourceTest() {
     @Test fun groupsDnsFailuresAndCountsReusedFiles() {
         val host = "resources.download.minecraft.net"
         val items = (0 until 5149).map { index ->

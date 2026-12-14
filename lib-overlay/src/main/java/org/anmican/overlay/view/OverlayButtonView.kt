@@ -18,12 +18,13 @@ import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.roundToInt
+import org.anmican.overlay.R
 import org.anmican.overlay.model.ButtonShape
 import org.anmican.overlay.model.ButtonStyle
 import org.anmican.overlay.model.DefaultOverlayLayout
 import org.anmican.overlay.model.NormalButtonData
 import org.anmican.overlay.model.TextAlignment
-import kotlin.math.roundToInt
 
 /**
  * Native View + Canvas button rendering v12 [NormalButtonData] styles with optional vector icon
@@ -407,7 +408,7 @@ class OverlayButtonView private constructor(
                 textItalic = false,
                 textUnderline = false,
                 iconDrawable = iconDrawable,
-                contentDesc = "软键盘开关",
+                contentDesc = context.getString(R.string.overlay_toggle_keyboard),
             )
         }
     }

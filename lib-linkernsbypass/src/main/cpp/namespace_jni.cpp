@@ -15,7 +15,7 @@ Java_org_anmican_launcher_linkernsbypass_NamespaceNative_nativeCreate(
         JNIEnv *env, jobject, jstring name, jint type, jstring search_paths,
         jboolean link_default_libraries) {
     if (!linkernsbypass_load_status()) {
-        return fail(env, "linkernsbypass 不可用，无法创建 linker 命名空间");
+        return fail(env, "Cannot create linker namespace: linkernsbypass unavailable");
     }
 
     const char *namespace_name = env->GetStringUTFChars(name, nullptr);
@@ -33,11 +33,11 @@ Java_org_anmican_launcher_linkernsbypass_NamespaceNative_nativeCreate(
 
     env->ReleaseStringUTFChars(search_paths, search);
     env->ReleaseStringUTFChars(name, namespace_name);
-    if (!space) return fail(env, "无法创建 linker 命名空间");
+    if (!space) return fail(env, "Cannot create linker namespace");
 
     // TODO: 验证是否可以通过更换 shared type 来取代这个雷霆 linkernsbypass_link_namespace_to_default_all_libs
     if (link_default_libraries && !linkernsbypass_link_namespace_to_default_all_libs(space)) {
-        return fail(env, "无法链接默认命名空间依赖");
+        return fail(env, "Cannot link dependencies from default namespace");
     }
 
     return reinterpret_cast<jlong>(space);

@@ -7,12 +7,16 @@
 package org.anmican.launcher.version
 
 import kotlinx.serialization.Serializable
+import java.util.Locale
+
+internal fun initialGameLanguage(locale: Locale): String =
+    if (locale.language == "zh") "zh_cn" else "en_us"
 
 @Serializable
 data class VersionSettingsData(
     val gameDirectory: String? = null,
     val selectedInstanceId: String? = null,
-    val defaultGameLanguage: String = "zh_cn",
+    val defaultGameLanguage: String = initialGameLanguage(Locale.getDefault()),
     val autoFillLanguage: Boolean = true,
     val autoFillFullscreen: Boolean = true,
 )

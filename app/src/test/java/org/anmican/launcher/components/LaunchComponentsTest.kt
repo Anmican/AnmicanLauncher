@@ -1,6 +1,7 @@
 package org.anmican.launcher.components
 
 import kotlinx.serialization.json.Json
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.FileState
@@ -23,7 +24,7 @@ import org.anmican.vulkan.VulkanProbe
 import org.junit.Assert.*
 import org.junit.Test
 
-class LaunchComponentsTest {
+class LaunchComponentsTest : StringResourceTest() {
     private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord("env", JvmProbeResult("25").toPayload()))
     private val api12 = (1 shl 22) or (2 shl 12)
     private val caps = VulkanProbe.Caps(

@@ -1,11 +1,12 @@
 package org.anmican.launcher.version
 
 import kotlin.test.*
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.metadata.SupportedVersions
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionManifest
 
-class SupportedVersionsTest {
+class SupportedVersionsTest : StringResourceTest() {
     private fun entry(id: String?, type: String? = "release") = VersionManifest.VersionSummary(id = id, type = type)
 
     @Test fun `releases compare numeric components`() {

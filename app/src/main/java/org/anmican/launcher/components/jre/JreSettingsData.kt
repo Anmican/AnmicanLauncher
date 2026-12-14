@@ -7,6 +7,8 @@
 package org.anmican.launcher.components.jre
 
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.ProbeRecord
@@ -27,7 +29,7 @@ typealias JreSettingsData = ComponentCatalog<JreDetails>
 internal typealias JreState = ComponentState<JreDetails>
 
 internal fun JreSettingsData.requireSelected(environment: String): JreRecord {
-    val record = checkNotNull(selected) { "请先选择可用 JRE" }
-    check(record.canUse(environment)) { "所选 JRE 尚未通过有效检测" }
+    val record = checkNotNull(selected) { appString(R.string.select_a_working_jre_first) }
+    check(record.canUse(environment)) { appString(R.string.jre_check_required) }
     return record
 }

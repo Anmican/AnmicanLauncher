@@ -10,16 +10,17 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.DocumentsContract
-import org.anmican.launcher.version.GameDirectory
 import java.nio.file.Files
+import org.anmican.launcher.R
+import org.anmican.launcher.version.GameDirectory
 
 internal object VersionFolderOpener {
     fun open(context: Context, folder: java.nio.file.Path) {
         check(context.getExternalFilesDir(null)?.let { folder.startsWith(it.toPath()) } != true) {
-            "系统文件管理器无法直接访问应用专属目录：$folder"
+            context.getString(R.string.app_storage_restricted, folder)
         }
-        check(android.os.Environment.isExternalStorageManager()) { "请先授予所有文件访问权限" }
-        check(Files.isDirectory(folder)) { "版本文件夹不存在" }
+        check(android.os.Environment.isExternalStorageManager()) { context.getString(R.string.allow_all_files_access_first) }
+        check(Files.isDirectory(folder)) { context.getString(R.string.version_folder_missing) }
         val relative = GameDirectory.sharedRoot.relativize(folder)
             .joinToString("/") { it.toString() }
         val uri = DocumentsContract.buildDocumentUri(
@@ -45,6 +46,6 @@ internal object VersionFolderOpener {
                 failure = error
             }
         }
-        throw IllegalStateException("未找到支持打开该文件夹的文件管理器：$folder", failure)
+        throw IllegalStateException(context.getString(R.string.no_file_manager, folder), failure)
     }
 }

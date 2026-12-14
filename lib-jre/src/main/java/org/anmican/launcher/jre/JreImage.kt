@@ -10,7 +10,12 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /** 已解包的 Android arm64 OpenJDK 目录，home 指向 release 文件所在目录。 */
-class JreImage(val home: Path) {
+class JreImage(
+    val home: Path,
+    internal val resolve: (Int, Array<out Any?>) -> String,
+) {
+    internal fun getString(id: Int, vararg args: Any?) = resolve(id, args)
+
 
     private val releaseFile = home.resolve("release")
 
@@ -26,13 +31,13 @@ class JreImage(val home: Path) {
 
     /** 启动前只核对 Java 主版本和两个入口库。 */
     fun requireLaunchable(minimumJavaVersion: Int? = null): JreRelease {
-        val release = checkNotNull(readRelease()) { "无法读取 JRE release 文件：$home" }
-        val major = checkNotNull(release.majorVersion) { "无法读取 JRE release 版本：$home" }
+        val release = checkNotNull(readRelease()) { getString(R.string.jre_cannot_read_jre_release_file, home) }
+        val major = checkNotNull(release.majorVersion) { getString(R.string.jre_cannot_read_jre_release_version, home) }
         check(minimumJavaVersion == null || major >= minimumJavaVersion) {
-            "需要 Java $minimumJavaVersion，实际为 Java $major"
+            getString(R.string.jre_java_required_found_java, minimumJavaVersion, major)
         }
-        check(Files.isRegularFile(jvmPath)) { "缺少 $jvmPath" }
-        check(Files.isRegularFile(jliPath)) { "缺少 $jliPath" }
+        check(Files.isRegularFile(jvmPath)) { getString(R.string.jre_missing, jvmPath) }
+        check(Files.isRegularFile(jliPath)) { getString(R.string.jre_missing_module, jliPath) }
         return release
     }
 
@@ -54,7 +59,7 @@ class JreImage(val home: Path) {
         if (!Files.isRegularFile(releaseFile)) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.RELEASE_MISSING,
-                "根目录没有 release 文件：$releaseFile 不是一份 JDK 运行时",
+                getString(R.string.jre_release_file_missing, releaseFile),
             )
             return RuntimeReport(home, null, problems, notes, minimumJavaVersion)
         }
@@ -64,7 +69,7 @@ class JreImage(val home: Path) {
         if (info == null || major == null) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.RELEASE_UNREADABLE,
-                "release 无法解析出 JAVA_VERSION：$releaseFile",
+                getString(R.string.jre_cannot_parse_java_version_from_release, releaseFile),
             )
             return RuntimeReport(home, info, problems, notes, minimumJavaVersion)
         }
@@ -88,7 +93,7 @@ class JreImage(val home: Path) {
             if (!osName.equals("Linux", ignoreCase = true)) {
                 problems += RuntimeProblem(
                     RuntimeProblem.Code.NOT_LINUX,
-                    "OS_NAME=$osName：Android 上能跑的是 Linux 系构建",
+                    getString(R.string.jre_unsupported_os, osName),
                 )
             }
         }
@@ -96,13 +101,13 @@ class JreImage(val home: Path) {
         if (!Files.isRegularFile(jvmPath)) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.JVM_LIBRARY_MISSING,
-                "找不到 lib/server/libjvm.so：解包可能不完整，或者这只是一份 JRE 工具目录",
+                getString(R.string.jre_missing_jvm),
             )
         }
         if (!Files.isRegularFile(jliPath)) {
             problems += RuntimeProblem(
                 RuntimeProblem.Code.JLI_LIBRARY_MISSING,
-                "缺少 lib/libjli.so"
+                getString(R.string.jre_missing_lib_libjli_so)
             )
         }
 
@@ -112,7 +117,7 @@ class JreImage(val home: Path) {
                 if (!Files.isRegularFile(file) || Files.size(file) == 0L) {
                     problems += RuntimeProblem(
                         RuntimeProblem.Code.FILE_MISSING,
-                        "必要文件缺失或为空：$relative"
+                        getString(R.string.jre_required_file_missing_or_empty, relative)
                     )
                 }
             }
@@ -134,7 +139,7 @@ class JreImage(val home: Path) {
                         }
                     if (!valid) problems += RuntimeProblem(
                         RuntimeProblem.Code.INVALID_LIBRARY,
-                        "不是有效的 arm64 ELF：" + home.relativize(file)
+                        getString(R.string.jre_invalid_arm64_elf) + home.relativize(file)
                     )
                 }
             }
@@ -155,15 +160,15 @@ class JreImage(val home: Path) {
             if (HARD_MODULES.any { it !in modules }) {
                 problems += RuntimeProblem(
                     RuntimeProblem.Code.MODULES_MISSING,
-                    "release 列了模块但没有 ${HARD_MODULES.joinToString("/")}：这份运行时必然是坏的",
+                    getString(R.string.jre_module_list_lacks_runtime_is_incomplete, HARD_MODULES.joinToString("/")),
                 )
             }
             val missing = RECOMMENDED_MODULES.filterNot { it in modules }
             if (missing.isNotEmpty()) {
-                notes += "缺少这些模块（能跑，但相关功能会失败）：${missing.joinToString(", ")}"
+                notes += getString(R.string.jre_missing_modules_some_features_will_fail, missing.joinToString(", "))
             }
         } else {
-            notes += "release 没有 MODULES 字段，跳过模块检查"
+            notes += getString(R.string.jre_module_check_skipped)
         }
 
         return RuntimeReport(home, info, problems, notes, minimumJavaVersion)

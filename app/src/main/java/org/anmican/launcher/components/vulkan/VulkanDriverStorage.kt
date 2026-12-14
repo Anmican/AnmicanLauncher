@@ -9,13 +9,15 @@ package org.anmican.launcher.components.vulkan
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import org.anmican.launcher.components.common.storage.ComponentStorage
-import org.anmican.vulkan.DriverBinary
-import org.anmican.vulkan.VulkanDriver
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.components.common.storage.ComponentStorage
+import org.anmican.vulkan.DriverBinary
+import org.anmican.vulkan.VulkanDriver
 
 /** Driver files and cross-process lifetime protection, independent of application settings. */
 internal class VulkanDriverStorage(privateRoot: File) {
@@ -25,7 +27,7 @@ internal class VulkanDriverStorage(privateRoot: File) {
     private val driverRoot = privateRoot.resolve("vulkan")
 
     private fun storage(id: String): ComponentStorage {
-        require(driverId.matches(id)) { "驱动 ID 无效" }
+        require(driverId.matches(id)) { appString(R.string.invalid_driver_id) }
         val legacy = driverRoot.resolve(id).toPath()
         val path = if (Files.isDirectory(legacy, NOFOLLOW_LINKS)) legacy
             else driverRoot.resolve("$id.so").toPath()
@@ -46,7 +48,7 @@ internal class VulkanDriverStorage(privateRoot: File) {
         approvedSha256: String?,
     ): VulkanDriver {
         if (source != VulkanSource.SYSTEM) {
-            checkNotNull(approvedSha256) { "请先确认 Vulkan 驱动并重新检测" }
+            checkNotNull(approvedSha256) { appString(R.string.confirm_driver) }
         }
         return when (source) {
             VulkanSource.SYSTEM -> VulkanDriver.System
@@ -58,7 +60,7 @@ internal class VulkanDriverStorage(privateRoot: File) {
 
             VulkanSource.IMPORTED -> {
                 val file = file(componentId).canonicalFile
-                check(file.isFile) { "Vulkan 驱动文件缺失" }
+                check(file.isFile) { appString(R.string.vulkan_driver_file_missing) }
                 checkApprovedDigest(DriverBinary.sha256(file), approvedSha256)
                 VulkanDriver.Custom(file)
             }
@@ -66,11 +68,11 @@ internal class VulkanDriverStorage(privateRoot: File) {
     }
 
     private fun checkApprovedDigest(actual: String, approved: String?) {
-        check(actual == approved) { "Vulkan 驱动文件已变更，请重新确认后再检测" }
+        check(actual == approved) { appString(R.string.driver_changed) }
     }
 
     fun importDriver(context: Context, uri: Uri, id: String, fallbackName: String): Imported {
-        require(uri.scheme == "content") { "请通过系统文件选择器选择驱动" }
+        require(uri.scheme == "content") { context.getString(R.string.choose_driver_file) }
         val resolver = context.contentResolver
         val name = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -78,7 +80,7 @@ internal class VulkanDriverStorage(privateRoot: File) {
             }
         }.getOrNull()?.take(160)?.ifBlank { null } ?: fallbackName
         val hash =
-            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error("无法读取驱动")
+            resolver.openInputStream(uri)?.use { importStream(it, id) } ?: error(context.getString(R.string.cannot_read_driver))
         return Imported(name, hash)
     }
 

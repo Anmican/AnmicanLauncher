@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentRecord
 
@@ -29,7 +32,8 @@ data class ComponentCatalog<D : ComponentDetails>(
     )
 
     internal fun select(id: String, environment: String): ComponentCatalog<D> {
-        check(records.first { it.id == id }.canUse(environment)) { "请先检测此组件" }
+        if (!records.first { it.id == id }.canUse(environment))
+            throw InvalidState(R.string.check_this_component_first)
         return copy(selectedId = id)
     }
 }
@@ -43,7 +47,8 @@ internal class ComponentStore<D : ComponentDetails>(
     suspend fun record(id: String) = read().records.first { it.id == id }
 
     suspend fun rename(id: String, name: String) = update { catalog ->
-        require(name.isNotBlank() && name.length <= 160) { "名称不能为空或超过 160 字" }
+        if (name.isBlank() || name.length > 160)
+            throw InvalidInput(R.string.invalid_component_name)
         check(catalog.records.first { it.id == id }.removable)
         catalog.copy(records = catalog.records.map { if (it.id == id) it.copy(name = name.trim()) else it })
     }

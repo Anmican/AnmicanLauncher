@@ -6,28 +6,30 @@
 
 package org.anmican.launcher.components.common.storage
 
-import org.anmican.launcher.utils.FileLease
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.utils.FileLease
 
 /** One independently removable component, stored as a file or directory. */
 internal class ComponentStorage(val path: Path) {
     private val lockFile = path.resolveSibling(".${path.fileName}.lock")
 
-    fun acquireUse(): FileLease = acquire(true, "此组件正在安装或删除中，请稍后再试。")
+    fun acquireUse(): FileLease = acquire(true, appString(R.string.component_in_use))
     private fun acquire(shared: Boolean, busyMessage: String): FileLease =
         FileLease.acquire(lockFile, shared, busyMessage)
 
     private fun <T> exclusive(busyMessage: String, action: () -> T): T =
         acquire(false, busyMessage).use { action() }
 
-    fun createDirectory(populate: (Path) -> Unit) = exclusive("此组件正在使用、检测或安装中，请稍后再试。") {
+    fun createDirectory(populate: (Path) -> Unit) = exclusive(appString(R.string.component_in_use)) {
         if (Files.isDirectory(path, NOFOLLOW_LINKS) && Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)) {
             deleteTree(path)
         }
-        check(!Files.exists(path, NOFOLLOW_LINKS)) { "名称已存在" }
+        check(!Files.exists(path, NOFOLLOW_LINKS)) { appString(R.string.name_already_in_use) }
         Files.createDirectories(path.parent)
         Files.createDirectory(path)
         try {
@@ -44,8 +46,8 @@ internal class ComponentStorage(val path: Path) {
         }
     }
 
-    fun <T> createFile(write: (OutputStream) -> T): T = exclusive("此组件正在使用、检测或安装中，请稍后再试。") {
-        check(!Files.exists(path, NOFOLLOW_LINKS)) { "名称已存在" }
+    fun <T> createFile(write: (OutputStream) -> T): T = exclusive(appString(R.string.component_in_use)) {
+        check(!Files.exists(path, NOFOLLOW_LINKS)) { appString(R.string.name_already_in_use) }
         withStagingDirectory(path.parent) { staging ->
             val file = staging.resolve(path.fileName)
             val result = Files.newOutputStream(file).use(write)
@@ -54,7 +56,7 @@ internal class ComponentStorage(val path: Path) {
         }
     }
 
-    fun remove() = exclusive("此组件正在使用、检测或安装中，请完成操作或退出游戏后再删除。") {
+    fun remove() = exclusive(appString(R.string.component_busy)) {
         deleteTree(path)
         Unit
     }

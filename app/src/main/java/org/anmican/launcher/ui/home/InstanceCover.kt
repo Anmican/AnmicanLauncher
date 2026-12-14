@@ -39,14 +39,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.anmican.launcher.ui.versions.VersionIcon
-import org.anmican.launcher.version.InstalledInstance
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.random.Random
+import org.anmican.launcher.R
+import org.anmican.launcher.ui.versions.VersionIcon
+import org.anmican.launcher.version.InstalledInstance
 
 internal const val LANDSCAPE_GRID = 128
 
@@ -188,7 +190,7 @@ internal fun InstanceCover(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClickLabel = "选择版本",
+                    onClickLabel = stringResource(R.string.select_version),
                     onClick = onClick,
                 ),
         ) {
@@ -264,7 +266,7 @@ internal fun SwipeableInstanceCover(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClickLabel = "选择版本",
+                            onClickLabel = stringResource(R.string.select_version),
                             onClick = onClick,
                         ),
                 ) {
@@ -308,7 +310,7 @@ private fun CoverCaption(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                version?.id ?: "选择游戏版本",
+                version?.id ?: stringResource(R.string.select_game_version),
                 Modifier.weight(1f),
                 color = Color.White,
                 style = MaterialTheme.typography.headlineSmall,

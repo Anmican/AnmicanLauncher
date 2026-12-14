@@ -1,20 +1,21 @@
 package org.anmican.launcher.game
 
-import org.anmican.launcher.game.launch.GameRequest
-import org.anmican.launcher.game.launch.OnlineGameSession
-import org.anmican.launcher.game.launch.ResolvedGameVersion
-import org.anmican.launcher.version.files.VersionFileKind
-import org.anmican.launcher.version.files.VersionResources
-import org.anmican.launcher.version.files.VersionFileResolver
-import org.anmican.launcher.version.files.AssetIndex
-import org.anmican.launcher.version.metadata.VersionRuleContext
-import org.anmican.launcher.version.metadata.VersionJson
-import org.anmican.launcher.version.metadata.MinecraftJson
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.game.launch.GameRequest
+import org.anmican.launcher.game.launch.OnlineGameSession
+import org.anmican.launcher.game.launch.ResolvedGameVersion
+import org.anmican.launcher.version.files.AssetIndex
+import org.anmican.launcher.version.files.VersionFileKind
+import org.anmican.launcher.version.files.VersionFileResolver
+import org.anmican.launcher.version.files.VersionResources
+import org.anmican.launcher.version.metadata.MinecraftJson
+import org.anmican.launcher.version.metadata.VersionJson
+import org.anmican.launcher.version.metadata.VersionRuleContext
 
 /**
  * 启动参数拼装的测试。
@@ -22,7 +23,7 @@ import kotlin.test.assertTrue
  * 这一层全是"写错了也照样能跑"的东西：少一个参数、classpath 顺序反了、
  * 占位符没替换——都不会当场报错，而是等到游戏里表现成别的问题。
  */
-class LaunchPlanTest {
+class LaunchPlanTest : StringResourceTest() {
 
     private val profile = VersionRuleContext("windows", "x86_64")
 
@@ -303,7 +304,7 @@ class LaunchPlanTest {
  *
  * 这一层在"文件系统与 jar"的边界上，最容易出的错是**把 natives 混进 classpath**。
  */
-class ClasspathTest {
+class ClasspathTest : StringResourceTest() {
 
     @org.junit.Rule @JvmField val temporary = org.junit.rules.TemporaryFolder()
 
@@ -331,7 +332,7 @@ class ClasspathTest {
  *
  * 这一层最容易出的错是**路径拼错**（前两位前缀、objects 目录）与**重复对象被下多份**。
  */
-class AssetObjectsTest {
+class AssetObjectsTest : StringResourceTest() {
 
     private fun index(vararg pairs: Pair<String, Pair<String, Long>>): AssetIndex {
         val objects = pairs.associate { (name, v) ->

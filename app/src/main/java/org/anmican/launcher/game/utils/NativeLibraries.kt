@@ -9,6 +9,9 @@ package org.anmican.launcher.game.utils
 import android.content.Context
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 
 internal object NativeLibraries {
     private val bootstrapLibraries =
@@ -21,15 +24,17 @@ internal object NativeLibraries {
     )
 
     fun directPath(apks: List<String>, name: String): String {
-        require(name in bootstrapLibraries) { "不是 APK 直载库：$name" }
+        if (name !in bootstrapLibraries)
+            throw InvalidInput(R.string.cannot_load_library_directly_from_apk, name)
         val entryName = "lib/arm64-v8a/$name"
         for (apk in apks) {
             ZipFile(apk).use { zip ->
                 val entry = zip.getEntry(entryName) ?: return@use
-                check(entry.method == ZipEntry.STORED) { "$entryName 必须未压缩" }
+                if (entry.method != ZipEntry.STORED)
+                    throw InvalidState(R.string.must_be_uncompressed, entryName)
                 return "$apk!/$entryName"
             }
         }
-        error("APK 中缺少 $entryName")
+        throw InvalidState(R.string.apk_missing, entryName)
     }
 }

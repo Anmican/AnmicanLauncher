@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +58,7 @@ internal fun ComponentRecordItem(
     probing: Boolean,
     probeError: String?,
     versionLabel: String? = null,
-    passedLabel: String = "检测通过",
+    passedLabel: String = stringResource(R.string.check_passed),
     probeReport: (() -> String)? = null,
     onSelect: () -> Unit,
     onTest: (Boolean) -> Unit,
@@ -68,15 +69,15 @@ internal fun ComponentRecordItem(
     var renameText by rememberSaveable { mutableStateOf("") }
     val dismiss = { dialog = null }
     val check = record.effectiveState(environment)
-    val status = if (probing) "检测中…" else when (record.operation) {
-        ComponentOperation.IMPORTING -> "导入中"
-        ComponentOperation.CHECKING -> "检测中"
-        ComponentOperation.DELETING -> "删除中"
+    val status = if (probing) stringResource(R.string.checking_progress) else when (record.operation) {
+        ComponentOperation.IMPORTING -> stringResource(R.string.import_in_progress)
+        ComponentOperation.CHECKING -> stringResource(R.string.check_in_progress)
+        ComponentOperation.DELETING -> stringResource(R.string.deletion_in_progress)
         null -> when (check) {
-            CheckState.UNTESTED -> "未检测"
+            CheckState.UNTESTED -> stringResource(R.string.unchecked)
             CheckState.PASSED -> passedLabel
-            CheckState.STALE -> "需要重新检测"
-            CheckState.MISSING -> "文件缺失"
+            CheckState.STALE -> stringResource(R.string.recheck_needed)
+            CheckState.MISSING -> stringResource(R.string.files_missing)
         }
     }
     ComponentRecordCard(
@@ -91,10 +92,10 @@ internal fun ComponentRecordItem(
         },
     ) {
         IconButton(onClick = { dialog = RecordDialog.Test }, enabled = enabled) {
-            Icon(painterResource(R.drawable.ic_probe), contentDescription = "检测")
+            Icon(painterResource(R.drawable.ic_probe), contentDescription = stringResource(R.string.check))
         }
         IconButton(onClick = { dialog = RecordDialog.Detail }) {
-            Icon(painterResource(R.drawable.ic_info), contentDescription = "详情")
+            Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
         }
         if (record.removable) {
             IconButton(
@@ -104,7 +105,7 @@ internal fun ComponentRecordItem(
                 },
                 enabled = enabled,
             ) {
-                Icon(painterResource(R.drawable.ic_edit), contentDescription = "改名")
+                Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.rename))
             }
             IconButton(
                 onClick = { dialog = RecordDialog.Delete },
@@ -112,7 +113,7 @@ internal fun ComponentRecordItem(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_delete),
-                    contentDescription = "删除",
+                    contentDescription = stringResource(R.string.delete),
                     tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
                 )
             }
@@ -122,44 +123,44 @@ internal fun ComponentRecordItem(
         val selectAfter = dialog == RecordDialog.Select
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(if (selectAfter) "需要检测" else "检测组件") },
+            title = { Text(if (selectAfter) stringResource(R.string.check_required) else stringResource(R.string.check_component)) },
             text = {
                 Text(
                     record.name + "\n\n" + if (selectAfter)
-                        "该项目尚未通过有效检测，不能选择。检测通过后将完成本次选择。\n\n检测会实际加载并运行组件，请确认外部文件来源可信。"
-                    else "检测会实际加载并运行组件，请确认外部文件来源可信。检测期间该项目不可用于新的启动，失败后需重新检测通过才能使用。"
+                        stringResource(R.string.select_after_check)
+                    else stringResource(R.string.check_warning)
                 )
             },
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
                     onTest(selectAfter)
                     dismiss()
-                }) { Text("开始检测") }
+                }) { Text(stringResource(R.string.run_check)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Rename) {
         AlertDialog(
-            onDismissRequest = dismiss, title = { Text("修改名称") },
+            onDismissRequest = dismiss, title = { Text(stringResource(R.string.edit_name)) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
             confirmButton = {
                 TextButton(
                     enabled = renameText.isNotBlank() && renameText.length <= 160 && enabled,
-                    onClick = { onRename(renameText); dismiss() }) { Text("保存") }
+                    onClick = { onRename(renameText); dismiss() }) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Delete) {
         AlertDialog(
-            onDismissRequest = dismiss, title = { Text("删除组件？") },
-            text = { Text("删除后需要重新导入和检测；游戏文件会保留。") },
+            onDismissRequest = dismiss, title = { Text(stringResource(R.string.delete_component)) },
+            text = { Text(stringResource(R.string.delete_component_warning)) },
             confirmButton = {
                 TextButton(
                     enabled = enabled,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    onClick = { onRemove(); dismiss() }) { Text("删除") }
+                    onClick = { onRemove(); dismiss() }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Detail) {
         AlertDialog(
@@ -171,7 +172,7 @@ internal fun ComponentRecordItem(
                     Modifier.verticalScroll(rememberScrollState())
                 )
             },
-            confirmButton = { TextButton(onClick = dismiss) { Text("关闭") } })
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } })
     }
 }
 
@@ -240,7 +241,7 @@ internal fun ComponentRecordCard(
                     if (showUnavailable) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "当前选择不可用，请检测或选择其他项目",
+                            stringResource(R.string.selection_unavailable),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

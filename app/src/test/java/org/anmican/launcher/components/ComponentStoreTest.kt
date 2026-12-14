@@ -1,22 +1,22 @@
 package org.anmican.launcher.components
 
-import org.anmican.launcher.components.vulkan.collectedVulkan
-import org.anmican.launcher.components.vulkan.toPayload
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.common.ComponentOperation
-import org.anmican.launcher.components.jre.toPayload
-import org.anmican.launcher.jre.JvmProbeResult
-import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.ComponentRecord
-
+import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.jre.JreDetails
 import org.anmican.launcher.components.jre.JreSettingsData
+import org.anmican.launcher.components.jre.toPayload
 import org.anmican.launcher.components.vulkan.VulkanDetails
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
+import org.anmican.launcher.components.vulkan.collectedVulkan
+import org.anmican.launcher.components.vulkan.toPayload
+import org.anmican.launcher.jre.JvmProbeResult
 import org.junit.Assert.*
 import org.junit.Test
 
-class ComponentStoreTest {
+class ComponentStoreTest : StringResourceTest() {
     private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord("env", JvmProbeResult("25").toPayload()))
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
         probe = ProbeRecord("env", collectedVulkan.toPayload()))

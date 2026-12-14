@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jre_extraction_directory_missing">Extraction directory missing</string>
+    <string name="jre_invalid_jre_root">Expected a single JRE root in archive</string>
+    <string name="jre_conflicting_archive_paths">Conflicting archive paths</string>
+    <string name="jre_too_many_files_in_jre_archive">Too many files in JRE archive</string>
+    <string name="jre_archive_path_outside_destination">Archive path outside destination</string>
+    <string name="jre_duplicate_archive_file">Duplicate archive file: %1$s</string>
+    <string name="jre_archive_link_outside_destination">Archive link outside destination</string>
+    <string name="jre_extracting">Extracting: %1$s</string>
+    <string name="jre_extracted_jre_exceeds_size_limit">Extracted JRE exceeds size limit</string>
+    <string name="jre_unsupported_archive_entry">Unsupported archive entry: %1$s</string>
+    <string name="jre_unresolved_links_in_jre_archive">Unresolved links in JRE archive</string>
+    <string name="jre_unsupported_jre_archive">Unsupported JRE archive. Choose tar.xz or tar.zst.</string>
+    <string name="jre_invalid_archive_path">Invalid archive path</string>
+    <string name="jre_cannot_read_jre_release_file">Cannot read JRE release file: %1$s</string>
+    <string name="jre_cannot_read_jre_release_version">Cannot read JRE release version: %1$s</string>
+    <string name="jre_java_required_found_java">Java %1$s required, found Java %2$s</string>
+    <string name="jre_missing">Missing %1$s</string>
+    <string name="jre_missing_module">Missing %1$s</string>
+    <string name="jre_release_file_missing">No release file at root: %1$s is not a JDK runtime</string>
+    <string name="jre_cannot_parse_java_version_from_release">Cannot parse JAVA_VERSION from release: %1$s</string>
+    <string name="jre_unsupported_os">OS_NAME=%1$s. Android requires a Linux build.</string>
+    <string name="jre_missing_jvm">Missing lib/server/libjvm.so. Check the extraction and runtime package.</string>
+    <string name="jre_missing_lib_libjli_so">Missing lib/libjli.so</string>
+    <string name="jre_required_file_missing_or_empty">Required file missing or empty: %1$s</string>
+    <string name="jre_invalid_arm64_elf">"Invalid ARM64 ELF: "</string>
+    <string name="jre_module_list_lacks_runtime_is_incomplete">Module list lacks %1$s. Runtime is incomplete.</string>
+    <string name="jre_missing_modules_some_features_will_fail">Missing modules (some features will fail): %1$s</string>
+    <string name="jre_module_check_skipped">No MODULES field in release. Skipping module check.</string>
+    <string name="jre_create_linker_namespace_first">Create linker namespace first</string>
+    <string name="jre_missing_argv0">Missing argv[0]</string>
+    <string name="jre_launch_argument_contains_nul">Launch argument contains NUL</string>
+    <string name="jre_working_directory_missing">Working directory missing</string>
+    <string name="jre_jvm_argument_contains_nul">JVM argument contains NUL</string>
+    <string name="jre_java_version_failed">java -version failed</string>
+    <string name="jre_cannot_parse_java_version_output">Cannot parse java -version output: %1$s</string>
+    <string name="jre_jvm_version_differs_from_release">JVM version %1$s differs from release</string>
+</resources>

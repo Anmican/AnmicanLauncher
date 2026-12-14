@@ -10,8 +10,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -19,6 +17,9 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
 
 internal class MicrosoftCredentials(private val context: Context) {
     suspend fun read(id: String): String? = withContext(Dispatchers.IO) {
@@ -53,7 +54,7 @@ internal class MicrosoftCredentials(private val context: Context) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
         cipher.updateAAD(id.encodeToByteArray())
-        check(cipher.iv.size == IV_SIZE) { "无法加密 Microsoft 登录凭据" }
+        check(cipher.iv.size == IV_SIZE) { context.getString(R.string.cannot_encrypt_microsoft_credentials) }
         val bytes = cipher.iv + cipher.doFinal(token.encodeToByteArray())
         val stream = target.startWrite()
         try {
@@ -70,11 +71,11 @@ internal class MicrosoftCredentials(private val context: Context) {
         target.delete()
         check(listOf("", ".bak", ".new").all { suffix ->
             java.nio.file.Files.notExists(target.baseFile.toPath().resolveSibling(id + suffix))
-        }) { "Microsoft 凭据清理未完成，下次打开启动器时会重试" }
+        }) { context.getString(R.string.microsoft_cleanup_pending) }
     }
 
     private fun file(id: String): AtomicFile {
-        require(accountId.matches(id)) { "Microsoft 玩家 UUID 无效" }
+        require(accountId.matches(id)) { context.getString(R.string.invalid_microsoft_player_uuid) }
         return AtomicFile(context.noBackupFilesDir.resolve("microsoft-accounts/$id"))
     }
 

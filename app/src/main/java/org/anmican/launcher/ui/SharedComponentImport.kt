@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
 import org.anmican.launcher.components.ComponentImport
 import org.anmican.launcher.components.ComponentImportKind
 import org.anmican.launcher.components.natives.RuntimeNativePackages
@@ -63,32 +65,32 @@ internal class SharedComponentImport(
                 ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
         }.getOrNull()
         if (uri == null) {
-            current.value = State.Outcome("分享内容中没有可读取的文件")
+            current.value = State.Outcome(app.getString(R.string.no_readable_files_shared))
             return
         }
-        work("正在识别分享的文件…") { State.Confirm(importer.inspect(uri)) }
+        work(app.getString(R.string.identifying_shared_file)) { State.Confirm(importer.inspect(uri)) }
     }
 
     fun confirm(request: State.Confirm, kind: ComponentImportKind, name: String) {
         if (current.value !== request) return
-        work("正在导入${kind.label}…") {
+        work(app.getString(R.string.importing_component, app.getString(kind.labelRes))) {
             when (val result = importer.install(request.candidate, kind, name, approveDriver)) {
                 ComponentImport.Result.Started -> null
-                is ComponentImport.Result.Layout -> State.Outcome(result.message ?: "布局导入已结束")
+                is ComponentImport.Result.Layout -> State.Outcome(result.message ?: app.getString(R.string.layout_import_finished))
                 is ComponentImport.Result.Natives ->
-                    State.Outcome("游戏原生库已导入", result.imported.replacements)
+                    State.Outcome(app.getString(R.string.native_libraries_imported), result.imported.replacements)
             }
         }
     }
 
     fun removeObsolete(outcome: State.Outcome) {
         if (current.value !== outcome) return
-        work("正在移除旧版原生库…") {
+        work(app.getString(R.string.removing_older_libraries)) {
             withContext(Dispatchers.IO) {
                 val packages = app.runtimeNativePackages()
                 outcome.replacements.map { it.obsolete.id }.distinct().forEach(packages::remove)
             }
-            State.Outcome("旧版原生库已移除")
+            State.Outcome(app.getString(R.string.older_libraries_removed))
         }
     }
 
@@ -105,7 +107,7 @@ internal class SharedComponentImport(
                 current.value = null
                 throw cancelled
             } catch (error: Exception) {
-                State.Outcome(error.message ?: "导入失败")
+                State.Outcome(error.message ?: app.getString(R.string.import_failed))
             }
         }
     }
@@ -118,7 +120,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
         null -> Unit
         is SharedComponentImport.State.Working -> AlertDialog(
             onDismissRequest = {},
-            title = { Text("导入组件") },
+            title = { Text(stringResource(R.string.import_component)) },
             text = { Text(request.message) },
             confirmButton = {},
         )
@@ -130,7 +132,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
             var name by rememberSaveable(candidate.uri.toString()) { mutableStateOf("JRE") }
             AlertDialog(
                 onDismissRequest = share::dismiss,
-                title = { Text(if (candidate.kinds.size == 1) "导入${kind.label}" else "选择导入类型") },
+                title = { Text(if (candidate.kinds.size == 1) stringResource(R.string.import_component_title, stringResource(kind.labelRes)) else stringResource(R.string.choose_import_type)) },
                 text = {
                     Column {
                         candidate.displayName?.takeIf { it.isNotBlank() }?.let { Text(it) }
@@ -138,7 +140,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
                             candidate.kinds.forEach { option ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     RadioButton(selected = kind == option, onClick = { kind = option })
-                                    Text(option.label)
+                                    Text(stringResource(option.labelRes))
                                 }
                             }
                         }
@@ -146,11 +148,11 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
                             ComponentImportKind.JRE -> OutlinedTextField(
                                 value = name,
                                 onValueChange = { name = it },
-                                label = { Text("JRE 名称") },
+                                label = { Text(stringResource(R.string.jre_name)) },
                                 singleLine = true,
                             )
-                            ComponentImportKind.VULKAN -> Text("识别为 ARM64 动态库，导入后可检测 Vulkan 兼容性。")
-                            ComponentImportKind.NATIVES -> Text("原生库会在游戏进程中运行，请确认文件来源。")
+                            ComponentImportKind.VULKAN -> Text(stringResource(R.string.driver_import_hint))
+                            ComponentImportKind.NATIVES -> Text(stringResource(R.string.native_library_warning))
                             ComponentImportKind.LAYOUT -> Unit
                         }
                     }
@@ -159,9 +161,9 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
                     TextButton(
                         enabled = kind != ComponentImportKind.JRE || (name.isNotBlank() && name.length <= 160),
                         onClick = { share.confirm(request, kind, name) },
-                    ) { Text("导入") }
+                    ) { Text(stringResource(R.string.import_label)) }
                 },
-                dismissButton = { TextButton(onClick = share::dismiss) { Text("取消") } },
+                dismissButton = { TextButton(onClick = share::dismiss) { Text(stringResource(R.string.cancel)) } },
             )
         }
         is SharedComponentImport.State.Outcome -> {
@@ -169,7 +171,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
                 AlertDialog(
                     onDismissRequest = share::dismiss,
                     text = { Text(request.message) },
-                    confirmButton = { TextButton(onClick = share::dismiss) { Text("确定") } },
+                    confirmButton = { TextButton(onClick = share::dismiss) { Text(stringResource(R.string.ok)) } },
                 )
             } else {
                 NativeReplacementDialog(
