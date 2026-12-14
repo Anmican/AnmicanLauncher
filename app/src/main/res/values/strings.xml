@@ -458,6 +458,7 @@
     <string name="base_game">Base game</string>
     <string name="no_readable_files_shared">No readable files shared</string>
     <string name="identifying_shared_file">Identifying shared file…</string>
+    <string name="skip_shared_file">Skip file</string>
     <string name="importing_component">Importing %1$s…</string>
     <string name="layout_import_finished">Layout import finished</string>
     <string name="native_libraries_imported">Native libraries imported</string>

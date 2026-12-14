@@ -9,6 +9,7 @@ package org.anmican.launcher.components.common.operation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,8 +66,8 @@ internal class ComponentController<D : ComponentDetails>(
         startTask: (() -> TaskHandle)? = null,
         probeId: String? = null,
         action: suspend ((String) -> Unit) -> String
-    ) {
-        if (!state.value.idle) return
+    ): Job? {
+        if (!state.value.idle) return null
         val task = startTask?.invoke()
         mutable.update {
             it.copy(
@@ -76,7 +77,7 @@ internal class ComponentController<D : ComponentDetails>(
                 operationMessage = null
             )
         }
-        scope.launch {
+        return scope.launch {
             try {
                 task?.update(label)
                 val message = withContext(Dispatchers.IO) {

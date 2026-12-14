@@ -125,9 +125,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                SharedComponentImportDialog(launcherVm.sharedComponentImport)
                 val risk = launcherRisk
-                if (risk != null) {
+                if (risk == null) {
+                    SharedComponentImportDialog(launcherVm.sharedComponentImport)
+                } else {
                     val prompt = launcherVm.driverRisk
                     AlertDialog(
                         onDismissRequest = { prompt.respond(risk, false) },

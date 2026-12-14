@@ -57,25 +57,41 @@ internal class SharedComponentImport(
     private val importer = ComponentImport(app)
     private val current = MutableStateFlow<State?>(null)
     val state = current.asStateFlow()
+    private val pending = ArrayDeque<Uri>()
 
     fun receive(intent: Intent) {
-        if (intent.action != Intent.ACTION_SEND || current.value is State.Working) return
-        val uri = runCatching {
-            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
-        }.getOrNull()
-        if (uri == null) {
-            current.value = State.Outcome(app.getString(R.string.no_readable_files_shared))
+        val allowMultiple = when (intent.action) {
+            Intent.ACTION_SEND -> false
+            Intent.ACTION_SEND_MULTIPLE -> true
+            else -> return
+        }
+        val streams = runCatching {
+            if (allowMultiple) {
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    .orEmpty().filterIsInstance<Uri>()
+            } else {
+                listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            }
+        }.getOrDefault(emptyList())
+        val uris = streams.ifEmpty {
+            intent.clipData?.let { clip ->
+                val count = if (allowMultiple) clip.itemCount else minOf(clip.itemCount, 1)
+                (0 until count).mapNotNull { clip.getItemAt(it).uri }
+            }.orEmpty()
+        }
+        if (uris.isEmpty()) {
+            if (current.value == null) current.value = State.Outcome(app.getString(R.string.no_readable_files_shared))
             return
         }
-        work(app.getString(R.string.identifying_shared_file)) { State.Confirm(importer.inspect(uri)) }
+        pending.addAll(uris.distinct())
+        if (current.value == null) next()
     }
 
     fun confirm(request: State.Confirm, kind: ComponentImportKind, name: String) {
         if (current.value !== request) return
         work(app.getString(R.string.importing_component, app.getString(kind.labelRes))) {
             when (val result = importer.install(request.candidate, kind, name, approveDriver)) {
-                ComponentImport.Result.Started -> null
+                ComponentImport.Result.ReportedByManager -> null
                 is ComponentImport.Result.Layout -> State.Outcome(result.message ?: app.getString(R.string.layout_import_finished))
                 is ComponentImport.Result.Natives ->
                     State.Outcome(app.getString(R.string.native_libraries_imported), result.imported.replacements)
@@ -95,13 +111,22 @@ internal class SharedComponentImport(
     }
 
     fun dismiss() {
-        if (current.value !is State.Working) current.value = null
+        if (current.value !is State.Working) next()
+    }
+
+    private fun next() {
+        val uri = pending.removeFirstOrNull()
+        if (uri == null) {
+            current.value = null
+        } else {
+            work(app.getString(R.string.identifying_shared_file)) { State.Confirm(importer.inspect(uri)) }
+        }
     }
 
     private fun work(message: String, action: suspend () -> State?) {
         current.value = State.Working(message)
         scope.launch {
-            current.value = try {
+            val result = try {
                 action()
             } catch (cancelled: CancellationException) {
                 current.value = null
@@ -109,6 +134,7 @@ internal class SharedComponentImport(
             } catch (error: Exception) {
                 State.Outcome(error.message ?: app.getString(R.string.import_failed))
             }
+            if (result == null) next() else current.value = result
         }
     }
 }
@@ -163,7 +189,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
                         onClick = { share.confirm(request, kind, name) },
                     ) { Text(stringResource(R.string.import_label)) }
                 },
-                dismissButton = { TextButton(onClick = share::dismiss) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = { TextButton(onClick = share::dismiss) { Text(stringResource(R.string.skip_shared_file)) } },
             )
         }
         is SharedComponentImport.State.Outcome -> {

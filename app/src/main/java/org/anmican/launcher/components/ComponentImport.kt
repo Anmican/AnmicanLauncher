@@ -11,7 +11,9 @@ import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
@@ -38,7 +40,7 @@ internal class ComponentImport(private val app: Application) {
     )
 
     sealed interface Result {
-        data object Started : Result
+        data object ReportedByManager : Result
         data class Layout(val message: String?) : Result
         data class Natives(val imported: RuntimeNativePackages.ImportResult) : Result
     }
@@ -73,22 +75,31 @@ internal class ComponentImport(private val app: Application) {
                 val jre = JreComponentManager.get(app)
                 val state = jre.state.first { !it.initializing }
                 check(state.idle) { state.initializationProblem ?: app.getString(R.string.jre_busy) }
-                jre.importArchive(uri, jreName)
-                Result.Started
+                awaitImport(jre.importArchive(uri, jreName), R.string.jre_busy)
             }
 
             ComponentImportKind.VULKAN -> {
                 val drivers = VulkanComponentManager.get(app)
                 val state = drivers.state.first { !it.initializing }
                 check(state.idle) { state.initializationProblem ?: app.getString(R.string.vulkan_busy) }
-                drivers.importDriver(uri, approveDriver)
-                Result.Started
+                awaitImport(drivers.importDriver(uri, approveDriver), R.string.vulkan_busy)
             }
 
             ComponentImportKind.NATIVES -> withContext(Dispatchers.IO) {
                 Result.Natives(open(uri).use(app.runtimeNativePackages()::importArchive))
             }
         }
+    }
+
+    private suspend fun awaitImport(job: Job?, @StringRes busyMessage: Int): Result {
+        checkNotNull(job) { app.getString(busyMessage) }
+        try {
+            job.join()
+        } catch (cancelled: CancellationException) {
+            job.cancel()
+            throw cancelled
+        }
+        return Result.ReportedByManager
     }
 
     private fun open(uri: Uri): InputStream =

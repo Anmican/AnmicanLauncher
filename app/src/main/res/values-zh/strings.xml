@@ -456,6 +456,7 @@
     <string name="base_game">游戏本体</string>
     <string name="no_readable_files_shared">分享内容中没有可读取的文件</string>
     <string name="identifying_shared_file">正在识别分享的文件…</string>
+    <string name="skip_shared_file">跳过文件</string>
     <string name="importing_component">正在导入%1$s…</string>
     <string name="layout_import_finished">布局导入已结束</string>
     <string name="native_libraries_imported">游戏原生库已导入</string>
