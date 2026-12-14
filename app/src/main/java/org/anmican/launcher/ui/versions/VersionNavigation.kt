@@ -121,15 +121,17 @@ internal fun EntryProviderScope<Destination>.versionEntries(
         }
     }
     entry<VersionRoute.ModDownloads> { route ->
-        InstanceModDestination(state, route.versionId) { instance, manager ->
-            ModDownloadsPage(instance, manager) { projectId ->
+        InstanceModDestination(state, route.versionId) { _, manager ->
+            ModDownloadsPage(manager) { projectId ->
                 onOpenPage(VersionRoute.ModDetail(route.versionId, ModDetailSource.Online(projectId)))
             }
         }
     }
     entry<VersionRoute.ModDetail> { route ->
-        InstanceModDestination(state, route.versionId) { instance, manager ->
-            ModDetailPage(instance, manager, route.source)
+        InstanceModDestination(state, route.versionId) { _, manager ->
+            ModDetailPage(manager, route.source) { projectId ->
+                onOpenPage(VersionRoute.ModDetail(route.versionId, ModDetailSource.Online(projectId)))
+            }
         }
     }
     entry<VersionRoute.Manage> { route ->

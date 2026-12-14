@@ -553,6 +553,27 @@ internal fun DownloadSourceSettings() {
                     }
                 }
             }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Modrinth 模组", Modifier.weight(1f).widthIn(min = 96.dp), style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(false, true).forEach { mirror ->
+                        FilterChip(
+                            selected = state.download.useMcim == mirror,
+                            onClick = {
+                                scope.launch {
+                                    Settings.updateData { it.copy(download = it.download.copy(useMcim = mirror)) }
+                                }
+                            },
+                            label = { Text(if (mirror) "MCIM 优先" else "官方") },
+                        )
+                    }
+                }
+            }
+            Text("MCIM 是第三方文件镜像，下载或校验失败时回退到官方源。", style = MaterialTheme.typography.bodySmall)
         }
         LanguageSettings()
         Spacer(Modifier.height(4.dp))

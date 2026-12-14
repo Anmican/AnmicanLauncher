@@ -23,18 +23,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.clickable
+import org.anmican.launcher.version.mods.ModDependency
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import org.anmican.launcher.download.formatByteCount
 import org.anmican.launcher.ui.Panel
-import org.anmican.launcher.ui.home.subtitle
-import org.anmican.launcher.version.InstalledInstance
 import org.anmican.launcher.version.mods.InstanceMods
 import org.anmican.launcher.version.mods.LocalMod
 import org.anmican.launcher.version.mods.ModTarget
@@ -48,17 +47,27 @@ private data class ResolvedMod(val project: ModrinthProject, val installed: Modr
 private data class CompatibleVersions(val target: ModTarget, val versions: List<ModVersion>)
 
 @Composable
-internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, source: ModDetailSource) {
+internal fun ModDetailPage(manager: InstanceMods, source: ModDetailSource, onOpenMod: (String) -> Unit) {
     val local = (source as? ModDetailSource.Local)?.let { LocalMod(it.filename) }
-    val scope = rememberCoroutineScope()
     var details by remember(manager, source) { mutableStateOf<Result<ResolvedMod?>?>(null) }
     var compatible by remember(manager, source) { mutableStateOf<Result<CompatibleVersions?>?>(null) }
     var detailRetry by remember { mutableIntStateOf(0) }
     var versionRetry by remember { mutableIntStateOf(0) }
-    var installation by remember { mutableStateOf<Job?>(null) }
-    var installingVersion by remember { mutableStateOf<ModVersion?>(null) }
-    var installError by remember { mutableStateOf<String?>(null) }
-    var installedVersion by remember { mutableStateOf<String?>(null) }
+    val installingVersion by manager.installing.collectAsState()
+    var pending by remember(source) { mutableStateOf<ModVersion?>(null) }
+    var installedIds by remember(manager) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(manager, installingVersion, compatible) {
+        val versions = compatible?.getOrNull()?.versions ?: return@LaunchedEffect
+        if (installingVersion == null) {
+            try {
+                installedIds = manager.installedIds(versions)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                installedIds = emptySet()
+            }
+        }
+    }
 
     LaunchedEffect(manager, source, detailRetry) {
         details = null
@@ -81,7 +90,7 @@ internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, s
     val resolved = details?.getOrNull()
     val project = resolved?.project
     val entry = if (project == null) null else rememberMcmodEntry(project)
-    val projectId = project?.id
+    val projectId = (source as? ModDetailSource.Online)?.projectId ?: project?.id
     LaunchedEffect(manager, projectId, versionRetry) {
         compatible = null
         if (projectId != null) {
@@ -97,22 +106,40 @@ internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, s
         }
     }
 
-    fun install(target: ModTarget, version: ModVersion) {
-        if (installingVersion != null) return
-        installingVersion = version
-        installError = null
-        installation = scope.launch {
-            try {
-                manager.install(target, version)
-                installedVersion = version.id
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                installError = failure.message ?: "无法安装此版本"
-            } finally {
-                installingVersion = null
-                installation = null
+    val available = compatible?.getOrNull()
+    var projects by remember(source) { mutableStateOf(emptyMap<String, ModrinthProject>()) }
+    LaunchedEffect(available) {
+        val dependencies = available?.versions.orEmpty().flatMap { it.dependencies }
+            .filter { it.type == "required" || it.type == "optional" }
+        try {
+            projects = Modrinth.dependencyProjects(dependencies)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Project IDs still link to the correct page if the names are unavailable.
+        }
+    }
+
+    pending?.let { version ->
+        if (project != null && available != null) {
+            fun start(includeRequired: Boolean) {
+                pending = null
+                manager.startInstall(available.target, version, project.title, includeRequired)
             }
+            AlertDialog(
+                onDismissRequest = { pending = null },
+                title = { Text("安装 ${project.title}") },
+                text = {
+                    val names = version.dependencies.filter { it.type == "required" }
+                        .joinToString("、") { it.label(projects) }
+                    Text("必需前置：$names。将递归下载缺少的必需前置，保留已启用的兼容版本。")
+                },
+                confirmButton = { TextButton(onClick = { start(true) }) { Text("连同前置安装") } },
+                dismissButton = {
+                    TextButton(onClick = { pending = null }) { Text("取消") }
+                    TextButton(onClick = { start(false) }) { Text("仅安装本体") }
+                },
+            )
         }
     }
 
@@ -123,22 +150,25 @@ internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, s
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
+            if (project != null || local != null) item {
                 Panel {
                     if (project != null) {
-                        val title = entry?.title?.takeIf { it.isNotBlank() } ?: project.title
-                        Text(title, style = MaterialTheme.typography.titleLarge)
-                        if (title != project.title) Text(project.title, style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ModIcon(project.title, project.iconUrl, size = 52.dp)
+                            ModTitle(project.title, entry?.title)
+                        }
                         if (project.description.isNotBlank()) Text(project.description)
                         ModWebsiteLinks(project, entry)
                     }
                     if (local != null) {
-                        Text(local.jarName, style = MaterialTheme.typography.titleSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (project == null) ModIcon(local.jarName, local = { manager.icon(local) })
+                            Text(local.jarName, style = MaterialTheme.typography.titleSmall)
+                        }
                         val status = if (local.enabled) "已启用" else "已停用"
                         val number = resolved?.installed?.number
                         Text(if (number == null) status else "$number · $status")
                     }
-                    Text("${instance.id} · ${instance.subtitle()}", style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -156,7 +186,6 @@ internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, s
             if (project != null) {
                 item { Text("兼容版本", style = MaterialTheme.typography.titleMedium) }
                 val versionError = compatible?.exceptionOrNull()
-                val available = compatible?.getOrNull()
                 if (available == null || available.versions.isEmpty()) item {
                     ModPageStatus(
                         "正在读取兼容版本…".takeIf { compatible == null },
@@ -169,15 +198,9 @@ internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, s
                     }
                 }
                 if (available != null && available.versions.isNotEmpty()) {
-                    if (local == null) item {
-                        Text(
-                            "安装前会通过 Modrinth 核对已有 JAR 的哈希，避免重复安装。",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        ModPageStatus(installingVersion?.let { "正在下载并校验 ${it.number}…" }, installError)
-                        if (installingVersion != null) {
-                            TextButton(onClick = { installation?.cancel() }) { Text("取消安装") }
-                        }
+                    if (installingVersion != null) item {
+                        Text("正在安装 ${installingVersion?.number}，可在任务列表查看进度或取消。",
+                            style = MaterialTheme.typography.bodySmall)
                     }
                     items(available.versions, key = { it.id }) { version ->
                         Panel {
@@ -198,14 +221,34 @@ internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, s
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                if (version.id == resolved.installed?.id || version.id == installedVersion) {
+                                if (version.id == resolved.installed?.id || version.id in installedIds) {
                                     Text("已安装", color = MaterialTheme.colorScheme.primary)
                                 } else if (local == null) {
                                     TextButton(
-                                        enabled = installingVersion == null && installedVersion == null,
-                                        onClick = { install(available.target, version) },
+                                        enabled = installingVersion == null,
+                                        onClick = {
+                                            if (version.dependencies.any { it.type == "required" }) pending = version
+                                            else manager.startInstall(available.target, version, project.title, false)
+                                        },
                                     ) { Text("安装") }
                                 }
+                            }
+                            val dependencies = version.dependencies.filter { it.type == "required" || it.type == "optional" }
+                            if (dependencies.none { it.type == "required" }) {
+                                Text("未声明必需前置", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            for (dependency in dependencies) {
+                                val id = dependency.projectId
+                                val prefix = if (dependency.type == "required") "必需前置" else "可选前置"
+                                val pin = dependency.versionId?.let { " · $it" }.orEmpty()
+                                val linked = id != null && id != project.id
+                                Text(
+                                    "$prefix · ${dependency.label(projects)}$pin",
+                                    modifier = if (linked) Modifier.clickable { onOpenMod(checkNotNull(id)) } else Modifier,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -214,3 +257,6 @@ internal fun ModDetailPage(instance: InstalledInstance, manager: InstanceMods, s
         }
     }
 }
+
+private fun ModDependency.label(projects: Map<String, ModrinthProject>): String =
+    projects[projectId]?.title ?: fileName ?: projectId ?: versionId ?: "未知项目"

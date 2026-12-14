@@ -6,6 +6,8 @@
 
 package org.anmican.launcher.version.mods
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -29,6 +31,7 @@ internal data class ModProject(
     val title: String,
     val author: String,
     val description: String,
+    @SerialName("icon_url") val iconUrl: String? = null,
 )
 
 @Serializable
@@ -37,6 +40,7 @@ internal data class ModrinthProject(
     val slug: String,
     val title: String,
     val description: String = "",
+    @SerialName("icon_url") val iconUrl: String? = null,
 ) {
     val url: String get() = "https://modrinth.com/mod/".toHttpUrl().newBuilder().addPathSegment(slug).build().toString()
 }
@@ -46,6 +50,14 @@ internal data class ModrinthFileMatch(
     @SerialName("project_id") val projectId: String,
     val id: String,
     @SerialName("version_number") val number: String,
+)
+
+@Serializable
+internal data class ModDependency(
+    @SerialName("dependency_type") val type: String,
+    @SerialName("project_id") val projectId: String? = null,
+    @SerialName("version_id") val versionId: String? = null,
+    @SerialName("file_name") val fileName: String? = null,
 )
 
 @Serializable
@@ -59,6 +71,7 @@ internal data class ModVersion(
     val loaders: List<String>,
     val environment: String = "unknown",
     val files: List<ModDownload>,
+    val dependencies: List<ModDependency> = emptyList(),
 ) {
     val jar: ModDownload?
         get() {
@@ -85,12 +98,28 @@ internal data class ModDownload(
     @SerialName("file_type") val fileType: String? = null,
 )
 
+internal data class ModQuery(val target: ModTarget, val text: String, val offset: Int)
+
+internal class ModSearchCache(private val fetch: suspend (ModQuery) -> ModSearchPage) {
+    private val pages = java.util.concurrent.ConcurrentHashMap<ModQuery, ModSearchPage>()
+    private val lock = Mutex()
+
+    operator fun get(key: ModQuery) = pages[key]
+
+    suspend fun load(key: ModQuery, refresh: Boolean = false): ModSearchPage = lock.withLock {
+        if (!refresh) pages[key]?.let { return it }
+        fetch(key).also { pages[key] = it }
+    }
+}
+
 internal object Modrinth {
     private val api = "https://api.modrinth.com/v2/".toHttpUrl()
     private val json = Json { ignoreUnknownKeys = true }
     const val pageSize = 20
 
-    suspend fun search(target: ModTarget, query: String, offset: Int): ModSearchPage =
+    val searches = ModSearchCache { (target, query, offset) -> search(target, query, offset) }
+
+    private suspend fun search(target: ModTarget, query: String, offset: Int): ModSearchPage =
         get("search") {
             addQueryParameter("query", query)
             addQueryParameter("index", if (query.isBlank()) "downloads" else "relevance")
@@ -117,6 +146,11 @@ internal object Modrinth {
             val request = request("version_files").post(body).build()
             read<Map<String, ModrinthFileMatch>>(request).entries
         }.associate { it.key to it.value }
+
+    suspend fun dependencyProjects(dependencies: List<ModDependency>): Map<String, ModrinthProject> =
+        dependencies.mapNotNull { it.projectId }.distinct().chunked(50).flatMap { ids ->
+            get<List<ModrinthProject>>("projects") { addQueryParameter("ids", json.encodeToString(ids)) }
+        }.associateBy { it.id }
 
     suspend fun project(id: String): ModrinthProject = get("project", id)
 

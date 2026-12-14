@@ -19,6 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import org.anmican.launcher.ui.PageHeader
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +64,7 @@ internal fun InstanceModsPage(
     onOpenMod: (LocalMod) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var files by remember(manager) { mutableStateOf<List<LocalMod>?>(null) }
+    var files by remember(manager) { mutableStateOf(manager.cachedFiles) }
     var busy by remember(manager) { mutableStateOf<String?>(null) }
     var error by remember(manager) { mutableStateOf<String?>(null) }
     var removing by remember(manager) { mutableStateOf<LocalMod?>(null) }
@@ -69,7 +76,6 @@ internal fun InstanceModsPage(
         scope.launch {
             try {
                 action()
-                files = manager.list()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -80,16 +86,57 @@ internal fun InstanceModsPage(
         }
     }
 
-    LaunchedEffect(manager) { update("正在读取实例模组…") }
+    val installing by manager.installing.collectAsState()
+    var refresh by remember { mutableStateOf(0) }
+    LaunchedEffect(manager, installing, refresh, busy) {
+        if (busy != null) return@LaunchedEffect
+        try {
+            files = manager.list()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            error = failure.message ?: "无法读取实例模组"
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { update("正在导入模组…") { manager.importJar(it) } }
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ModPageHeader("模组管理") {
-            IconButton(onClick = { update("正在读取实例模组…") }, enabled = busy == null) {
+        PageHeader(true, 160) { roomy ->
+            Text("模组管理", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(
+                if (roomy) "·  ${instance.id}  ·  ${instance.subtitle()}" else instance.id,
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(onClick = { error = null; refresh++ }, enabled = busy == null) {
                 Icon(painterResource(R.drawable.ic_refresh), "刷新模组")
             }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val padding = PaddingValues(horizontal = 14.dp)
+            if (instance.loaderName != null && instance.minecraftVersion != null) {
+                Button(
+                    onClick = onDownload, contentPadding = padding,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1BD96A), contentColor = Color(0xFF072A18),
+                    ),
+                ) {
+                    Icon(painterResource(R.drawable.ic_download_mod), null, Modifier.size(18.dp))
+                    Text("  Modrinth 下载")
+                }
+            }
+            OutlinedButton(
+                onClick = { picker.launch(arrayOf("*/*")) },
+                enabled = busy == null, contentPadding = padding,
+            ) {
+                Icon(painterResource(R.drawable.ic_import), null, Modifier.size(18.dp))
+                Text("  导入本地")
+            }
+        }
+        if (instance.loaderName == null || instance.minecraftVersion == null) {
+            Text("安装 Fabric 或 NeoForge 后即可在线下载模组。", style = MaterialTheme.typography.bodySmall)
         }
         ModPageStatus(busy, error)
         LazyColumn(
@@ -97,37 +144,16 @@ internal fun InstanceModsPage(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            item {
-                Panel {
-                    Text(instance.id, style = MaterialTheme.typography.titleMedium)
-                    Text(instance.subtitle(), style = MaterialTheme.typography.bodyMedium)
-                    if (instance.loaderName != null && instance.minecraftVersion != null) {
-                        Button(onClick = onDownload, enabled = busy == null, modifier = Modifier.fillMaxWidth()) {
-                            Text("从 Modrinth 下载")
-                        }
-                    } else {
-                        Text("安装 Fabric 或 NeoForge 后即可下载适用于该实例的模组。")
-                    }
-                    OutlinedButton(
-                        onClick = { picker.launch(arrayOf("*/*")) },
-                        enabled = busy == null,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("导入本地 JAR") }
-                }
-            }
             if (files?.isEmpty() == true) item { Text("此实例的 mods 文件夹中没有模组。") }
             items(files.orEmpty(), key = { it.filename }) { mod ->
                 Panel(
                     Modifier.clip(MaterialTheme.shapes.medium)
                         .clickable(enabled = busy == null, onClickLabel = "打开模组详情") { onOpenMod(mod) },
                 ) {
-                    Text(mod.jarName, style = MaterialTheme.typography.titleSmall)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (mod.enabled) "已启用" else "已停用",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ModIcon(mod.jarName, local = { manager.icon(mod) }, size = 36.dp)
+                        Text(mod.jarName, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Switch(
                             checked = mod.enabled,
                             enabled = busy == null,
