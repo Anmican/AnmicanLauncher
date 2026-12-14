@@ -20,8 +20,8 @@ android {
         applicationId = "org.anmican.launcher"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 2
+        versionName = "0.1"
 
         // 只支持 arm64
         ndk {
@@ -44,13 +44,11 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
         }
         create("dev") {
             initWith(getByName("debug"))
             matchingFallbacks += listOf("debug")
             applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
         }
         release {
             optimization {

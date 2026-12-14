@@ -406,7 +406,12 @@ private fun LauncherUpdateButton() {
     val handler = LocalUriHandler.current
     var checking by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<Int?>(null) }
-    Text(stringResource(R.string.launcher_version, BuildConfig.VERSION_NAME))
+    val displayVersion = when (BuildConfig.BUILD_TYPE) {
+        "dev" -> "${BuildConfig.VERSION_NAME} (Dev)"
+        "debug" -> "${BuildConfig.VERSION_NAME} (Debug)"
+        else -> BuildConfig.VERSION_NAME
+    }
+    Text(stringResource(R.string.launcher_version, displayVersion))
     TextButton(enabled = !checking, onClick = {
         checking = true
         status = null

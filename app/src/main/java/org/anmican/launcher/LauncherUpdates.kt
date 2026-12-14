@@ -18,7 +18,13 @@ import java.util.concurrent.TimeUnit
 internal object LauncherUpdates {
     private const val REPOSITORY = "Anmican/AnmicanLauncher"
     private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
-    private val versionPattern = Regex("""[0-9]+\.[0-9]+\.[0-9]+""")
+    private val versionPattern = Regex("""[0-9]+\.[0-9]+(?:\.[0-9]+)?""")
+
+    private fun parseVersion(version: String): List<Int> {
+        require(versionPattern.matches(version))
+        val parts = version.split('.').map(String::toInt)
+        return if (parts.size == 2) parts + 0 else parts
+    }
 
     suspend fun check(current: String): String? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -32,11 +38,8 @@ internal object LauncherUpdates {
 
     fun releaseUrl(current: String, body: String): String? {
         val tag = Json.parseToJsonElement(body).jsonObject.getValue("tag_name").jsonPrimitive.content
-        val latest = tag.removePrefix("v")
-        val baseVersion = current.removeSuffix("-debug")
-        require(versionPattern.matches(latest) && versionPattern.matches(baseVersion))
-        val installed = baseVersion.split('.').map(String::toInt)
-        val available = latest.split('.').map(String::toInt)
+        val installed = parseVersion(current)
+        val available = parseVersion(tag.removePrefix("v"))
         val index = installed.indices.firstOrNull { installed[it] != available[it] } ?: return null
         return if (available[index] > installed[index]) {
             "https://github.com/$REPOSITORY/releases/tag/$tag"
