@@ -24,7 +24,7 @@ Kotlin 源码位于 `src/main/java/org/anmican/launcher/`，可按下面的入�
 沉浸式横屏侧栏提供启动、版本、日志、设置。
 启动页展示当前账号、启动版本与 JRE，并提供启动按钮。通过「账号管理」可创建离线账号、在浏览器中登录 Microsoft 账号，以及选择或移除已添加的账号。版本页负责本地版本管理与单选启动版本，并提供「安装版本」入口。
 
-Microsoft 登录使用授权码和 PKCE。Entra 应用注册的「身份验证」中须为发布版包名 `org.anmican.launcher` 与调试版包名 `org.anmican.launcher.debug` 分别添加 Android 平台回调，签名哈希分别取自对应构建的签名证书。续期令牌由 Android Keystore 加密并保存在应用不参与备份的私有目录，启动游戏时仅传入当前的 Minecraft 会话。
+Microsoft 登录使用授权码和 PKCE。Entra 应用注册的「身份验证」中须为发布版包名 `org.anmican.launcher` 与主线版包名 `org.anmican.launcher.dev` 分别添加 Android 平台回调，签名哈希分别取自对应构建的签名证书（`debug` 构建使用 `org.anmican.launcher.debug` 与 AGP 默认调试签名）。续期令牌由 Android Keystore 加密并保存在应用不参与备份的私有目录，启动游戏时仅传入当前的 Minecraft 会话。
 安装版本子页面负责在线清单、下载源设置入口、待安装版本、名称和任务进度，保留独立 VersionInstallViewModel 与 VersionInstallUiState。
 每个本地版本提供“管理”入口，管理页显示 Minecraft 版本和目录，可改名、修复并一键打开版本文件夹。
 打开目录使用系统文件管理器支持的目录 document URI；没有支持的处理程序时显示错误与完整路径。
