@@ -19,7 +19,8 @@ import org.anmican.launcher.appString
  */
 enum class HashAlgorithm(val jcaName: String, val hexLength: Int) {
     SHA1("SHA-1", 40),
-    SHA256("SHA-256", 64);
+    SHA256("SHA-256", 64),
+    SHA512("SHA-512", 128);
 
     fun hexOf(bytes: ByteArray): String {
         val md = MessageDigest.getInstance(jcaName)

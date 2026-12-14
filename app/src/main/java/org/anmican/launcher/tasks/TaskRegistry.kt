@@ -36,6 +36,9 @@ class TaskRegistry(
         modal: TaskModal? = null,
     ): TaskHandle = register(title, details, TaskState.Running(), onCancel, modal)
 
+    fun startTemporary(title: String, onCancel: () -> Unit): TaskHandle =
+        register(title, null, TaskState.Running(), onCancel, null, temporary = true)
+
     fun requestConfirmation(
         title: String,
         details: TaskDetails?,
@@ -49,6 +52,7 @@ class TaskRegistry(
         state: TaskState,
         onCancel: (() -> Unit)?,
         modal: TaskModal?,
+        temporary: Boolean = false,
     ): TaskHandle = synchronized(lock) {
         require(title.isNotBlank())
         val id = TaskId(++nextId)
@@ -56,7 +60,7 @@ class TaskRegistry(
         mutable.value += TaskSnapshot(
             id, title, state, now(), onCancel != null, details = details, modalVisible = modal != null, modal = modal,
         )
-        TaskHandle(this, id)
+        TaskHandle(this, id, temporary)
     }
 
     internal fun beginRunning(id: TaskId, onCancel: (() -> Unit)?): Boolean = synchronized(lock) {
@@ -145,10 +149,14 @@ class TaskRegistry(
             }
         }
 
-    internal fun finish(id: TaskId, result: (Long) -> TaskState.Finished) = synchronized(lock) {
+    internal fun finish(id: TaskId, temporary: Boolean, result: (Long) -> TaskState.Finished) = synchronized(lock) {
         val current = mutable.value.firstOrNull { it.id == id } ?: return@synchronized
         if (current.finished) return@synchronized
         cancellations.remove(id)
+        if (temporary) {
+            mutable.value = mutable.value.filterNot { it.id == id }
+            return@synchronized
+        }
         val updated = mutable.value.filterNot { it.id == id } + current.copy(
             state = result(now()),
             cancellable = false,
@@ -211,7 +219,7 @@ class TaskRegistry(
     }
 }
 
-class TaskHandle internal constructor(private val registry: TaskRegistry, val id: TaskId) {
+class TaskHandle internal constructor(private val registry: TaskRegistry, val id: TaskId, private val temporary: Boolean = false) {
     fun beginRunning(onCancel: (() -> Unit)? = null): Boolean = registry.beginRunning(id, onCancel)
 
     fun update(message: String? = null, fraction: Float? = null, stage: String? = null) =
@@ -227,9 +235,9 @@ class TaskHandle internal constructor(private val registry: TaskRegistry, val id
         registry.resume(id, message, fraction)
 
     fun succeed(message: String = appString(R.string.done)) =
-        registry.finish(id) { TaskState.Succeeded(message, it) }
+        registry.finish(id, temporary) { TaskState.Succeeded(message, it) }
 
-    fun fail(message: String) = registry.finish(id) { TaskState.Failed(message, it) }
+    fun fail(message: String) = registry.finish(id, temporary) { TaskState.Failed(message, it) }
     fun cancelled(message: String = appString(R.string.canceled)) =
-        registry.finish(id) { TaskState.Cancelled(message, it) }
+        registry.finish(id, temporary) { TaskState.Cancelled(message, it) }
 }

@@ -73,6 +73,7 @@ internal fun ManageVersionPage(
     versionId: String,
     installationVm: VersionInstallViewModel,
     onSettings: (String) -> Unit,
+    onMods: (String) -> Unit,
     onOpenTasks: () -> Unit,
     onDeleted: () -> Unit,
 ) {
@@ -81,6 +82,7 @@ internal fun ManageVersionPage(
     VersionManagementPage(
         state, vm, managedName, installation, installationVm::cancelInstall, onOpenTasks,
         onSettings = { onSettings(managedName) },
+        onMods = { onMods(managedName) },
         onRenamed = { managedName = it },
         onDeleted = onDeleted,
     )
@@ -210,6 +212,7 @@ private fun VersionManagementPage(
     onCancel: () -> Unit,
     onOpenTasks: () -> Unit,
     onSettings: () -> Unit,
+    onMods: () -> Unit,
     onRenamed: (String) -> Unit,
     onDeleted: () -> Unit
 ) {
@@ -263,6 +266,7 @@ private fun VersionManagementPage(
                 first = true,
                 click = onSettings
             )
+            ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify, click = onMods)
             ManageAction(stringResource(R.string.open_version_folder), R.drawable.ic_folder, !state.busy && version != null) {
                 version?.let { vm.openVersionFolder(it.directory) }
             }

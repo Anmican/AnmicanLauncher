@@ -733,4 +733,5 @@
     <string name="launcher_up_to_date">You’re up to date.</string>
     <string name="release_open_failed">Could not open the release page. Check your default browser settings.</string>
     <string name="update_check_failed">Could not check for updates. Try again later.</string>
+    <string name="manage_mods">Manage mods</string>
 </resources>

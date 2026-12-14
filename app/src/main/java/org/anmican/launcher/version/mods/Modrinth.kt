@@ -1,0 +1,179 @@
+/*
+ * Copyright (c) 2026 Anmican
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package org.anmican.launcher.version.mods
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.anmican.launcher.download.DownloadEngine
+
+internal data class ModTarget(val minecraft: String, val loader: String)
+
+@Serializable
+internal data class ModSearchPage(
+    val hits: List<ModProject>,
+    @SerialName("total_hits") val total: Int,
+)
+
+@Serializable
+internal data class ModProject(
+    @SerialName("project_id") val id: String,
+    val title: String,
+    val author: String,
+    val description: String,
+    @SerialName("icon_url") val iconUrl: String? = null,
+)
+
+@Serializable
+internal data class ModrinthProject(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val description: String = "",
+    @SerialName("icon_url") val iconUrl: String? = null,
+) {
+    val url: String get() = "https://modrinth.com/mod/".toHttpUrl().newBuilder().addPathSegment(slug).build().toString()
+}
+
+@Serializable
+internal data class ModrinthFileMatch(
+    @SerialName("project_id") val projectId: String,
+    val id: String,
+    @SerialName("version_number") val number: String,
+)
+
+@Serializable
+internal data class ModDependency(
+    @SerialName("dependency_type") val type: String,
+    @SerialName("project_id") val projectId: String? = null,
+    @SerialName("version_id") val versionId: String? = null,
+    @SerialName("file_name") val fileName: String? = null,
+)
+
+@Serializable
+internal data class ModVersion(
+    val id: String,
+    @SerialName("project_id") val projectId: String,
+    @SerialName("version_number") val number: String,
+    @SerialName("version_type") val channel: String,
+    @SerialName("date_published") val published: String,
+    @SerialName("game_versions") val games: List<String>,
+    val loaders: List<String>,
+    val environment: String = "unknown",
+    val files: List<ModDownload>,
+    val dependencies: List<ModDependency> = emptyList(),
+) {
+    val jar: ModDownload?
+        get() {
+            val jars = files.filter {
+                (it.fileType == null || it.fileType == "unknown") && it.filename.endsWith(".jar", true)
+            }
+            return jars.firstOrNull { it.primary } ?: jars.firstOrNull()
+        }
+
+    fun supports(target: ModTarget) =
+        target.minecraft in games && target.loader in loaders &&
+            environment !in serverEnvironments && jar != null
+}
+
+private val serverEnvironments = setOf("server_only", "server_only_client_optional", "dedicated_server_only")
+
+@Serializable
+internal data class ModDownload(
+    val filename: String,
+    val url: String,
+    val size: Long,
+    val primary: Boolean,
+    val hashes: Map<String, String>,
+    @SerialName("file_type") val fileType: String? = null,
+)
+
+internal data class ModQuery(val target: ModTarget, val text: String, val offset: Int)
+
+internal class ModSearchCache(private val fetch: suspend (ModQuery) -> ModSearchPage) {
+    private val pages = java.util.concurrent.ConcurrentHashMap<ModQuery, ModSearchPage>()
+    private val lock = Mutex()
+
+    operator fun get(key: ModQuery) = pages[key]
+
+    suspend fun load(key: ModQuery, refresh: Boolean = false): ModSearchPage = lock.withLock {
+        if (!refresh) pages[key]?.let { return it }
+        fetch(key).also { pages[key] = it }
+    }
+}
+
+internal object Modrinth {
+    private val api = "https://api.modrinth.com/v2/".toHttpUrl()
+    private val json = Json { ignoreUnknownKeys = true }
+    const val pageSize = 20
+
+    val searches = ModSearchCache { (target, query, offset) -> search(target, query, offset) }
+
+    private suspend fun search(target: ModTarget, query: String, offset: Int): ModSearchPage =
+        get("search") {
+            addQueryParameter("query", query)
+            addQueryParameter("index", if (query.isBlank()) "downloads" else "relevance")
+            addQueryParameter("offset", offset.toString())
+            addQueryParameter("limit", pageSize.toString())
+            val facets = listOf(
+                listOf("project_type:mod"),
+                listOf("categories:${target.loader}"),
+                listOf("versions:${target.minecraft}"),
+            )
+            addQueryParameter("facets", json.encodeToString(facets))
+        }
+
+    suspend fun versions(target: ModTarget, project: String): List<ModVersion> =
+        get<List<ModVersion>>("project", project, "version") {
+            addQueryParameter("loaders", json.encodeToString(listOf(target.loader)))
+            addQueryParameter("game_versions", json.encodeToString(listOf(target.minecraft)))
+            addQueryParameter("include_changelog", "false")
+        }.filter { it.supports(target) }.sortedByDescending { it.published }
+
+    suspend fun identify(hashes: Set<String>): Map<String, ModrinthFileMatch> =
+        hashes.chunked(100).flatMap { batch ->
+            val body = json.encodeToString(HashQuery(batch, "sha1")).toRequestBody("application/json".toMediaType())
+            val request = request("version_files").post(body).build()
+            read<Map<String, ModrinthFileMatch>>(request).entries
+        }.associate { it.key to it.value }
+
+    suspend fun dependencyProjects(dependencies: List<ModDependency>): Map<String, ModrinthProject> =
+        dependencies.mapNotNull { it.projectId }.distinct().chunked(50).flatMap { ids ->
+            get<List<ModrinthProject>>("projects") { addQueryParameter("ids", json.encodeToString(ids)) }
+        }.associateBy { it.id }
+
+    suspend fun project(id: String): ModrinthProject = get("project", id)
+
+    @Serializable
+    private data class HashQuery(val hashes: List<String>, val algorithm: String)
+
+    private inline fun request(
+        vararg path: String,
+        query: okhttp3.HttpUrl.Builder.() -> Unit = {},
+    ): Request.Builder {
+        val url = api.newBuilder().apply {
+            path.forEach { addPathSegment(it) }
+            query()
+        }.build()
+        return Request.Builder().url(url)
+            .header("User-Agent", "Anmican/AnmicanLauncher (https://github.com/Anmican/AnmicanLauncher)")
+    }
+
+    private suspend inline fun <reified T> get(
+        vararg path: String,
+        query: okhttp3.HttpUrl.Builder.() -> Unit = {},
+    ): T = read(request(*path, query = query).build())
+
+    private suspend inline fun <reified T> read(request: Request): T =
+        json.decodeFromString(DownloadEngine.shared.fetchBytes(request).decodeToString())
+}

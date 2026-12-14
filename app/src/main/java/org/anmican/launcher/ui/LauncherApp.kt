@@ -232,7 +232,8 @@ private fun LauncherNavDisplay(
         val top = when (destination) {
             HomeRoute.Overview, HomeRoute.Accounts, VersionRoute.Overview,
             is org.anmican.launcher.ui.settings.SettingsRoute,
-            is VersionRoute.Manage, is VersionRoute.LaunchSettings -> 0.dp
+            is VersionRoute.Manage, is VersionRoute.LaunchSettings,
+            is VersionRoute.Mods, is VersionRoute.ModDownloads, is VersionRoute.ModDetail -> 0.dp
 
             else -> 54.dp
         }
