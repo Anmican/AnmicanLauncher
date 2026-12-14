@@ -206,6 +206,18 @@ class VersionInstallRepository private constructor(
 
     fun isOperatingOn(name: String): Boolean = updates.isOperatingOn(name)
 
+    /** Register before suspending, just like install and update tasks on the main thread. */
+    @androidx.annotation.MainThread
+    internal suspend fun <T> withInstanceOperation(vararg names: String, action: suspend () -> T): T {
+        check(names.none(::isOperatingOn)) { app.getString(R.string.instance_busy_try_again_later) }
+        mutableState.update { it.copy(managingInstances = it.managingInstances + names) }
+        try {
+            return action()
+        } finally {
+            mutableState.update { it.copy(managingInstances = it.managingInstances - names.toSet()) }
+        }
+    }
+
     fun install() {
         val snapshot = state.value
         if (!snapshot.canInstall || job?.isActive == true || isOperatingOn(snapshot.instanceName)) return

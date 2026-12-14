@@ -82,6 +82,7 @@ data class VersionInstallUiState(
     val loaderBuild: LoaderBuild? = null,
     val instanceName: String = "",
     val activeInstance: String? = null,
+    val managingInstances: Set<String> = emptySet(),
     val lastOperationInstance: String? = null,
     val operationRevision: Long = 0,
     val settingsReady: Boolean = false,
@@ -89,6 +90,9 @@ data class VersionInstallUiState(
     val downloadMessage: String? = null,
     val log: List<String> = emptyList(),
 ) {
+    internal fun isBusy(name: String) = activeInstance.equals(name, ignoreCase = true) ||
+        managingInstances.any { it.equals(name, ignoreCase = true) }
+
     val busy: Boolean get() = !settingsReady || task is VersionInstallTaskState.Installing
     val versionBusy: Boolean get() = busy || task is VersionInstallTaskState.LoadingVersions
     val canInstall: Boolean get() = !versionBusy && installTarget != null && (loader == null || loaderBuild != null)

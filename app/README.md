@@ -11,7 +11,7 @@ Kotlin 源码位于 `src/main/java/org/anmican/launcher/`，可按下面的入�
 | 页面切换与状态 | [MainActivity](src/main/java/org/anmican/launcher/ui/MainActivity.kt#L49) | [LauncherApp](src/main/java/org/anmican/launcher/ui/LauncherApp.kt#L43)、[LauncherViewModel](src/main/java/org/anmican/launcher/ui/LauncherViewModel.kt#L31) |
 | 本地版本管理 | [VersionsPage](src/main/java/org/anmican/launcher/ui/versions/VersionsPage.kt#L57) | [实例扫描与完整性检查](src/main/java/org/anmican/launcher/version/VersionInstance.kt) |
 | 安装与修复 | [VersionInstallRepository](src/main/java/org/anmican/launcher/install/VersionInstallRepository.kt#L91) | [VersionResources.prepare](src/main/java/org/anmican/launcher/version/VersionResources.kt) → [DownloadEngine](src/main/java/org/anmican/launcher/download/DownloadEngine.kt) → [FileTransfer](src/main/java/org/anmican/launcher/download/FileTransfer.kt) |
-| 游戏启动 | [LauncherViewModel.launchGame](src/main/java/org/anmican/launcher/ui/LauncherViewModel.kt#L218) | [GameActivity.main](src/main/java/org/anmican/launcher/game/GameActivity.kt#L79) → [GameSession](src/main/java/org/anmican/launcher/game/GameSession.kt) → [GameLauncher](src/main/java/org/anmican/launcher/game/GameLauncher.kt) |
+| 游戏启动 | [LauncherViewModel.launchGame](src/main/java/org/anmican/launcher/ui/LauncherViewModel.kt) | [GameLaunchPreparation](src/main/java/org/anmican/launcher/game/launch/GameLaunchPreparation.kt) → [GameActivity.start](src/main/java/org/anmican/launcher/game/GameActivity.kt) → [GameSession](src/main/java/org/anmican/launcher/game/GameSession.kt) |
 | 路径与配置 | [GameDirectory](src/main/java/org/anmican/launcher/version/GameDirectory.kt) | [Settings](src/main/java/org/anmican/launcher/Settings.kt#L73) |
 | 组件导入与检测 | [JreComponentManager](src/main/java/org/anmican/launcher/components/jre/JreComponentManager.kt) / [VulkanComponentManager](src/main/java/org/anmican/launcher/components/vulkan/VulkanComponentManager.kt) | [组件管理页](src/main/java/org/anmican/launcher/ui/settings/ComponentManagementLayout.kt)、[独立检测服务](src/main/java/org/anmican/launcher/components/common/probe/ComponentProbeService.kt) |
 
@@ -145,7 +145,7 @@ JRE、驱动和启动器配置仍保存在内部存储。需落盘的 JNI 库位
 
 - [VersionManager](src/main/java/org/anmican/launcher/version/VersionManager.kt) 按实例 ID 定位目录，负责创建、扫描、改名、删除及新版本安装入口。
 - [VersionInstance](src/main/java/org/anmican/launcher/version/VersionInstance.kt) 持有实例 ID、固定目录和版本 JSON，负责必要的元数据读取和保存，不组织下载任务。
-- [VersionResources](src/main/java/org/anmican/launcher/version/VersionResources.kt) 的 `prepare(instance)` 是主安装、手动修复和启动前校验的共同入口。它把文件清单转换为下载项，校验并补全客户端、库、资源索引和资源对象。`VersionOperation` 管理下载句柄、取消及元数据缓存，通过回调报告阶段和下载进度。
+- 安装和修复由 [VersionResources](src/main/java/org/anmican/launcher/version/files/VersionResources.kt) 准备资源。启动时由 [GameLaunchPreparation](src/main/java/org/anmican/launcher/game/launch/GameLaunchPreparation.kt) 合并原版和模组加载器的文件校验问题。
 - 资源索引按版本 JSON 的 `assetIndex.sha1` 保存为 `assets/indexes/<sha1>.json`，启动时将同一个哈希传给 `--assetIndex`。
 - [VersionJson](src/main/java/org/anmican/launcher/version/VersionJson.kt) 根据规则上下文解析参数，并按最后命中的规则把库放入通用组或 Linux 条件组。[VersionFileResolver](src/main/java/org/anmican/launcher/version/VersionFileResolver.kt) 处理 Linux 条件组中的 Android 原生组件替换，提供有序的 classpath 和资源文件清单。
 - [VersionManifest](src/main/java/org/anmican/launcher/version/VersionManifest.kt) 获取、解析和查找版本清单，集中管理版本支持范围及原版元数据校验。
@@ -200,8 +200,8 @@ classpath 分隔符固定为冒号，见 [LaunchPlan](src/main/java/org/anmican/
 原生库在此空间运行。GameActivity 重写 `SDLActivity.loadLibraries()`，在父类原生版本
 检查和 `SDL.setupJNI()` 之前将 SDL3 首次加载到 `anmican-game`，调用官方 `JNI_OnLoad`
 向 ART 注册 Java glue 的 native 方法。SDL 不在 App 空间另载副本，也不从 App 空间共享。
-游戏进程在初始化原生环境前重新核对启动请求指向的组件，并持有使用锁至会话结束。
-驱动探测和绑定成功后，会话线程准备 SDL，再调用 lib-jre 启动 JVM。
+启动器在准备阶段选择 JRE 和原生库、检查版本兼容性并生成 `GameRequest`。同一实例的启动准备、安装、更新和管理操作通过启动器内的任务状态避免冲突。游戏进程核对 JRE 和原生库，并持有组件文件使用锁至会话结束。
+驱动绑定成功后，会话线程准备 SDL，再调用 lib-jre 启动 JVM。
 `GameNativeRuntime.initializeForActivity` 创建游戏命名空间，链接系统库，
 从 APK 载入 NDK 的 `libc++_shared.so`，再加载 `libanmican_game_hooks.so`。
 hooks 使普通 `dlopen` 显式使用游戏空间，覆盖 LWJGL 从 JVM 生成代码发起的调用。

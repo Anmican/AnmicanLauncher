@@ -35,7 +35,6 @@ import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.tasks.TaskState
 import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.InstanceInstaller
-import org.anmican.launcher.version.acquireInstanceLock
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.InstallPhase
 import org.anmican.launcher.version.files.InstallSummary
@@ -221,13 +220,11 @@ internal class InstallTaskRunner(
         val preferences = Settings.data.first().version
         val root = GameDirectory.resolve(app, preferences.gameDirectory)
         root.prepare()
-        acquireInstanceLock(app.noBackupFilesDir.toPath(), name).use {
-            val manager = root.manager()
-            val directory = manager.instanceDir(name).toAbsolutePath().normalize()
-            check(expectedDirectory == null || directory == expectedDirectory) { app.getString(R.string.check_instance_folder) }
-            if (!newInstall || java.nio.file.Files.notExists(directory)) details.directory = directory
-            action(InstanceInstaller(manager, preferences))
-        }
+        val manager = root.manager()
+        val directory = manager.instanceDir(name).toAbsolutePath().normalize()
+        check(expectedDirectory == null || directory == expectedDirectory) { app.getString(R.string.check_instance_folder) }
+        if (!newInstall || java.nio.file.Files.notExists(directory)) details.directory = directory
+        action(InstanceInstaller(manager, preferences))
     }
 
     suspend fun performInstall(

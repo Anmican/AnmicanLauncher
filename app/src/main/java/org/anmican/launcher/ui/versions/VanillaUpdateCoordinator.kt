@@ -81,7 +81,7 @@ internal class VanillaUpdateCoordinator(
     }
 
     fun isOperatingOn(name: String): Boolean =
-        state.value.activeInstance?.equals(name, ignoreCase = true) == true ||
+        state.value.isBusy(name) ||
             runningUpdates.any { it.fileName.toString().equals(name, ignoreCase = true) }
 
     internal fun requestUpdateScan() = updateScanRequests.update { it + 1 }
@@ -110,10 +110,10 @@ internal class VanillaUpdateCoordinator(
             val details = VanillaUpdateTaskDetails(update)
             val modal = ComposeTaskModal { task, cancel, dismiss ->
                 if (task.state is TaskState.PendingConfirmation) {
-                    val activeInstance = state.collectAsState().value.activeInstance
+                    val operations = state.collectAsState().value
                     VanillaUpdateConfirmation(
                         update,
-                        canConfirm = !update.instanceId.equals(activeInstance, ignoreCase = true),
+                        canConfirm = !operations.isBusy(update.instanceId),
                         onConfirm = { confirmVanillaUpdate(task.id, details) },
                         onSkip = { dismissVanillaUpdate(task.id, details) },
                         onMinimize = dismiss,

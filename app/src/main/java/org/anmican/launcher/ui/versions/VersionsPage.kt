@@ -223,7 +223,7 @@ private fun VersionManagementPage(
                 editedName
             )
         }
-    val operating = installation.activeInstance?.equals(name, ignoreCase = true) == true
+    val operating = installation.isBusy(name)
     val canModify = !state.busy && !operating && !state.scanningInstalled && version != null
     org.anmican.launcher.ui.InstancePage(stringResource(R.string.manage_versions), name, rememberScrollState(), summary = {
         org.anmican.launcher.ui.Panel {
