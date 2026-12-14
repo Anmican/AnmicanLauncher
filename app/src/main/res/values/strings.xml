@@ -725,4 +725,10 @@
     <string name="wifi_restored_resuming_log">Unmetered network (Wi-Fi) restored; resuming download</string>
     <string name="wifi_restored_resuming">Wi-Fi restored, resuming download…</string>
     <string name="wifi_connected_new_connections_log">Connected to an unmetered network (Wi-Fi); new connections will switch automatically</string>
+    <string name="launcher_version">Current version %1$s</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="checking_updates">Checking for updates…</string>
+    <string name="launcher_up_to_date">You’re up to date.</string>
+    <string name="release_open_failed">Could not open the release page. Check your default browser settings.</string>
+    <string name="update_check_failed">Could not check for updates. Try again later.</string>
 </resources>

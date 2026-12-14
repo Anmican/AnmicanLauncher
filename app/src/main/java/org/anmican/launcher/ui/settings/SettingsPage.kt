@@ -66,6 +66,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.anmican.launcher.R
+import org.anmican.launcher.BuildConfig
+import org.anmican.launcher.LauncherUpdates
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalUriHandler
+import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
@@ -393,9 +398,46 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                 stringResource(R.string.minecraft_disclaimer),
                 style = MaterialTheme.typography.bodyMedium
             )
+            LauncherUpdateButton()
         }
         Spacer(Modifier.height(4.dp))
     }
+}
+
+@Composable
+private fun LauncherUpdateButton() {
+    val scope = rememberCoroutineScope()
+    val handler = LocalUriHandler.current
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<Int?>(null) }
+    Text(stringResource(R.string.launcher_version, BuildConfig.VERSION_NAME))
+    TextButton(enabled = !checking, onClick = {
+        checking = true
+        status = null
+        scope.launch {
+            try {
+                val url = LauncherUpdates.check(BuildConfig.VERSION_NAME)
+                if (url == null) {
+                    status = R.string.launcher_up_to_date
+                } else {
+                    try {
+                        handler.openUri(url)
+                    } catch (_: IllegalArgumentException) {
+                        status = R.string.release_open_failed
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                status = R.string.update_check_failed
+            } finally {
+                checking = false
+            }
+        }
+    }) {
+        Text(stringResource(if (checking) R.string.checking_updates else R.string.check_updates))
+    }
+    status?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable
