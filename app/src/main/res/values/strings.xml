@@ -707,4 +707,24 @@
     <string name="jre" translatable="false">JRE</string>
     <string name="component_in_use">This component is busy. Try again later.</string>
     <string name="duplicate_native_coordinates">Multiple native libraries were selected for the same artifact.</string>
+    <string name="download_network">Download network</string>
+    <string name="warn_on_metered_network">Warn before downloading on metered networks</string>
+    <string name="warn_on_metered_network_hint">Pause and confirm before installing or repairing games on cellular data or metered hotspots, and resume automatically when Wi-Fi returns.</string>
+    <string name="paused">Paused</string>
+    <string name="tasks_need_attention">Tasks need attention</string>
+    <string name="metered_network_title">Metered network detected</string>
+    <string name="metered_network_download_prompt">The task \"%1$s\" needs to download game files, but you are on cellular data or another metered network, which may use significant data.\n\nYou can wait for Wi-Fi to resume automatically, or continue downloading on the current metered network.</string>
+    <string name="wait_for_wifi">Wait for Wi-Fi</string>
+    <string name="continue_on_metered">Continue on metered</string>
+    <string name="metered_download_paused_log">Metered network detected; download paused awaiting confirmation</string>
+    <string name="metered_download_awaiting_confirmation">On a metered network, awaiting confirmation</string>
+    <string name="waiting_for_wifi_auto_resume">Waiting for Wi-Fi to resume automatically</string>
+    <string name="waiting_for_wifi_log">Download paused; waiting for Wi-Fi to resume automatically</string>
+    <string name="metered_download_allowed_log">Allowed this task to continue on a metered network</string>
+    <string name="continuing_on_metered">Continuing on metered network…</string>
+    <string name="metered_warning_disabled_log">Metered network download warning disabled; resuming download</string>
+    <string name="resuming_download">Resuming download…</string>
+    <string name="wifi_restored_resuming_log">Unmetered network (Wi-Fi) restored; resuming download</string>
+    <string name="wifi_restored_resuming">Wi-Fi restored, resuming download…</string>
+    <string name="wifi_connected_new_connections_log">Connected to an unmetered network (Wi-Fi); new connections will switch automatically</string>
 </resources>

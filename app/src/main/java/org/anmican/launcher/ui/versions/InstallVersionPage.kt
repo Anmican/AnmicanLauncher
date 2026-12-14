@@ -120,7 +120,7 @@ internal fun InstallVersionPage(
                     }
                 }
             }
-            VersionInstallStatus(state, vm::cancelInstall, onOpenTasks)
+            VersionInstallStatus(state, vm::cancelInstall, onOpenTasks, vm::continueActiveOnMetered)
             if (state.installTarget != null) {
                 Panel {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -263,7 +263,8 @@ private fun LoaderBuildPicker(state: VersionInstallUiState, vm: VersionInstallVi
 internal fun VersionInstallStatus(
     state: VersionInstallUiState,
     onCancel: () -> Unit,
-    onOpenTasks: () -> Unit
+    onOpenTasks: () -> Unit,
+    onContinueOnMetered: () -> Unit = {},
 ) {
     when (val task = state.task) {
         VersionInstallTaskState.LoadingVersions -> {
@@ -274,13 +275,19 @@ internal fun VersionInstallStatus(
         is VersionInstallTaskState.Installing -> {
             Text(task.description, style = MaterialTheme.typography.bodySmall)
             val fraction = task.fraction
-            if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (fraction != null) {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (!task.pausedForMetered) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             Text(stringResource(R.string.background_progress_hint), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (task.pausedForMetered) {
+                    TextButton(onClick = onContinueOnMetered) { Text(stringResource(R.string.continue_on_metered)) }
+                }
                 TextButton(onClick = onOpenTasks) { Text(stringResource(R.string.view_background_tasks)) }
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel_task)) }
             }

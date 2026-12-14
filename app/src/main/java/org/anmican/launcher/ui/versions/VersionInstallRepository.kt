@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.compose.runtime.collectAsState
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -28,8 +29,11 @@ import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
+import org.anmican.launcher.download.DownloadHandle
+import org.anmican.launcher.download.DownloadNetworkGuard
 import org.anmican.launcher.download.DownloadPhase
 import org.anmican.launcher.download.DownloadProgress
+import org.anmican.launcher.download.DownloadState
 import org.anmican.launcher.download.formatByteCount
 import org.anmican.launcher.download.formatTransferRate
 import org.anmican.launcher.settings.Settings
@@ -52,7 +56,12 @@ import org.anmican.launcher.version.metadata.VersionManifest
 sealed interface VersionInstallTaskState {
     data object Idle : VersionInstallTaskState
     data object LoadingVersions : VersionInstallTaskState
-    data class Installing(val phase: InstallPhase? = null, val progress: DownloadProgress? = null) :
+    data class Installing(
+        val phase: InstallPhase? = null,
+        val progress: DownloadProgress? = null,
+        val pausedForMetered: Boolean = false,
+        val pauseMessage: String? = null,
+    ) :
         VersionInstallTaskState {
         val fraction: Float?
             get() = progress?.let {
@@ -84,7 +93,12 @@ sealed interface VersionInstallTaskState {
                 return appString(R.string.downloading_files, value.done, value.total, bytes, speed)
             }
 
-        val description: String get() = detail?.let { "$stage · $it" } ?: stage
+        val description: String
+            get() = if (pausedForMetered) {
+                pauseMessage ?: appString(R.string.waiting_for_wifi_auto_resume)
+            } else {
+                detail?.let { "$stage · $it" } ?: stage
+            }
     }
 
     data class Failed(val message: String) : VersionInstallTaskState
@@ -160,11 +174,121 @@ class VersionInstallRepository private constructor(
     private val ignoredUpdates = mutableSetOf<Pair<String, String?>>()
     private val updateScanRequests = MutableStateFlow(0L)
     private var latestManifest: VersionManifest? = null
+    private val meteredControllers = ConcurrentHashMap<TaskId, MeteredDownloadController>()
+
+    private enum class MeteredPauseState { None, AwaitingDecision, WaitingForWifi }
+
+    private inner class MeteredDownloadController(
+        private val task: TaskHandle,
+        private val details: InstallTaskLog,
+        private val publishUi: Boolean,
+    ) : DownloadNetworkGuard {
+        @Volatile
+        var allowMetered = false
+            private set
+
+        @Volatile
+        var session: DownloadSession? = null
+
+        @Volatile
+        private var reopenedModalForMetered = false
+
+        private val mutablePauseState = MutableStateFlow(MeteredPauseState.None)
+        val pauseState = mutablePauseState.asStateFlow()
+
+        override suspend fun shouldPauseOnMetered(): Boolean =
+            !allowMetered && Settings.data.first().download.warnOnMeteredNetwork
+
+        override fun onPausedForMetered(handle: DownloadHandle) {
+            mutablePauseState.value = MeteredPauseState.AwaitingDecision
+            details.append(appString(R.string.metered_download_paused_log))
+            val prompt = appString(R.string.metered_download_awaiting_confirmation)
+            if (task.pause(message = prompt, reopenModal = true)) {
+                reopenedModalForMetered = true
+            }
+            updateUiPaused(paused = true, pauseMessage = prompt)
+        }
+
+        fun waitForWifi() {
+            if (mutablePauseState.value != MeteredPauseState.AwaitingDecision) return
+            mutablePauseState.value = MeteredPauseState.WaitingForWifi
+            reopenedModalForMetered = false
+            details.append(appString(R.string.waiting_for_wifi_log))
+            val waiting = appString(R.string.waiting_for_wifi_auto_resume)
+            task.pause(message = waiting, reopenModal = false)
+            tasks.minimizeModal(task.id)
+            updateUiPaused(paused = true, pauseMessage = waiting)
+        }
+
+        fun allowMeteredAndResume() {
+            allowMetered = true
+            if (mutablePauseState.value != MeteredPauseState.None) {
+                mutablePauseState.value = MeteredPauseState.None
+                val shouldMinimize = reopenedModalForMetered
+                reopenedModalForMetered = false
+                details.append(appString(R.string.metered_download_allowed_log))
+                task.resume(appString(R.string.continuing_on_metered))
+                if (shouldMinimize) tasks.minimizeModal(task.id)
+                updateUiPaused(paused = false, pauseMessage = null)
+                session?.resumeFromMeteredApproval()
+            }
+        }
+
+        fun resumeBecauseWarningDisabled() {
+            if (mutablePauseState.value == MeteredPauseState.None) return
+            mutablePauseState.value = MeteredPauseState.None
+            val shouldMinimize = reopenedModalForMetered
+            reopenedModalForMetered = false
+            details.append(appString(R.string.metered_warning_disabled_log))
+            task.resume(appString(R.string.resuming_download))
+            if (shouldMinimize) tasks.minimizeModal(task.id)
+            updateUiPaused(paused = false, pauseMessage = null)
+            session?.resumeFromMeteredApproval()
+        }
+
+        override fun onUnmeteredAvailable(handle: DownloadHandle, wasPausedForMetered: Boolean) {
+            if (wasPausedForMetered || mutablePauseState.value != MeteredPauseState.None) {
+                mutablePauseState.value = MeteredPauseState.None
+                val shouldMinimize = reopenedModalForMetered
+                reopenedModalForMetered = false
+                details.append(appString(R.string.wifi_restored_resuming_log))
+                task.resume(appString(R.string.wifi_restored_resuming))
+                if (shouldMinimize) tasks.minimizeModal(task.id)
+                updateUiPaused(paused = false, pauseMessage = null)
+            } else if (allowMetered) {
+                details.append(appString(R.string.wifi_connected_new_connections_log))
+            }
+        }
+
+        private fun updateUiPaused(paused: Boolean, pauseMessage: String?) {
+            if (!publishUi) return
+            mutableState.update { current ->
+                val installing = current.task as? VersionInstallTaskState.Installing ?: return@update current
+                current.copy(
+                    task = installing.copy(
+                        pausedForMetered = paused,
+                        pauseMessage = pauseMessage,
+                    )
+                )
+            }
+        }
+    }
 
     init {
         scope.launch {
             Settings.data.first()
             mutableState.update { it.copy(settingsReady = true) }
+        }
+        scope.launch {
+            Settings.data.map { it.download.warnOnMeteredNetwork }
+                .distinctUntilChanged()
+                .collect { warn ->
+                    if (!warn) {
+                        meteredControllers.values.toList().forEach {
+                            it.resumeBecauseWarningDisabled()
+                        }
+                    }
+                }
         }
         scope.launch {
             val directories = Settings.data.map { it.version.gameDirectory }.distinctUntilChanged()
@@ -197,6 +321,17 @@ class VersionInstallRepository private constructor(
 
     val taskHistory get() = tasks.tasks
     internal fun reopenModal(id: TaskId) = tasks.reopenModal(id)
+    internal fun canContinueOnMetered(id: TaskId): Boolean =
+        meteredControllers[id]?.pauseState?.value != null &&
+            meteredControllers[id]?.pauseState?.value != MeteredPauseState.None
+
+    internal fun continueOnMetered(id: TaskId) {
+        meteredControllers[id]?.allowMeteredAndResume()
+    }
+
+    fun continueActiveOnMetered() {
+        activeTask?.id?.let(::continueOnMetered)
+    }
 
     private fun log(message: String) {
         Log.i("AnmicanLauncher", message)
@@ -339,7 +474,7 @@ class VersionInstallRepository private constructor(
                         onMinimize = dismiss,
                     )
                 } else {
-                    InstallLogDialog(task, details.log, onCancel = cancel, dismiss = dismiss)
+                    InstallOrMeteredDialog(task, details.log, cancel, dismiss)
                 }
             }
             val task = tasks.requestConfirmation(
@@ -373,13 +508,18 @@ class VersionInstallRepository private constructor(
         }
         val cancellation = InstallCancellation()
         val task = pending.first
-        if (!task.beginRunning(cancellation::cancel)) return
+        val controller = MeteredDownloadController(task, details.log, publishUi = false)
+        meteredControllers[task.id] = controller
+        if (!task.beginRunning(cancellation::cancel)) {
+            meteredControllers.remove(task.id)
+            return
+        }
         pendingUpdates.remove(update.directory)
         runningUpdates.add(update.directory)
         task.update(stage = app.getString(R.string.preparing_task))
         val updateJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                performInstall(task, details.log, cancellation, app.getString(R.string.update_and_repair), publishUi = false) { operation ->
+                performInstall(task, details.log, cancellation, app.getString(R.string.update_and_repair), publishUi = false, controller = controller) { operation ->
                     withInstance(update.instanceId, details.log, update.directory) { installer ->
                         installer.updateVanillaAndRepair(update, operation)
                     }
@@ -391,6 +531,7 @@ class VersionInstallRepository private constructor(
             } catch (error: Exception) {
                 task.fail(details.log.failure(error.message ?: app.getString(R.string.update_failed)))
             } finally {
+                meteredControllers.remove(task.id)
                 cancellation.operation = null
                 cancellation.job = null
                 runningUpdates.remove(update.directory)
@@ -427,8 +568,8 @@ class VersionInstallRepository private constructor(
         val snapshot = state.value
         if (!snapshot.canInstall || job?.isActive == true || isOperatingOn(snapshot.instanceName)) return
         val target = snapshot.installTarget ?: return
-        beginOperation(snapshot.instanceName, app.getString(R.string.install)) { task, details, cancellation ->
-            performInstall(task, details, cancellation, app.getString(R.string.install)) { operation ->
+        beginOperation(snapshot.instanceName, app.getString(R.string.install)) { task, details, cancellation, controller ->
+            performInstall(task, details, cancellation, app.getString(R.string.install), controller = controller) { operation ->
                 withInstance(snapshot.instanceName, details, newInstall = true) { installer ->
                     installer.install(target, snapshot.instanceName, snapshot.loader, snapshot.loaderBuild?.version, operation)
                 }
@@ -439,8 +580,8 @@ class VersionInstallRepository private constructor(
     /** Repair uses the persisted instance metadata, just like pre-launch preparation. */
     fun repair(name: String, expectedDirectory: Path? = null): Boolean {
         if (state.value.versionBusy || job?.isActive == true || isOperatingOn(name)) return false
-        beginOperation(name, app.getString(R.string.repair)) { task, details, cancellation ->
-            performInstall(task, details, cancellation, app.getString(R.string.repair)) { operation ->
+        beginOperation(name, app.getString(R.string.repair)) { task, details, cancellation, controller ->
+            performInstall(task, details, cancellation, app.getString(R.string.repair), controller = controller) { operation ->
                 withInstance(name, details, expectedDirectory) { installer ->
                     installer.repair(name, operation)
                 }
@@ -452,7 +593,7 @@ class VersionInstallRepository private constructor(
     private fun beginOperation(
         name: String,
         verb: String,
-        action: suspend (TaskHandle, InstallTaskLog, InstallCancellation) -> Unit
+        action: suspend (TaskHandle, InstallTaskLog, InstallCancellation, MeteredDownloadController) -> Unit
     ) {
         mutableState.update {
             it.copy(
@@ -463,14 +604,16 @@ class VersionInstallRepository private constructor(
         val cancellation = InstallCancellation()
         val details = InstallTaskLog(name)
         val modal = ComposeTaskModal { task, cancel, dismiss ->
-            InstallLogDialog(task, details, onCancel = cancel, dismiss = dismiss)
+            InstallOrMeteredDialog(task, details, cancel, dismiss)
         }
         val task = tasks.start("$verb · $name", details, cancellation::cancel, modal)
+        val controller = MeteredDownloadController(task, details, publishUi = true)
+        meteredControllers[task.id] = controller
         activeTask = task
         task.update(stage = app.getString(R.string.preparing_task))
         val operationJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                action(task, details, cancellation)
+                action(task, details, cancellation, controller)
             } catch (cancelled: CancellationException) {
                 mutableState.update {
                     it.copy(
@@ -487,6 +630,7 @@ class VersionInstallRepository private constructor(
                 mutableState.update { it.copy(task = VersionInstallTaskState.Failed(reason)) }
                 task.fail(reason)
             } finally {
+                meteredControllers.remove(task.id)
                 cancellation.operation = null
                 cancellation.job = null
                 activeTask = null
@@ -502,6 +646,34 @@ class VersionInstallRepository private constructor(
         cancellation.job = operationJob
         job = operationJob
         operationJob.start()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun InstallOrMeteredDialog(
+        task: org.anmican.launcher.tasks.TaskSnapshot,
+        log: InstallTaskLog,
+        onCancel: () -> Unit,
+        onDismiss: () -> Unit,
+    ) {
+        val controller = meteredControllers[task.id]
+        val pauseState = controller?.pauseState?.collectAsState()?.value ?: MeteredPauseState.None
+        if (pauseState == MeteredPauseState.AwaitingDecision && task.state is TaskState.Paused) {
+            MeteredNetworkDownloadDialog(
+                taskTitle = task.title,
+                onWaitForWifi = { controller?.waitForWifi() },
+                onContinueOnMetered = { controller?.allowMeteredAndResume() },
+                onCancel = onCancel,
+            )
+        } else {
+            InstallLogDialog(
+                task = task,
+                log = log,
+                onCancel = onCancel,
+                dismiss = onDismiss,
+                pausedForMetered = task.state is TaskState.Paused && pauseState != MeteredPauseState.None,
+                onContinueOnMetered = controller?.let { { it.allowMeteredAndResume() } },
+            )
+        }
     }
 
     private suspend fun withInstance(
@@ -529,6 +701,7 @@ class VersionInstallRepository private constructor(
         cancellation: InstallCancellation,
         verb: String,
         publishUi: Boolean = true,
+        controller: MeteredDownloadController,
         action: suspend (DownloadSession) -> InstallSummary,
     ) {
         var phase: InstallPhase? = null
@@ -545,13 +718,35 @@ class VersionInstallRepository private constructor(
                 }
             },
             onDownloadProgress = { progress ->
-                val status = VersionInstallTaskState.Installing(phase, progress)
-                if (publishUi) mutableState.update { it.copy(task = status) }
-                task.update(status.detail, status.fraction)
+                val paused = progress.state == DownloadState.Paused ||
+                    controller.pauseState.value != MeteredPauseState.None
+                if (publishUi) {
+                    mutableState.update { current ->
+                        val prev = current.task as? VersionInstallTaskState.Installing
+                        current.copy(
+                            task = VersionInstallTaskState.Installing(
+                                phase = phase,
+                                progress = progress,
+                                pausedForMetered = paused,
+                                pauseMessage = if (paused) prev?.pauseMessage else null,
+                            )
+                        )
+                    }
+                }
+                if (!paused) {
+                    val status = VersionInstallTaskState.Installing(phase, progress)
+                    task.update(status.detail, status.fraction)
+                }
             },
+            networkGuard = controller,
         )
+        controller.session = operation
         cancellation.operation = operation
-        val result = action(operation)
+        val result = try {
+            action(operation)
+        } finally {
+            controller.session = null
+        }
         val message = when {
             result.cancelled -> app.getString(R.string.install_canceled)
             result.ok -> app.getString(R.string.operation_complete, details.instance, verb)

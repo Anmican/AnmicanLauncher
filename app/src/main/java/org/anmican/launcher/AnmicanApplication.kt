@@ -19,6 +19,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.ComponentSettings
 import org.anmican.launcher.components.jre.JreStorage
+import org.anmican.launcher.download.AndroidDownloadNetworkMonitor
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
@@ -36,6 +37,7 @@ class AnmicanApplication : Application() {
         }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val networkMonitor by lazy { AndroidDownloadNetworkMonitor(this) }
     internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
     internal val componentSettings by lazy { ComponentSettings(noBackupFilesDir) }
     override fun onCreate() {
@@ -52,6 +54,7 @@ class AnmicanApplication : Application() {
             DownloadEngine.shared.configureSources {
                 Settings.data.first().download
             }
+            DownloadEngine.shared.configureNetworkMonitor(networkMonitor)
             VersionInstallRepository.get(this)
             scope.launch {
                 manifestStore.loadCache()

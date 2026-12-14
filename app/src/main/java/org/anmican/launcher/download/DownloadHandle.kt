@@ -72,6 +72,10 @@ class DownloadHandle internal constructor(
 
     suspend fun awaitResult(): DownloadResult = result.await()
 
+    internal fun invokeOnCompletion(handler: () -> Unit) {
+        result.invokeOnCompletion { handler() }
+    }
+
     @Synchronized
     internal fun downloading(current: TransferAttempt, indices: List<Int>) {
         current.checkActive()

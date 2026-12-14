@@ -109,5 +109,16 @@ class SettingsSerializerTest : StringResourceTest() {
         assertEquals(DisplayTuning.DEFAULT_RENDER_SCALE, GameSettingsData(renderScale = Float.POSITIVE_INFINITY).effectiveRenderScale, 0.0001f)
     }
 
+    @Test fun warnOnMeteredNetworkDefaultsToTrueAndRoundTripsFalse() = runBlocking {
+        val legacy = read("""{"download":{"game":"DEFAULT","fabric":"DEFAULT","neoForge":"BMCLAPI"}}""")
+        assertTrue(legacy.download.warnOnMeteredNetwork)
+
+        val settings = SettingsData(download = legacy.download.copy(warnOnMeteredNetwork = false))
+        val output = ByteArrayOutputStream()
+        SettingsSerializer.writeTo(settings, output)
+        val restored = SettingsSerializer.readFrom(ByteArrayInputStream(output.toByteArray()))
+        assertFalse(restored.download.warnOnMeteredNetwork)
+    }
+
     private suspend fun read(json: String) = SettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
 }
