@@ -6,6 +6,9 @@
 
 package org.anmican.launcher.version.metadata
 
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,12 +17,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.download.ExpectedHash
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.utils.writeAtomically
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.Path
 
 class VersionManifestStore(
     cacheDir: Path,
@@ -72,12 +74,14 @@ class VersionManifestStore(
 
     private fun decode(bytes: ByteArray, sha1: String = Sha1.hex(bytes)): ManifestSlot.Ready {
         val manifest = VersionManifest.parse(bytes.decodeToString(throwOnInvalidSequence = true))
-        val versions = SupportedVersions.filter(checkNotNull(manifest.versions) { "版本清单缺少版本列表" })
+        val versions = SupportedVersions.filter((manifest.versions ?: throw InvalidState(R.string.version_list_missing_from_manifest)))
         for (entry in versions) {
-            check(!entry.url.isNullOrBlank()) { "版本清单缺少元数据 URL" }
-            ExpectedHash.sha1(checkNotNull(entry.sha1) { "版本清单缺少元数据 SHA-1" })
+            if (entry.url.isNullOrBlank())
+                throw InvalidState(R.string.metadata_url_missing_from_manifest)
+            ExpectedHash.sha1((entry.sha1 ?: throw InvalidState(R.string.metadata_sha1_missing_from_manifest)))
         }
-        check(versions.distinctBy { it.id }.size == versions.size) { "版本清单包含重复版本" }
+        if (versions.distinctBy { it.id }.size != versions.size)
+            throw InvalidState(R.string.duplicate_version_in_manifest)
         return ManifestSlot.Ready(sha1, manifest.copy(versions = versions))
     }
 }

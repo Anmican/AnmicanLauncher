@@ -25,7 +25,7 @@ class JreImageTest {
         for (relative in listOf("lib/modules", "lib/jvm.cfg", "conf/security/java.security")) {
             val home = fakeRuntime()
             Files.delete(home.resolve(relative))
-            val image = JreImage(home)
+            val image = testJreImage(home)
             assertTrue(image.inspect().problems.any { it.code == RuntimeProblem.Code.FILE_MISSING })
             kotlin.test.assertFailsWith<IllegalStateException> { image.requireValid() }
             Files.write(home.resolve(relative), byteArrayOf())
@@ -107,7 +107,7 @@ class JreImageTest {
     }
 
     private fun codes(home: Path, required: Int? = 25) =
-        JreImage(home).inspect(required).problems.map { it.code }
+        testJreImage(home).inspect(required).problems.map { it.code }
 
     private val deviceRelease = """
         IMPLEMENTOR="N/A"
@@ -174,7 +174,7 @@ class JreImageTest {
 
     @Test
     fun `体检通过：版本够新、架构对得上、libjvm 与 libjli 都在`() {
-        val report = JreImage(fakeRuntime()).inspect(25)
+        val report = testJreImage(fakeRuntime()).inspect(25)
 
         assertTrue(report.ok, report.toString())
         assertEquals(25, report.info?.majorVersion)
@@ -185,7 +185,7 @@ class JreImageTest {
     fun `版本太旧判不合格`() {
         val home = fakeRuntime(javaVersion = "21.0.5")
         assertEquals(listOf(RuntimeProblem.Code.VERSION_TOO_OLD), codes(home))
-        val report = JreImage(home).inspect(minimumJavaVersion = 25)
+        val report = testJreImage(home).inspect(minimumJavaVersion = 25)
         assertEquals(25, report.minimumJavaVersion)
         assertEquals(21, report.info?.majorVersion)
     }
@@ -193,13 +193,13 @@ class JreImageTest {
     @Test
     fun `版本更高可以用`() {
         val home = fakeRuntime(javaVersion = "26.0.1")
-        assertTrue(JreImage(home).inspect(25).ok)
+        assertTrue(testJreImage(home).inspect(25).ok)
     }
 
     @Test
     fun `不检查版本时就不判版本`() {
         val home = fakeRuntime(javaVersion = "25.0.5")
-        assertTrue(JreImage(home).inspect(null).ok)
+        assertTrue(testJreImage(home).inspect(null).ok)
     }
 
     @Test
@@ -222,7 +222,7 @@ class JreImageTest {
 
     @Test
     fun `缺 libjli 阻止正式启动`() {
-        val report = JreImage(fakeRuntime(withJli = false)).inspect(25)
+        val report = testJreImage(fakeRuntime(withJli = false)).inspect(25)
 
         assertFalse(report.ok, report.toString())
         assertTrue(report.problems.any { it.code == RuntimeProblem.Code.JLI_LIBRARY_MISSING })
@@ -231,7 +231,7 @@ class JreImageTest {
     @Test
     fun `缺推荐模块只提示，不判不合格`() {
         val home = fakeRuntime(modules = "java.base")
-        val report = JreImage(home).inspect(25)
+        val report = testJreImage(home).inspect(25)
 
         assertTrue(report.ok, report.toString())
         assertTrue(report.notes.any { it.contains("jdk.unsupported") }, report.notes.toString())
@@ -246,9 +246,11 @@ class JreImageTest {
     @Test
     fun `没有 release 的目录不是一份运行时`() {
         val dir = tempDir("anmican-not-a-runtime")
-        val report = JreImage(dir).inspect(null)
+        val report = testJreImage(dir).inspect(null)
 
         assertFalse(report.ok)
         assertEquals(listOf(RuntimeProblem.Code.RELEASE_MISSING), report.problems.map { it.code })
     }
 }
+
+private fun testJreImage(home: java.nio.file.Path) = JreImage(home) { id, args -> "$id: ${args.joinToString()}" }

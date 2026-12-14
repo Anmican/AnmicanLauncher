@@ -9,6 +9,8 @@ package org.anmican.launcher.ui.settings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.vulkan.KnownVulkanDrivers
 
 /** A confirmation belongs to one operation and one measured digest. */
@@ -23,7 +25,8 @@ internal class DriverRiskPrompt {
     suspend fun approveImport(identity: KnownVulkanDrivers.Identity): Boolean {
         if (identity.known) return true
         val pending = Request(identity)
-        check(mutableRequest.compareAndSet(null, pending)) { "已有驱动操作等待确认" }
+        if (!mutableRequest.compareAndSet(null, pending))
+            throw InvalidState(R.string.driver_confirmation_pending)
         return try {
             pending.decision.await()
         } finally {

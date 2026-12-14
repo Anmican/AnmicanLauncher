@@ -6,6 +6,9 @@
 
 package org.anmican.launcher.game.launch
 
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.game.MemoryPolicy
 import org.anmican.launcher.utils.DeviceMemory
 
@@ -51,14 +54,15 @@ object JvmMemory {
         val jvmXmx = if (manualXmxMb != null) {
             val manualLimit = manualLimitMb(limit, heap.thresholdMb)
             require(normalizeManual(manualXmxMb, manualLimit) == manualXmxMb) {
-                "手动最大堆须在 1024–$manualLimit MiB 内按 256 MiB 设置。"
+                appString(R.string.heap_range_hint, manualLimit)
             }
             require(manualXmxMb >= minimumXmx) {
-                "此版本要求最大堆至少为 $minimumXmx MiB，请调高手动设置。"
+                appString(R.string.heap_minimum_hint, minimumXmx)
             }
             manualXmxMb
         } else {
-            require(minimumXmx <= limit) { "此版本要求的最大堆下限 $minimumXmx MiB 超过设备总内存" }
+            if (minimumXmx > limit)
+                throw InvalidInput(R.string.heap_exceeds_device_memory, minimumXmx)
             heap.budgetMb?.let { recommend(minOf(it, limit), minimumXmx) }
                 ?: FALLBACK_XMX_MB.coerceIn(minimumXmx, limit)
         }
@@ -115,7 +119,7 @@ object JvmMemory {
     // PCL's vanilla allocation bands, applied after reserving space for Android and native code.
     fun recommend(budgetMb: Int, minimumMb: Int): Int {
         require(budgetMb >= minimumMb) {
-            "当前可用于 JVM 堆的内存约为 ${budgetMb} MiB，低于此版本所需的 ${minimumMb} MiB。请释放内存后重试。"
+            appString(R.string.insufficient_heap_memory, budgetMb, minimumMb)
         }
         var remaining = budgetMb.toDouble()
         var allocation = 0.0
@@ -139,7 +143,7 @@ object JvmMemory {
         val digits = if (multiplier == 1L) size else size.dropLast(1)
         val value = digits.toLongOrNull()
         require(value != null && value in 0..(Int.MAX_VALUE * BYTES_PER_MB / multiplier)) {
-            "版本的堆大小参数无效：$option"
+            appString(R.string.invalid_heap_argument, option)
         }
         return ((value * multiplier + BYTES_PER_MB - 1) / BYTES_PER_MB).toInt()
     }

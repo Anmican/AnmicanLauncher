@@ -6,57 +6,51 @@
 
 package org.anmican.launcher.components.jre
 
-import org.anmican.launcher.jre.JreArchive
-import org.anmican.launcher.jre.JreImage
-
 import android.content.res.AssetManager
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.components.common.storage.ComponentStorage
+import org.anmican.launcher.jre.JreArchive
+import org.anmican.launcher.jre.JreImage
+import org.anmican.launcher.resolveString
 
 internal class JreStorage(private val root: Path) {
     fun image(id: String): JreImage {
-        require(validId(id)) { "无效的 JRE 名称" }
-        return JreImage(root.resolve(id))
+        if (!validId(id)) throw InvalidInput(R.string.invalid_jre_name)
+        return JreImage(root.resolve(id), resolveString)
     }
 
-    fun installedIds(): List<String> = entries { path ->
-        val id = path.fileName.toString()
-        validId(id) && Files.isDirectory(path, NOFOLLOW_LINKS) &&
-                !Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)
-    }.sorted()
-
-    fun acquireForLaunch(image: JreImage, minimumJavaVersion: Int): AutoCloseable {
-        val lease = acquireUse(image)
-        try {
-            check(!Files.exists(image.home.resolve(".importing"))) { "JRE 导入未完成" }
+    fun checkForLaunch(id: String, minimumJavaVersion: Int) {
+        val image = image(id)
+        acquireUse(image).use {
+            check(!Files.exists(image.home.resolve(".importing"))) { appString(R.string.jre_import_incomplete) }
             image.requireLaunchable(minimumJavaVersion)
-            return lease
-        } catch (error: Throwable) {
-            runCatching { lease.close() }.exceptionOrNull()?.let(error::addSuppressed)
-            throw error
         }
     }
 
-    fun acquireUse(image: JreImage) = ComponentDirectoryStorage(image.home).acquireUse()
+    fun acquireUse(image: JreImage) = ComponentStorage(image.home).acquireUse()
 
-    fun remove(id: String) = ComponentDirectoryStorage(image(id).home).remove()
+    fun remove(id: String) = ComponentStorage(image(id).home).remove()
 
     fun bundledNames(assets: AssetManager): List<String> =
         bundledArchiveEntries(assets.list("jre")).keys.toList()
 
     fun installBundled(assets: AssetManager, name: String, id: String, progress: (String) -> Unit) {
-        val assetPath = requireNotNull(bundledArchiveEntries(assets.list("jre"))[name]) { "未找到此内置 JRE" }
+        val assetPath = requireNotNull(bundledArchiveEntries(assets.list("jre"))[name]) { appString(R.string.bundled_jre_not_found) }
         assets.open(assetPath).use { input ->
             importArchive(input, id, progress)
         }
     }
 
     fun importArchive(input: InputStream, id: String, progress: (String) -> Unit = {}): JreImage =
-        install(id) { JreArchive.unpackInto(input, it, progress) }
+        install(id) { JreArchive.unpackInto(input, it, resolveString, progress) }
 
     private fun install(id: String, populate: (Path) -> Unit): JreImage {
         val image = image(id)
@@ -64,8 +58,9 @@ internal class JreStorage(private val root: Path) {
             val name = path.fileName.toString()
             !name.startsWith('.') && !Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)
         }
-        check(occupied.none { it.equals(id, ignoreCase = true) }) { "名称已存在" }
-        ComponentDirectoryStorage(image.home).create(populate)
+        if (occupied.any { it.equals(id, ignoreCase = true) })
+            throw InvalidState(R.string.name_already_in_use)
+        ComponentStorage(image.home).createDirectory(populate)
         return image
     }
 

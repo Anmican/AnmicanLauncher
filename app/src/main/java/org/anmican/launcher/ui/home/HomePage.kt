@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,10 +54,10 @@ import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.jre.JreState
+import org.anmican.launcher.components.vulkan.VulkanState
 import org.anmican.launcher.ui.LaunchError
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.theme.success
-import org.anmican.launcher.components.vulkan.VulkanState
 
 @Composable
 internal fun HomePage(
@@ -107,25 +108,25 @@ internal fun HomePage(
     )
 
     val action = when {
-        state.launchProgress != null -> HomeAction("正在启动…")
-        state.busy -> HomeAction("正在准备…")
-        !storageAccess -> HomeAction("授权游戏目录", onStoragePermission)
-        state.scanningInstalled -> HomeAction("正在扫描版本…")
-        id == null -> HomeAction("选择版本", pick)
-        repair -> HomeAction("修复此版本", { onRepair(checkNotNull(id)) })
-        catalog == null -> HomeAction("正在读取账号…")
-        accountBusy -> HomeAction("正在处理账号…")
-        account == null -> HomeAction("选择账号", onAccounts)
-        !idle -> HomeAction("正在准备环境…")
-        !javaReady -> HomeAction("配置 Java", onJavaSettings)
-        !driverReady -> HomeAction("检测驱动", onVulkanSettings)
+        state.launchProgress != null -> HomeAction(stringResource(R.string.launching))
+        state.busy -> HomeAction(stringResource(R.string.preparing))
+        !storageAccess -> HomeAction(stringResource(R.string.grant_folder_access), onStoragePermission)
+        state.scanningInstalled -> HomeAction(stringResource(R.string.scanning_versions))
+        id == null -> HomeAction(stringResource(R.string.select_version), pick)
+        repair -> HomeAction(stringResource(R.string.repair_version), { onRepair(checkNotNull(id)) })
+        catalog == null -> HomeAction(stringResource(R.string.loading_accounts))
+        accountBusy -> HomeAction(stringResource(R.string.updating_account))
+        account == null -> HomeAction(stringResource(R.string.select_account), onAccounts)
+        !idle -> HomeAction(stringResource(R.string.preparing_environment))
+        !javaReady -> HomeAction(stringResource(R.string.set_up_java), onJavaSettings)
+        !driverReady -> HomeAction(stringResource(R.string.check_driver), onVulkanSettings)
         state.canLaunch(runtimesReady, true, accountBusy) -> HomeAction(
-            "启动游戏",
+            stringResource(R.string.launch),
             onLaunch,
             launch = true
         )
 
-        else -> HomeAction("正在准备…")
+        else -> HomeAction(stringResource(R.string.preparing))
     }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -181,7 +182,7 @@ internal fun HomePage(
                     )
                     AccountButton(catalog, Modifier.fillMaxWidth(), tight, onAccounts)
                     if (state.launchProgress != null) {
-                        Text(state.launchProgress, style = type.bodySmall)
+                        Text(stringResource(state.launchProgress), style = type.bodySmall)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {
                         val launchError = state.launchError
@@ -193,25 +194,25 @@ internal fun HomePage(
                             )
 
                             !storageAccess -> Triple(
-                                "需要文件访问权限才能读取游戏目录",
+                                stringResource(R.string.file_access_required),
                                 true,
                                 onStoragePermission,
                             )
 
                             idle && !javaReady -> Triple(
-                                jre.initializationProblem ?: "请选择可用的 Java 运行时",
+                                jre.initializationProblem ?: stringResource(R.string.select_a_working_java_runtime),
                                 true,
                                 { showEnvironmentDetails = true },
                             )
 
                             idle && !driverReady -> Triple(
-                                vulkan.initializationProblem ?: "请选择通过检测的 Vulkan 驱动",
+                                vulkan.initializationProblem ?: stringResource(R.string.select_a_verified_vulkan_driver),
                                 true,
                                 { showEnvironmentDetails = true },
                             )
 
                             else -> Triple(
-                                if (environmentReady) "环境就绪" else "环境详情",
+                                if (environmentReady) stringResource(R.string.ready_to_launch) else stringResource(R.string.environment_details),
                                 false,
                                 { showEnvironmentDetails = true },
                             )
@@ -304,15 +305,15 @@ internal fun HomePage(
                 title = { Text(launchError.summary) },
                 text = {
                     Text(
-                        "这个实例需要以下版本的原生库。使用不匹配的库可能导致游戏崩溃，请先导入适配 ZIP。\n\n" +
+                        stringResource(R.string.native_library_mismatch) +
                             launchError.requirements.joinToString("\n"),
                     )
                 },
                 confirmButton = { TextButton(onClick = {
                     showLaunchErrorDetails = false
                     onNativeSettings()
-                }) { Text("管理原生库") } },
-                dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text("关闭") } },
+                }) { Text(stringResource(R.string.manage_libraries)) } },
+                dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text(stringResource(R.string.close)) } },
             )
 
             null -> Unit
@@ -333,12 +334,13 @@ internal fun AccountButton(
     compact: Boolean,
     onAccounts: () -> Unit
 ) {
+    val accountLabel = stringResource(R.string.accounts)
     val account = catalog?.selected
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface(
         onClick = onAccounts,
-        modifier = modifier.semantics { contentDescription = "账号管理" },
+        modifier = modifier.semantics { contentDescription = accountLabel },
         shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainerLow
     ) {
@@ -352,7 +354,7 @@ internal fun AccountButton(
             if (account != null) PlayerAvatar(account, 28.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    account?.name ?: if (catalog == null) "正在读取账号…" else "选择账号",
+                    account?.name ?: if (catalog == null) stringResource(R.string.loading_accounts) else stringResource(R.string.select_account),
                     style = type.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 if (account != null) Text(

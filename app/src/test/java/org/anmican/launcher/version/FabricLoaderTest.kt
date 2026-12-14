@@ -9,6 +9,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.game.launch.ResolvedGameVersion
@@ -25,7 +26,7 @@ import org.anmican.launcher.version.metadata.VersionManifest
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
-class FabricLoaderTest {
+class FabricLoaderTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
     private fun resource(name: String) = javaClass.getResource("/version/$name")!!.readText()
     private fun json(text: String) = MinecraftJson.parseToJsonElement(text).jsonObject
@@ -167,6 +168,10 @@ class FabricLoaderTest {
         assertEquals("client.jar", instance.clientPath.fileName.toString())
         assertEquals(profile(), Files.readString(instance.directory.resolve(Fabric.configFileName)))
         assertEquals(VersionJsonMerge.merge(json(base()), json(profile())), instance.rawJson)
+        val splitPlan = testPlan(ResolvedGameVersion.forInstance(instance, temporary.root.toPath()))
+        assertEquals(1, splitPlan.gameArgs.count { it == "--fabric" })
+        assertTrue(splitPlan.gameArgs.indexOf("--fabric") < splitPlan.gameArgs.indexOf("--gameDir"))
+        assertEquals(1, splitPlan.jvmArgs.count { it.contains("FabricMcEmu") })
         assertNotNull(instances.installation(instance.instanceId))
         assertEquals(custom.resolve(instance.instanceId), instance.directory)
         assertTrue(VersionFileResolver.classpath(instance.files()).contains(instance.clientPath.toString()))

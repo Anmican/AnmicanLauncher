@@ -6,17 +6,19 @@
 
 package org.anmican.launcher.components
 
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.zip.ZipFile
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.R
 import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.components.layout.MAX_JSON_BYTES
 import org.anmican.launcher.components.layout.MAX_ZIP_BYTES
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.jre.JreArchive
 import org.anmican.vulkan.DriverBinary
-import java.io.InputStream
-import java.io.OutputStream
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.zip.ZipFile
 
 internal class ComponentImportDetector(
     private val cacheDirectory: Path,
@@ -32,6 +34,7 @@ internal class ComponentImportDetector(
             DriverBinary.matchesHeader(header) -> listOf(ComponentImportKind.VULKAN)
             JreArchive.matchesCompressionHeader(header) ->
                 if (JreArchive.hasTarHeader(input)) listOf(ComponentImportKind.JRE) else emptyList()
+
             else -> inspectJson(input)
         }
     }
@@ -72,7 +75,7 @@ internal class ComponentImportDetector(
 
     private fun isZip(header: ByteArray): Boolean =
         header.take(4) == listOf<Byte>(0x50, 0x4b, 3, 4) ||
-            header.take(4) == listOf<Byte>(0x50, 0x4b, 5, 6)
+                header.take(4) == listOf<Byte>(0x50, 0x4b, 5, 6)
 
     private fun InputStream.readPrefix(maximum: Int): ByteArray {
         val bytes = ByteArray(maximum)
@@ -92,7 +95,7 @@ internal class ComponentImportDetector(
             val read = read(buffer)
             if (read < 0) return total
             total += read
-            require(total <= maximum) { "ZIP 超过允许大小" }
+            if (total > maximum) throw InvalidInput(R.string.zip_exceeds_size_limit)
             output.write(buffer, 0, read)
         }
     }

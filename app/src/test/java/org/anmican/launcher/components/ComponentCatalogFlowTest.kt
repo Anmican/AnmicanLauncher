@@ -14,23 +14,22 @@ import kotlinx.coroutines.runBlocking
 import org.anmican.launcher.components.jre.JreSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
-import org.anmican.launcher.settings.SettingsData
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ComponentCatalogFlowTest {
     @Test fun readFailurePropagates() = runBlocking {
         val failure = java.io.IOException("failed")
-        val source = kotlinx.coroutines.flow.flow<SettingsData> { throw failure }
+        val source = kotlinx.coroutines.flow.flow<ComponentSettingsData> { throw failure }
         val result = runCatching { ComponentStore(source.map { it.jre }) {}.data.toList() }
         org.junit.Assert.assertSame(failure, result.exceptionOrNull())
     }
 
-    @Test fun catalogsIgnoreChangesToOtherSettings() = runBlocking {
-        fun snapshot(id: String): SettingsData {
+    @Test fun catalogsIgnoreChangesToOtherComponents() = runBlocking {
+        fun snapshot(id: String): ComponentSettingsData {
             val jre = ComponentRecord("j$id", id, JreDetails())
             val driver = ComponentRecord("v$id", id, VulkanDetails(VulkanSource.IMPORTED))
-            return SettingsData(
+            return ComponentSettingsData(
                 jre = JreSettingsData(listOf(jre), selectedId = jre.id),
                 vulkan = VulkanSettingsData(listOf(driver), selectedId = driver.id),
             )
@@ -39,7 +38,6 @@ class ComponentCatalogFlowTest {
         val b = snapshot("2")
         val results = flowOf(
             a,
-            a.copy(version = a.version.copy(selectedInstanceId = "other")),
             a.copy(jre = b.jre),
             b,
             b,

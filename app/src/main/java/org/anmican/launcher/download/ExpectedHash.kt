@@ -8,6 +8,8 @@ package org.anmican.launcher.download
 
 import java.io.File
 import java.security.MessageDigest
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 
 /**
  * 哈希算法。
@@ -48,7 +50,7 @@ enum class HashAlgorithm(val jcaName: String, val hexLength: Int) {
 data class ExpectedHash(val algorithm: HashAlgorithm, val hex: String) {
     init {
         require(hex.length == algorithm.hexLength && hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
-            "${algorithm.jcaName} 应当是 ${algorithm.hexLength} 个十六进制字符"
+            appString(R.string.must_contain_hexadecimal_digits, algorithm.jcaName, algorithm.hexLength)
         }
     }
 

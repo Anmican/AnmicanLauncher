@@ -46,6 +46,12 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        create("dev") {
+            initWith(getByName("debug"))
+            matchingFallbacks += listOf("debug")
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+        }
         release {
             optimization {
                 enable = true
@@ -61,6 +67,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
         prefab = true
     }
@@ -123,4 +130,13 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.zstd.jni)
+}
+
+// Existing diagnostic assertions use Chinese. LanguageTest also exercises English and fallback.
+tasks.withType<Test>().configureEach {
+    inputs.files("src/main/res", "../lib-jre/src/main/res", "../lib-vulkan/src/main/res")
+        .withPropertyName("testStringResources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("user.language", "zh")
+    systemProperty("user.country", "CN")
 }

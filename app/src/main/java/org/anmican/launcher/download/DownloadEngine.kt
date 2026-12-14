@@ -9,11 +9,14 @@ package org.anmican.launcher.download
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -37,16 +40,58 @@ class DownloadEngine(
     private val parallelism: Int = 32,
     attempts: Int = 3,
     @Volatile private var sourceSettings: suspend () -> DownloadSources? = { null },
+    networkMonitor: DownloadNetworkMonitor? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(parallelism)
-    private val transfer = FileTransfer(client, attempts)
+    private val networkGeneration = AtomicLong(0L)
+    private val transfer = FileTransfer(
+        client = client,
+        attempts = attempts,
+        networkGeneration = networkGeneration::get,
+        onStaleTransferComplete = { client.connectionPool.evictAll() },
+    )
+    private val networkLock = Any()
+    private var monitor: DownloadNetworkMonitor? = null
+    private var networkObserverJob: Job? = null
+    private val guardedHandles = ConcurrentHashMap<DownloadHandle, GuardedHandle>()
 
     // Fixed stripes keep the lock table bounded even for very large asset indexes.
     private val pathLocks = Array(256) { Mutex() }
 
+    init {
+        networkMonitor?.let(::configureNetworkMonitor)
+    }
+
     fun configureSources(provider: suspend () -> DownloadSources) {
         sourceSettings = provider
+    }
+
+    fun configureNetworkMonitor(monitor: DownloadNetworkMonitor) {
+        synchronized(networkLock) {
+            networkObserverJob?.cancel()
+            this.monitor = monitor
+            var lastType = monitor.current()
+            networkObserverJob = scope.launch {
+                monitor.state.collect { next ->
+                    if (next == lastType) return@collect
+                    lastType = next
+                    networkGeneration.incrementAndGet()
+                    when (next) {
+                        DownloadNetworkType.Unmetered -> {
+                            client.connectionPool.evictAll()
+                            guardedHandles.values.forEach { it.onUnmeteredAvailable() }
+                        }
+
+                        DownloadNetworkType.Metered -> {
+                            guardedHandles.values.forEach { it.onMeteredDetected() }
+                        }
+
+                        DownloadNetworkType.Offline -> Unit
+                    }
+                }
+            }
+        }
     }
 
     internal suspend fun fetchBytes(url: String): ByteArray {
@@ -75,7 +120,11 @@ class DownloadEngine(
         }
     }
 
-    fun submit(task: DownloadTask, log: (String) -> Unit = {}): DownloadHandle {
+    fun submit(
+        task: DownloadTask,
+        log: (String) -> Unit = {},
+        networkGuard: DownloadNetworkGuard? = null,
+    ): DownloadHandle {
         require(task.parallelism > 0)
         val items = task.items.map { item ->
             val destination = item.destination.toAbsolutePath().normalize()
@@ -89,8 +138,20 @@ class DownloadEngine(
             item.copy(destination = destination)
         }
         require(items.distinctBy { it.destination }.size == items.size) { "Duplicate download destination" }
-        return DownloadHandle(task.copy(items = items), scope, log, ::execute)
+        val handle = DownloadHandle(task.copy(items = items), scope, log, ::execute)
+        if (networkGuard != null) {
+            guardedHandles[handle] = GuardedHandle(handle, networkGuard)
+            handle.invokeOnCompletion { guardedHandles.remove(handle) }
+        }
+        return handle
     }
+
+    fun resumeFromMeteredApproval(handle: DownloadHandle) {
+        guardedHandles[handle]?.resumeFromUserApproval() ?: handle.resume()
+    }
+
+    private fun currentNetworkType(): DownloadNetworkType =
+        monitor?.current() ?: DownloadNetworkType.Unmetered
 
     private suspend fun execute(
         handle: DownloadHandle,
@@ -126,6 +187,9 @@ class DownloadEngine(
             if (pending.isEmpty()) return@coroutineScope
             val sources = sourceSettings()
             handle.downloading(attempt, pending)
+            if (guardedHandles[handle]?.pauseIfMeteredBeforeDownload() == true) {
+                return@coroutineScope
+            }
             runItems(task, attempt, pending.filter { handle.results[it] == null }) { index, item ->
                 // The path was unlocked between stages. Another handle may have filled it.
                 val check = transfer.check(item, attempt)
@@ -190,6 +254,63 @@ class DownloadEngine(
     private fun lockFor(path: Path): Mutex {
         val key = path.parent.toFile().canonicalFile.toPath().resolve(path.fileName)
         return pathLocks[Math.floorMod(key.hashCode(), pathLocks.size)]
+    }
+
+    private inner class GuardedHandle(
+        private val handle: DownloadHandle,
+        private val guard: DownloadNetworkGuard,
+    ) {
+        private var pausedForMetered = false
+
+        suspend fun pauseIfMeteredBeforeDownload(): Boolean {
+            if (currentNetworkType() != DownloadNetworkType.Metered) return false
+            if (!guard.shouldPauseOnMetered()) return false
+            synchronized(this) {
+                if (currentNetworkType() != DownloadNetworkType.Metered) return false
+                if (handle.progress.value.state != DownloadState.Running) return false
+                pausedForMetered = true
+                handle.pause()
+                guard.onPausedForMetered(handle)
+                return true
+            }
+        }
+
+        suspend fun onMeteredDetected() {
+            val progress = handle.progress.value
+            if (progress.state != DownloadState.Running || progress.phase != DownloadPhase.Downloading) return
+            if (!guard.shouldPauseOnMetered()) return
+            synchronized(this) {
+                val current = handle.progress.value
+                if (currentNetworkType() != DownloadNetworkType.Metered) return
+                if (current.state != DownloadState.Running || current.phase != DownloadPhase.Downloading || pausedForMetered) {
+                    return
+                }
+                pausedForMetered = true
+                handle.pause()
+                guard.onPausedForMetered(handle)
+            }
+        }
+
+        fun onUnmeteredAvailable() {
+            synchronized(this) {
+                val wasPaused = pausedForMetered
+                pausedForMetered = false
+                val shouldNotify = wasPaused || handle.progress.value.state == DownloadState.Running
+                if (wasPaused && handle.progress.value.state == DownloadState.Paused) {
+                    handle.resume()
+                }
+                if (shouldNotify) {
+                    guard.onUnmeteredAvailable(handle, wasPaused)
+                }
+            }
+        }
+
+        fun resumeFromUserApproval() {
+            synchronized(this) {
+                pausedForMetered = false
+                handle.resume()
+            }
+        }
     }
 
     companion object {

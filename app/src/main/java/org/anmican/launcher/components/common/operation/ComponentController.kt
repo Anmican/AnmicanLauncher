@@ -15,12 +15,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.storage.ComponentStore
-import org.anmican.launcher.tasks.TaskRegistry
+import org.anmican.launcher.tasks.TaskHandle
 
-/** Keeps catalog and task status observable across Activity recreation. */
-internal class ComponentTasks<D : ComponentDetails>(private val store: ComponentStore<D>, environment: String, private val tasks: TaskRegistry) {
+/** Observes the component catalog and runs one management operation at a time. */
+internal class ComponentController<D : ComponentDetails>(
+    private val store: ComponentStore<D>,
+    environment: String,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(ComponentState<D>(environment = environment))
     val state = mutable.asStateFlow()
@@ -44,7 +49,7 @@ internal class ComponentTasks<D : ComponentDetails>(private val store: Component
                 mutable.update {
                     it.copy(
                         loaded = false, initializing = false,
-                        initializationProblem = error.message ?: "组件初始化失败",
+                        initializationProblem = error.message ?: appString(R.string.component_initialization_failed),
                     )
                 }
             }
@@ -57,16 +62,23 @@ internal class ComponentTasks<D : ComponentDetails>(private val store: Component
 
     fun run(
         label: String,
-        backgroundTitle: String? = null,
+        startTask: (() -> TaskHandle)? = null,
         probeId: String? = null,
         action: suspend ((String) -> Unit) -> String
     ) {
-        if (!state.value.loaded || state.value.busy) return
-        mutable.update { it.copy(operating = true, progress = label, probeId = probeId, operationMessage = null) }
-        val task = backgroundTitle?.let { tasks.start(it) }
-        task?.update(label)
+        if (!state.value.idle) return
+        val task = startTask?.invoke()
+        mutable.update {
+            it.copy(
+                operating = true,
+                progress = label,
+                probeId = probeId,
+                operationMessage = null
+            )
+        }
         scope.launch {
             try {
+                task?.update(label)
                 val message = withContext(Dispatchers.IO) {
                     action { step ->
                         mutable.update { it.copy(progress = step) }
@@ -79,9 +91,9 @@ internal class ComponentTasks<D : ComponentDetails>(private val store: Component
                 task?.cancelled()
                 throw cancelled
             } catch (error: Exception) {
-                val message = error.message ?: "操作失败"
+                val message = error.message ?: appString(R.string.operation_failed)
                 if (task != null) task.fail(message)
-                else mutable.update { it.copy(operationMessage = "操作失败：$message") }
+                else mutable.update { it.copy(operationMessage = appString(R.string.operation_failed_with_reason, message)) }
             } finally {
                 mutable.update { it.copy(operating = false, progress = null) }
             }

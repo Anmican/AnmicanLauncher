@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.build
 
+import com.android.build.api.dsl.ApkSigningConfig
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -20,7 +21,7 @@ import java.io.File
 import java.util.Base64
 import java.util.Properties
 
-class ReleaseSigningPlugin : Plugin<Project> {
+class SigningPlugin : Plugin<Project> {
     override fun apply(project: Project) = with(project) {
         fun loadProperties(fileName: String): Properties {
             val propsFile = layout.projectDirectory.file(fileName)
@@ -63,66 +64,86 @@ class ReleaseSigningPlugin : Plugin<Project> {
             else -> null
         }
         val requireReleaseSigning =
-            tasks.register("requireReleaseSigning", RequireReleaseSigningTask::class.java) {
+            tasks.register("requireReleaseSigning", RequireSigningTask::class.java) {
                 failureMessage.set(signingError)
             }
 
-        val debugSigning = loadProperties("debug-keystore.properties")
-        val decodedDebugKeystore =
-            decodeBase64Keystore("DEBUG_KEYSTORE_BASE64", "debug-signing/debug.keystore")
-        val debugStore: File? = decodedDebugKeystore
+        val decodedDevKeystore = decodeBase64Keystore("DEBUG_KEYSTORE_BASE64", "dev-signing/debug.keystore")
+        val devStore: File? = decodedDevKeystore
             ?: envValue("DEBUG_KEYSTORE_FILE")?.let { file(it) }
-            ?: debugSigning.propValue("storeFile")?.let { file(it) }
-        val debugStorePassword = envValue("DEBUG_KEYSTORE_STORE_PASSWORD")
-            ?: debugSigning.propValue("storePassword")
+            ?: signing.propValue("debugStoreFile")?.let { file(it) }
+        val devStorePassword = envValue("DEBUG_KEYSTORE_STORE_PASSWORD")
+            ?: signing.propValue("debugStorePassword")
             ?: "android"
-        val debugAlias = envValue("DEBUG_KEYSTORE_KEY_ALIAS")
-            ?: debugSigning.propValue("keyAlias")
+        val devAlias = envValue("DEBUG_KEYSTORE_KEY_ALIAS")
+            ?: signing.propValue("debugKeyAlias")
             ?: "androiddebugkey"
-        val debugKeyPassword = envValue("DEBUG_KEYSTORE_KEY_PASSWORD")
-            ?: debugSigning.propValue("keyPassword")
-            ?: debugStorePassword
-        val debugStoreType = envValue("DEBUG_KEYSTORE_STORE_TYPE")
-            ?: debugSigning.propValue("storeType")
-        val hasCustomDebugSigning = debugStore != null && debugStore.isFile
+        val devKeyPassword = envValue("DEBUG_KEYSTORE_KEY_PASSWORD")
+            ?: signing.propValue("debugKeyPassword")
+            ?: devStorePassword
+        val devStoreType = envValue("DEBUG_KEYSTORE_STORE_TYPE")
+            ?: signing.propValue("debugStoreType")
+        val devSigningError = when {
+            devStore == null ->
+                "Dev signing requires DEBUG_KEYSTORE_BASE64 (or DEBUG_KEYSTORE_FILE) environment variable, or debugStoreFile in keystore.properties."
+
+            !devStore.isFile -> "The Dev signing keystore does not exist: ${devStore.absolutePath}"
+            else -> null
+        }
+        val requireDevSigning =
+            tasks.register("requireDevSigning", RequireSigningTask::class.java) {
+                failureMessage.set(devSigningError)
+            }
 
         val app = project(":app")
         app.pluginManager.withPlugin("com.android.application") {
-            if (signingError == null || hasCustomDebugSigning) {
-                val components =
-                    app.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
-                components.finalizeDsl { android ->
-                    if (signingError == null) {
-                        val release = android.signingConfigs.create("release") {
-                            storeFile = store
-                            storePassword = releaseStorePassword
-                            keyAlias = alias
-                            keyPassword = releaseKeyPassword
-                            storeType = releaseStoreType
-                        }
-                        android.buildTypes.getByName("release").signingConfig = release
+            val components =
+                app.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+            components.finalizeDsl { android ->
+                if (signingError == null) {
+                    val release = android.signingConfigs.create("release") {
+                        useV3Only()
+                        storeFile = store
+                        storePassword = releaseStorePassword
+                        keyAlias = alias
+                        keyPassword = releaseKeyPassword
+                        releaseStoreType?.let { storeType = it }
                     }
-                    if (hasCustomDebugSigning) {
-                        val customDebug = android.signingConfigs.create("customDebug") {
-                            storeFile = debugStore
-                            storePassword = debugStorePassword
-                            keyAlias = debugAlias
-                            keyPassword = debugKeyPassword
-                            storeType = debugStoreType
-                        }
-                        android.buildTypes.getByName("debug").signingConfig = customDebug
+                    android.buildTypes.getByName("release").signingConfig = release
+                }
+                if (devSigningError == null) {
+                    val dev = android.signingConfigs.create("dev") {
+                        useV3Only()
+                        storeFile = devStore
+                        storePassword = devStorePassword
+                        keyAlias = devAlias
+                        keyPassword = devKeyPassword
+                        devStoreType?.let { storeType = it }
                     }
+                    android.buildTypes.getByName("dev").signingConfig = dev
+                }
+                android.signingConfigs.named("debug").configure {
+                    useV3Only()
                 }
             }
             app.tasks.matching { it.name == "packageRelease" }.configureEach {
                 dependsOn(requireReleaseSigning)
             }
+            app.tasks.matching { it.name == "packageDev" }.configureEach {
+                dependsOn(requireDevSigning)
+            }
         }
     }
 }
 
+private fun ApkSigningConfig.useV3Only() {
+    enableV1Signing = false
+    enableV2Signing = false
+    enableV3Signing = true
+}
+
 @DisableCachingByDefault(because = "Validates signing configuration without producing outputs")
-abstract class RequireReleaseSigningTask : DefaultTask() {
+abstract class RequireSigningTask : DefaultTask() {
     @get:Input
     @get:Optional
     abstract val failureMessage: Property<String>

@@ -20,6 +20,7 @@ import android.os.Process
 import android.util.Log
 import androidx.core.os.BundleCompat
 import kotlinx.serialization.json.JsonObject
+import org.anmican.launcher.R
 
 internal interface ProbeRequest : Parcelable {
     fun execute(context: Context): JsonObject
@@ -38,7 +39,7 @@ internal class ComponentProbeService : Service() {
             val reply = message.replyTo
             Thread({
                 val response = runCatching { probe(args).toString() }
-                    .onFailure { Log.e("ComponentProbe", "组件检测失败", it) }
+                    .onFailure { Log.e("ComponentProbe", getString(R.string.probe_failure), it) }
                     .getOrNull()
                 val data = Bundle().apply {
                     if (response != null) putString(REPLY, response)
@@ -46,7 +47,7 @@ internal class ComponentProbeService : Service() {
                 runCatching {
                     reply.send(
                         Message.obtain().apply { what = RESULT; this.data = data })
-                }.onFailure { Log.e("ComponentProbe", "无法发送检测结果", it) }
+                }.onFailure { Log.e("ComponentProbe", getString(R.string.probe_send_failed), it) }
             }, "component-probe").start()
         }
         true

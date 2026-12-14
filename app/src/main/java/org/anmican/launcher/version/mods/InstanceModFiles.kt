@@ -11,7 +11,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.zip.ZipFile
-import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
+import org.anmican.launcher.components.common.storage.deleteTree
 
 internal data class LocalMod(val filename: String) {
     val enabled: Boolean get() = !filename.endsWith(".disabled", true)
@@ -95,7 +95,7 @@ internal class InstanceModFiles(private val instanceDirectory: Path) {
         try {
             return action(stage)
         } finally {
-            ComponentDirectoryStorage.deleteTree(stage)
+            deleteTree(stage)
         }
     }
 

@@ -43,18 +43,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import org.anmican.launcher.utils.ScreenEdges
 import kotlin.math.roundToInt
+import org.anmican.launcher.R
+import org.anmican.launcher.utils.ScreenEdges
 
 @Composable
 fun GamePaddingCalibration(
     value: Int, defaultPadding: Int,
     onSave: (Int) -> Unit, onClose: () -> Unit
 ) {
+    val labels = androidx.compose.ui.platform.LocalResources.current
     var padding by rememberSaveable(value) { mutableIntStateOf(value) }
     BackHandler(onBack = onClose)
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
@@ -117,25 +120,25 @@ fun GamePaddingCalibration(
                 }
             }
             Text(
-                "左上", color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.top_left), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .absolutePadding(left = sideDp + 8.dp, top = 6.dp)
             )
             Text(
-                "右上", color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.top_right), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .absolutePadding(right = sideDp + 8.dp, top = 6.dp)
             )
             Text(
-                "左下", color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.bottom_left), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .absolutePadding(left = sideDp + 8.dp, bottom = 6.dp)
             )
             Text(
-                "右下", color = frame, style = MaterialTheme.typography.labelSmall,
+                stringResource(R.string.bottom_right), color = frame, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .absolutePadding(right = sideDp + 8.dp, bottom = 6.dp)
@@ -147,12 +150,12 @@ fun GamePaddingCalibration(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "游戏画面实际范围",
+                    stringResource(R.string.game_viewport),
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    "黄色边框标出游戏区域 · 左右各留白 $sidePx px", color = frame,
+                    stringResource(R.string.padding_preview_hint, sidePx), color = frame,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -174,7 +177,7 @@ fun GamePaddingCalibration(
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "左右各 $sidePx px",
+                            stringResource(R.string.px_per_side, sidePx),
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f)
                         )
@@ -191,7 +194,7 @@ fun GamePaddingCalibration(
                             onClick = { padding = sidePx - 1 }, enabled = sidePx > 0,
                             modifier = Modifier
                                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "减少左右留白" }) { Text("−") }
+                                .semantics { contentDescription = labels.getString(R.string.decrease_padding) }) { Text("−") }
                         Slider(
                             state = paddingSliderState,
                             onValueChange = { padding = it.roundToInt() },
@@ -199,23 +202,23 @@ fun GamePaddingCalibration(
                             modifier = Modifier
                                 .weight(1f)
                                 .semantics {
-                                    contentDescription = "游戏左右留白"; stateDescription =
+                                    contentDescription = labels.getString(R.string.side_padding); stateDescription =
                                     "$sidePx px"
                                 })
                         OutlinedButton(
                             onClick = { padding = sidePx + 1 }, enabled = sidePx < maximum,
                             modifier = Modifier
                                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "增加左右留白" }) { Text("+") }
+                                .semantics { contentDescription = labels.getString(R.string.increase_padding) }) { Text("+") }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { padding = defaultPadding }) { Text("重置") }
+                        TextButton(onClick = { padding = defaultPadding }) { Text(stringResource(R.string.reset)) }
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onClose) { Text("取消") }
-                        Button(onClick = { onSave(sidePx) }) { Text("保存") }
+                        TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
+                        Button(onClick = { onSave(sidePx) }) { Text(stringResource(R.string.save)) }
                     }
                     Text(
-                        "0 px 为全屏，重置使用系统建议值。",
+                        stringResource(R.string.padding_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

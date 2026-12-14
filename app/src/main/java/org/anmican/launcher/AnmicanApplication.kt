@@ -8,14 +8,19 @@ package org.anmican.launcher
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.StringRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.anmican.launcher.download.DownloadEngine
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.components.ComponentSettings
 import org.anmican.launcher.components.jre.JreStorage
+import org.anmican.launcher.download.AndroidDownloadNetworkMonitor
+import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskRegistry
@@ -32,9 +37,12 @@ class AnmicanApplication : Application() {
         }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val networkMonitor by lazy { AndroidDownloadNetworkMonitor(this) }
     internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
+    internal val componentSettings by lazy { ComponentSettings(noBackupFilesDir) }
     override fun onCreate() {
         super.onCreate()
+        resolveString = { id, args -> resources.getString(id, *args) }
         val processName = getProcessName()
         val launcherProcess = processName == applicationInfo.processName
         if (launcherProcess || processName == "${applicationInfo.processName}:game") {
@@ -46,6 +54,7 @@ class AnmicanApplication : Application() {
             DownloadEngine.shared.configureSources {
                 Settings.data.first().download
             }
+            DownloadEngine.shared.configureNetworkMonitor(networkMonitor)
             VersionInstallRepository.get(this)
             scope.launch {
                 manifestStore.loadCache()
@@ -54,9 +63,16 @@ class AnmicanApplication : Application() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Log.w("AnmicanLauncher", "无法刷新版本清单", error)
+                    Log.w("AnmicanLauncher", getString(R.string.cannot_refresh_version_manifest), error)
                 }
             }
         }
     }
 }
+
+// Background operations that still publish plain strings use the process resources.
+// Resolve on demand so changes to the app locale are reflected in subsequent events.
+internal lateinit var resolveString: (Int, Array<out Any?>) -> String
+
+internal fun appString(@StringRes id: Int, vararg args: Any?): String =
+    resolveString(id, args)

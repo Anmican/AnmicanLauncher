@@ -10,10 +10,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlinx.coroutines.runBlocking
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.tasks.TaskRegistry
 import org.junit.Test
 
-class ModSessionTest {
+class ModSessionTest : StringResourceTest() {
     private val target = ModTarget("26.4", "fabric")
 
     @Test

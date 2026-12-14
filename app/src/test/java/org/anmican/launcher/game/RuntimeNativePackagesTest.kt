@@ -1,14 +1,5 @@
 package org.anmican.launcher.game
 
-import org.anmican.launcher.game.launch.JvmArguments
-import kotlinx.serialization.json.Json
-import org.anmican.launcher.components.natives.NativePackageManifest
-import org.anmican.launcher.components.natives.NativePackagesMissing
-import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.utils.FileLeaseBusyException
-import org.anmican.launcher.version.metadata.VersionJson
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -18,8 +9,18 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.components.natives.NativePackageManifest
+import org.anmican.launcher.components.natives.NativePackagesMissing
+import org.anmican.launcher.components.natives.RuntimeNativePackages
+import org.anmican.launcher.game.launch.JvmArguments
+import org.anmican.launcher.utils.FileLeaseBusyException
+import org.anmican.launcher.version.metadata.VersionJson
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
-class RuntimeNativePackagesTest {
+class RuntimeNativePackagesTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     private val version = VersionJson(
@@ -58,7 +59,9 @@ class RuntimeNativePackagesTest {
 
         val selection = storage.select(version)
         assertEquals(listOf(lwjglCore.id, freetype.id, jna.id), selection.ids)
-        val args = JvmArguments.forAndroid(selection, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
+        val loaded = storage.loadSelected(selection.ids)
+        assertEquals(selection, loaded)
+        val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${freetype.directory}" in args)
         assertTrue("-Dorg.lwjgl.freetype.libname=${freetype.file}" in args)
         assertTrue("-Djna.boot.library.path=${jna.directory}" in args)
@@ -68,7 +71,7 @@ class RuntimeNativePackagesTest {
             assertFailsWith<FileLeaseBusyException> { storage.remove(jna.id) }
         }
         storage.remove(jna.id)
-        assertFailsWith<IllegalStateException> { storage.select(version, selection.ids) }
+        assertFailsWith<IllegalStateException> { storage.loadSelected(selection.ids) }
     }
 
     @Test fun partialGroupHotfixSuggestsObsoleteRemovalAndUpdatesSelection() {
@@ -116,7 +119,9 @@ class RuntimeNativePackagesTest {
         val selection = storage.select(version)
         assertEquals(lwjglCore.file, selection.libraryPath("org.lwjgl:lwjgl"))
         assertEquals(newFreetype.file, selection.libraryPath("org.lwjgl:lwjgl-freetype"))
-        val args = JvmArguments.forAndroid(selection, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
+        val loaded = storage.loadSelected(selection.ids)
+        assertEquals(selection, loaded)
+        val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${newFreetype.directory}" in args)
         assertTrue("-Dorg.lwjgl.freetype.libname=${newFreetype.file}" in args)
         storage.acquireForLaunch(lwjglCore).close()

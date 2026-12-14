@@ -1,5 +1,13 @@
 package org.anmican.launcher.components.layout
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import org.anmican.launcher.StringResourceTest
 import org.anmican.overlay.model.ControlLayoutSerializer
 import org.anmican.overlay.model.DefaultOverlayLayout
 import org.junit.Assert.assertArrayEquals
@@ -12,15 +20,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.util.Locale
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 
-class ControlLayoutStorageTest {
+class ControlLayoutStorageTest : StringResourceTest() {
     @get:Rule
     val tempDir = TemporaryFolder()
 

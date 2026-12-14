@@ -39,7 +39,7 @@ import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.loader.ModLoaders
 import org.anmican.launcher.version.InstalledInstance
-import org.anmican.launcher.version.acquireInstanceLock
+import org.anmican.launcher.ui.versions.VersionInstallRepository
 
 internal class InstanceMods(private val context: Context, private val selected: InstalledInstance) {
     val cachedFiles get() = listings[selected.directory]
@@ -185,8 +185,8 @@ internal class InstanceMods(private val context: Context, private val selected: 
     }
 
     private suspend fun <T> edit(action: suspend (InstanceModFiles, GameInstance) -> T): T =
-        withContext(Dispatchers.IO) {
-            acquireInstanceLock(context.noBackupFilesDir.toPath(), selected.id).use {
+        VersionInstallRepository.get(context.applicationContext as AnmicanApplication).withInstanceOperation(selected.id) {
+            withContext(Dispatchers.IO) {
                 val instance = instance()
                 action(InstanceModFiles(instance.directory), instance)
             }

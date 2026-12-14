@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,8 +49,10 @@ import androidx.navigation3.scene.rememberSceneState
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.jre.JreComponentManager
+import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.tasks.TaskState
 import org.anmican.launcher.ui.home.HomeRoute
@@ -61,7 +64,6 @@ import org.anmican.launcher.ui.versions.VersionInstallViewModel
 import org.anmican.launcher.ui.versions.VersionRoute
 import org.anmican.launcher.ui.versions.installLog
 import org.anmican.launcher.ui.versions.versionEntries
-import org.anmican.launcher.components.vulkan.VulkanComponentManager
 
 @Composable
 fun LauncherApp(
@@ -117,7 +119,7 @@ fun LauncherApp(
             windowInsets = windowInsets,
             page = LauncherPages.forDestination(destination),
             tasks = tasks,
-            title = if (destination == VersionRoute.Install) "安装版本" else "",
+            title = if (destination == VersionRoute.Install) stringResource(R.string.install_version) else "",
             canGoBack = backStack.size > 1,
             showTasks = showTasks,
             onNavigate = backStack::selectPrimaryPage,
@@ -131,6 +133,11 @@ fun LauncherApp(
                     taskRegistry::acknowledge,
                     taskRegistry::reopenModal,
                 ) { task ->
+                    if (task.state is TaskState.Paused && installationVm.canContinueOnMetered(task.id)) {
+                        androidx.compose.material3.TextButton(
+                            onClick = { installationVm.continueOnMetered(task.id) },
+                        ) { Text(stringResource(R.string.continue_on_metered)) }
+                    }
                     val log = task.installLog()
                     val directory = log?.directory
                     if (task.state is TaskState.Failed && directory != null &&
@@ -139,7 +146,7 @@ fun LauncherApp(
                         androidx.compose.material3.TextButton(
                             enabled = !state.busy && !installation.versionBusy && !state.scanningInstalled,
                             onClick = { installationVm.repair(log.instance, directory) },
-                        ) { Text("修复此实例") }
+                        ) { Text(stringResource(R.string.repair_instance)) }
                     }
                 }
             },

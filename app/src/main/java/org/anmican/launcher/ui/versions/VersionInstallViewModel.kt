@@ -32,5 +32,8 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
     fun setInstanceName(name: String) = downloads.setInstanceName(name)
     fun install() = downloads.install()
     fun cancelInstall() = downloads.cancelInstall()
+    internal fun canContinueOnMetered(id: TaskId) = downloads.canContinueOnMetered(id)
+    internal fun continueOnMetered(id: TaskId) = downloads.continueOnMetered(id)
+    fun continueActiveOnMetered() = downloads.continueActiveOnMetered()
     fun clearLog() = downloads.clearLog()
 }

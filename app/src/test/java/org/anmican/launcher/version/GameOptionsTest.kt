@@ -1,12 +1,13 @@
 package org.anmican.launcher.version
 
+import java.nio.file.Files
+import org.anmican.launcher.StringResourceTest
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.nio.file.Files
 
-class GameOptionsTest {
+class GameOptionsTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun createsLanguageSettingForNewGameDirectory() {

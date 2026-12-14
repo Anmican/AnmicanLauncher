@@ -6,23 +6,19 @@
 
 package org.anmican.launcher.components.jre
 
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.operation.ComponentState
 import org.anmican.launcher.components.common.storage.ComponentCatalog
-import org.anmican.launcher.components.common.storage.ComponentStore
-import org.anmican.launcher.settings.Settings
 
 @Serializable
 data class JreDetails(
     val version: String? = null, val majorVersion: Int? = null,
-    // Preserve the discriminator of the previously polymorphic settings format.
-    val type: String = "jre",
 ) : ComponentDetails {
-    init { require(type == "jre") }
     override val removable get() = true
     override fun isProbeCurrent(probe: ProbeRecord) = !probe.probedJavaVersion.isNullOrBlank()
 }
@@ -32,6 +28,8 @@ typealias JreSettingsData = ComponentCatalog<JreDetails>
 
 internal typealias JreState = ComponentState<JreDetails>
 
-internal fun jreStore() = ComponentStore(Settings.data.map { it.jre }) { update ->
-    Settings.updateData { it.copy(jre = update(it.jre)) }
+internal fun JreSettingsData.requireSelected(environment: String): JreRecord {
+    val record = checkNotNull(selected) { appString(R.string.select_a_working_jre_first) }
+    check(record.canUse(environment)) { appString(R.string.jre_check_required) }
+    return record
 }

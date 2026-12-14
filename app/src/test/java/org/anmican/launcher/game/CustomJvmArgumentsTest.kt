@@ -1,5 +1,10 @@
 package org.anmican.launcher.game
 
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
@@ -7,12 +12,8 @@ import org.anmican.launcher.game.launch.ResolvedGameVersion
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
-class CustomJvmArgumentsTest {
+class CustomJvmArgumentsTest : StringResourceTest() {
 
     private fun resolved26_3(): ResolvedGameVersion {
         val version = VersionJson.parse(javaClass.getResource("/version/26.3.json")!!.readText())
