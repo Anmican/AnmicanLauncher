@@ -168,4 +168,44 @@ class TaskRegistryTest : StringResourceTest() {
     fun invalidProgressCannotReachTheUi() {
         TaskRegistry().start("task").update(fraction = Float.NaN)
     }
+
+    @Test fun pauseAndResumePreserveProgressAndSupportModalAndCancellation() {
+        val tasks = TaskRegistry()
+        val modal = object : TaskModal {}
+        var cancellations = 0
+        val task = tasks.start("Install", details = null, onCancel = { cancellations++ }, modal = modal)
+        tasks.minimizeModal(task.id)
+        task.update("Downloading", 0.4f)
+
+        assertTrue(task.pause("Waiting for Wi-Fi", reopenModal = true))
+        val paused = tasks.tasks.value.single()
+        assertEquals(TaskState.Paused("Waiting for Wi-Fi", 0.4f), paused.state)
+        assertTrue(paused.modalVisible)
+        assertFalse(task.pause("Still waiting", reopenModal = true))
+
+        task.update("Late progress", 0.9f)
+        assertEquals(TaskState.Paused("Still waiting", 0.4f), tasks.tasks.value.single().state)
+
+        task.resume("Resumed")
+        assertEquals(TaskState.Running("Resumed", 0.4f), tasks.tasks.value.single().state)
+
+        task.pause("Paused again")
+        tasks.requestCancel(task.id)
+        assertEquals(1, cancellations)
+        assertEquals(TaskState.Cancelling("Paused again", 0.4f), tasks.tasks.value.single().state)
+        task.cancelled()
+        assertTrue(tasks.tasks.value.single().state is TaskState.Cancelled)
+    }
+
+    @Test fun failedCancelWhilePausedRestoresPausedState() {
+        val tasks = TaskRegistry()
+        val task = tasks.start("Install", onCancel = { error("cannot cancel") })
+        task.update("Downloading", 0.5f)
+        task.pause("Waiting for Wi-Fi")
+        tasks.requestCancel(task.id)
+        val snapshot = tasks.tasks.value.single()
+        assertTrue(snapshot.state is TaskState.Paused)
+        assertEquals(0.5f, (snapshot.state as TaskState.Paused).fraction)
+        assertTrue(snapshot.cancellable)
+    }
 }

@@ -8,6 +8,7 @@ package org.anmican.launcher.ui.versions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,11 +68,34 @@ internal fun VanillaUpdateConfirmation(
 }
 
 @Composable
+internal fun MeteredNetworkDownloadDialog(
+    taskTitle: String,
+    onWaitForWifi: () -> Unit,
+    onContinueOnMetered: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onWaitForWifi,
+        title = { Text(stringResource(R.string.metered_network_title)) },
+        text = { Text(stringResource(R.string.metered_network_download_prompt, taskTitle)) },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel_task)) }
+                TextButton(onClick = onWaitForWifi) { Text(stringResource(R.string.wait_for_wifi)) }
+                TextButton(onClick = onContinueOnMetered) { Text(stringResource(R.string.continue_on_metered)) }
+            }
+        },
+    )
+}
+
+@Composable
 internal fun InstallLogDialog(
     task: TaskSnapshot,
     log: InstallTaskLog,
     onCancel: () -> Unit,
     dismiss: () -> Unit,
+    pausedForMetered: Boolean = false,
+    onContinueOnMetered: (() -> Unit)? = null,
 ) {
     val failed = task.state is TaskState.Failed
     var errors by remember(task.id, failed) { mutableStateOf(failed) }
@@ -101,9 +125,15 @@ internal fun InstallLogDialog(
                 }
                 when (val state = task.state) {
                     is TaskState.Running -> InstallProgress(task.stage, state.message, state.fraction)
+                    is TaskState.Paused -> InstallProgress(stringResource(R.string.paused), state.message, state.fraction, paused = true)
                     is TaskState.Cancelling -> InstallProgress(stringResource(R.string.canceling), state.message, state.fraction)
                     is TaskState.Finished -> if (!failed) Text(state.message, style = MaterialTheme.typography.bodyMedium)
                     is TaskState.PendingConfirmation -> Unit
+                }
+                if (pausedForMetered && onContinueOnMetered != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onContinueOnMetered) { Text(stringResource(R.string.continue_on_metered)) }
+                    }
                 }
                 if (errors) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -142,7 +172,12 @@ internal fun InstallLogDialog(
 }
 
 @Composable
-private fun InstallProgress(stage: String?, message: String?, fraction: Float?) {
+private fun InstallProgress(
+    stage: String?,
+    message: String?,
+    fraction: Float?,
+    paused: Boolean = false,
+) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -151,8 +186,11 @@ private fun InstallProgress(stage: String?, message: String?, fraction: Float?) 
         fraction?.let { Text("${(it * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium) }
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    if (fraction != null) {
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    } else if (!paused) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
 }
 
 @Composable

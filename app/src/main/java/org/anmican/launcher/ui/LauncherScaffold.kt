@@ -379,7 +379,7 @@ internal fun TaskStatusIcon(tasks: List<TaskSnapshot>) {
             else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
         } else if (active.isNotEmpty()) Icon(
             painterResource(R.drawable.ic_list_alt),
-            stringResource(R.string.confirmation_needed)
+            stringResource(R.string.tasks_need_attention)
         ) else if (failed) Icon(
             painterResource(R.drawable.ic_warning),
             stringResource(R.string.task_failed),

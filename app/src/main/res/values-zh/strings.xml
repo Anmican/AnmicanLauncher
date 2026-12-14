@@ -701,4 +701,24 @@
     <string name="device_read_failure">读取设备能力失败（%1$s）</string>
     <string name="unsupported_driver">所选驱动不满足 Minecraft %1$s 的 Vulkan 要求</string>
     <string name="missing_loader_prefix">\nLoader 缺少：</string>
+    <string name="download_network">下载网络</string>
+    <string name="warn_on_metered_network">使用计费网络下载前提醒</string>
+    <string name="warn_on_metered_network_hint">在移动数据或热点等按流量计费网络下安装或修复游戏时暂停并提醒，恢复 Wi-Fi 后自动继续。</string>
+    <string name="paused">已暂停</string>
+    <string name="tasks_need_attention">有任务待处理</string>
+    <string name="metered_network_title">当前使用计费网络</string>
+    <string name="metered_network_download_prompt">正在执行的任务「%1$s」需要下载游戏文件，但当前处于移动数据或热点等按流量计费网络，可能会消耗较多流量。\n\n你可以选择等待 Wi-Fi 恢复后自动继续，或使用当前计费网络继续下载。</string>
+    <string name="wait_for_wifi">等待 Wi-Fi</string>
+    <string name="continue_on_metered">使用计费网络继续</string>
+    <string name="metered_download_paused_log">当前处于计费网络，已暂停下载等待确认</string>
+    <string name="metered_download_awaiting_confirmation">当前处于计费网络，等待确认</string>
+    <string name="waiting_for_wifi_auto_resume">等待 Wi-Fi 恢复后自动继续</string>
+    <string name="waiting_for_wifi_log">已暂停下载，等待 Wi-Fi 恢复后自动继续</string>
+    <string name="metered_download_allowed_log">已允许本次任务使用计费网络继续下载</string>
+    <string name="continuing_on_metered">正在使用计费网络继续下载…</string>
+    <string name="metered_warning_disabled_log">已关闭计费网络下载提醒，继续下载</string>
+    <string name="resuming_download">正在继续下载…</string>
+    <string name="wifi_restored_resuming_log">已恢复非计费网络（Wi-Fi），继续下载</string>
+    <string name="wifi_restored_resuming">已恢复 Wi-Fi，继续下载…</string>
+    <string name="wifi_connected_new_connections_log">已连接非计费网络（Wi-Fi），后续新连接将自动切换使用</string>
 </resources>

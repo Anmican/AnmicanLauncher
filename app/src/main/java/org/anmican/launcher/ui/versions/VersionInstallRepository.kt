@@ -60,7 +60,7 @@ class VersionInstallRepository private constructor(
 
     private var loaderJob: Job? = null
     private var loaderDownloader: DownloadSession? = null
-    private val runner = InstallTaskRunner(app, mutableState)
+    private val runner = InstallTaskRunner(app, tasks, mutableState)
     private val updates = VanillaUpdateCoordinator(app, tasks, scope, mutableState, runner)
 
     init {
@@ -68,11 +68,18 @@ class VersionInstallRepository private constructor(
             Settings.data.first()
             mutableState.update { it.copy(settingsReady = true) }
         }
+        runner.observe(scope)
         updates.observe(::applyManifest)
     }
 
     val taskHistory get() = tasks.tasks
     internal fun reopenModal(id: TaskId) = tasks.reopenModal(id)
+
+    internal fun canContinueOnMetered(id: TaskId) = runner.canContinueOnMetered(id)
+    internal fun continueOnMetered(id: TaskId) = runner.continueOnMetered(id)
+    fun continueActiveOnMetered() {
+        activeTask?.id?.let(::continueOnMetered)
+    }
 
     private fun log(message: String) {
         Log.i("AnmicanLauncher", message)
@@ -233,9 +240,10 @@ class VersionInstallRepository private constructor(
         val cancellation = InstallCancellation()
         val details = InstallTaskLog(name)
         val modal = ComposeTaskModal { task, cancel, dismiss ->
-            InstallLogDialog(task, details, onCancel = cancel, dismiss = dismiss)
+            runner.InstallOrMeteredDialog(task, details, cancel, dismiss)
         }
         val task = tasks.start("$verb · $name", details, cancellation::cancel, modal)
+        runner.register(task, details, publishUi = true)
         activeTask = task
         task.update(stage = app.getString(R.string.preparing_task))
         val operationJob = scope.launch(start = CoroutineStart.LAZY) {
@@ -263,6 +271,7 @@ class VersionInstallRepository private constructor(
             } finally {
                 cancellation.operation = null
                 cancellation.job = null
+                runner.remove(task.id)
                 activeTask = null
                 mutableState.update {
                     it.copy(

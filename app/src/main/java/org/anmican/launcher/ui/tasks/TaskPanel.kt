@@ -104,6 +104,7 @@ private fun TaskCard(
     val (status, color) = when (state) {
         is TaskState.PendingConfirmation -> stringResource(R.string.pending) to MaterialTheme.colorScheme.primary
         is TaskState.Running -> stringResource(R.string.running) to MaterialTheme.colorScheme.primary
+        is TaskState.Paused -> stringResource(R.string.paused) to MaterialTheme.colorScheme.secondary
         is TaskState.Cancelling -> stringResource(R.string.canceling) to MaterialTheme.colorScheme.onSurfaceVariant
         is TaskState.Succeeded -> stringResource(R.string.completed) to MaterialTheme.colorScheme.success
         is TaskState.Failed -> stringResource(R.string.failed) to MaterialTheme.colorScheme.error
@@ -112,6 +113,7 @@ private fun TaskCard(
     val (message, fraction) = when (state) {
         is TaskState.PendingConfirmation -> state.message to null
         is TaskState.Running -> state.message to state.fraction
+        is TaskState.Paused -> state.message to state.fraction
         is TaskState.Cancelling -> state.message to state.fraction
         is TaskState.Finished -> state.message to null
     }
@@ -155,7 +157,9 @@ private fun TaskCard(
                 }
             }
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (state is TaskState.Running || state is TaskState.Cancelling) {
+            if (state is TaskState.Running || state is TaskState.Cancelling ||
+                (state is TaskState.Paused && fraction != null)
+            ) {
                 if (fraction == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else {

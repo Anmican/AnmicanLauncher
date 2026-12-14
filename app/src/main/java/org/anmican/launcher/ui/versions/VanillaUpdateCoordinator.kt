@@ -119,7 +119,7 @@ internal class VanillaUpdateCoordinator(
                         onMinimize = dismiss,
                     )
                 } else {
-                    InstallLogDialog(task, details.log, onCancel = cancel, dismiss = dismiss)
+                    runner.InstallOrMeteredDialog(task, details.log, cancel, dismiss)
                 }
             }
             val task = tasks.requestConfirmation(
@@ -153,7 +153,11 @@ internal class VanillaUpdateCoordinator(
         }
         val cancellation = InstallCancellation()
         val task = pending.first
-        if (!task.beginRunning(cancellation::cancel)) return
+        runner.register(task, details.log, publishUi = false)
+        if (!task.beginRunning(cancellation::cancel)) {
+            runner.remove(task.id)
+            return
+        }
         pendingUpdates.remove(update.directory)
         runningUpdates.add(update.directory)
         task.update(stage = app.getString(R.string.preparing_task))
@@ -171,6 +175,7 @@ internal class VanillaUpdateCoordinator(
             } catch (error: Exception) {
                 task.fail(details.log.failure(error.message ?: app.getString(R.string.update_failed)))
             } finally {
+                runner.remove(task.id)
                 cancellation.operation = null
                 cancellation.job = null
                 runningUpdates.remove(update.directory)
@@ -183,4 +188,5 @@ internal class VanillaUpdateCoordinator(
         cancellation.job = updateJob
         updateJob.start()
     }
+
 }

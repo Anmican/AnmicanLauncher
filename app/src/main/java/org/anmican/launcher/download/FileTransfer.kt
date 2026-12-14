@@ -25,7 +25,12 @@ import okhttp3.Response
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
 
-internal class FileTransfer(private val client: OkHttpClient, private val attempts: Int) {
+internal class FileTransfer(
+    private val client: OkHttpClient,
+    private val attempts: Int,
+    private val networkGeneration: () -> Long = { 0L },
+    private val onStaleTransferComplete: () -> Unit = {},
+) {
     init {
         require(attempts > 0)
     }
@@ -104,6 +109,7 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
         if (offset > 0) request.header("Range", "bytes=$offset-")
         val call = client.newCall(request.build())
         attempt.register(call)
+        val startGeneration = networkGeneration()
         try {
             call.execute().use { response ->
                 if (offset > 0 && response.code == 416) {
@@ -145,6 +151,7 @@ internal class FileTransfer(private val client: OkHttpClient, private val attemp
             }
         } finally {
             attempt.unregister(call)
+            if (networkGeneration() != startGeneration) onStaleTransferComplete()
         }
         return commit(part, item, attempt)
     }

@@ -20,7 +20,12 @@ import org.anmican.launcher.version.metadata.VersionManifest
 sealed interface VersionInstallTaskState {
     data object Idle : VersionInstallTaskState
     data object LoadingVersions : VersionInstallTaskState
-    data class Installing(val phase: InstallPhase? = null, val progress: DownloadProgress? = null) :
+    data class Installing(
+        val phase: InstallPhase? = null,
+        val progress: DownloadProgress? = null,
+        val pausedForMetered: Boolean = false,
+        val pauseMessage: String? = null,
+    ) :
         VersionInstallTaskState {
         val fraction: Float?
             get() = progress?.let {
@@ -52,7 +57,12 @@ sealed interface VersionInstallTaskState {
                 return appString(R.string.downloading_files, value.done, value.total, bytes, speed)
             }
 
-        val description: String get() = detail?.let { "$stage · $it" } ?: stage
+        val description: String
+            get() = if (pausedForMetered) {
+                pauseMessage ?: appString(R.string.waiting_for_wifi_auto_resume)
+            } else {
+                detail?.let { "$stage · $it" } ?: stage
+            }
     }
 
     data class Failed(val message: String) : VersionInstallTaskState
