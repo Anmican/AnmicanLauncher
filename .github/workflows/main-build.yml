@@ -1,0 +1,68 @@
+name: Main Build
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test & Build Debug
+    runs-on: ubuntu-latest
+    environment: debug
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache downloaded components
+        uses: actions/cache@v6
+        with:
+          path: .cache
+          key: components-${{ runner.os }}-${{ hashFiles('**/build.gradle.kts', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            components-${{ runner.os }}-
+
+      - name: Resolve commit metadata
+        id: meta
+        run: echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest :build-logic:test
+
+      - name: Build Debug distribution
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: ./gradlew :distDebug
+
+      - name: Upload Debug artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: anmican-debug-main-${{ steps.meta.outputs.short_sha }}
+          path: |
+            dist/debug/
+            dist/common/
+          retention-days: 30

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="driver_incomplete_file">驱动文件不完整</string>
+    <string name="driver_format_hint">请选择 arm64 的 ELF64 小端共享库（.so），不支持 ZIP 或其他架构</string>
+    <string name="driver_exceeds_128_mib">驱动超过 128 MiB</string>
+</resources>

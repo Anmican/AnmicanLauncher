@@ -14,9 +14,9 @@ gradlePlugin {
             id = "org.anmican.launcher.build.distribution"
             implementationClass = "org.anmican.launcher.build.DistributionPlugin"
         }
-        register("releaseSigning") {
-            id = "org.anmican.launcher.build.release-signing"
-            implementationClass = "org.anmican.launcher.build.ReleaseSigningPlugin"
+        register("signing") {
+            id = "org.anmican.launcher.build.signing"
+            implementationClass = "org.anmican.launcher.build.SigningPlugin"
         }
         register("libVulkan") {
             id = "org.anmican.launcher.build.lib-vulkan"

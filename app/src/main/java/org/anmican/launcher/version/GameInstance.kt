@@ -9,12 +9,16 @@ package org.anmican.launcher.version
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.serialization.json.JsonObject
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.utils.writeAtomically
 import org.anmican.launcher.version.files.VersionFiles
+import org.anmican.launcher.version.loader.LoaderProfile
 import org.anmican.launcher.version.loader.ModLoader
 import org.anmican.launcher.version.loader.ModLoaders
-import org.anmican.launcher.version.loader.LoaderProfile
 import org.anmican.launcher.version.metadata.SupportedVersions
 import org.anmican.launcher.version.metadata.VersionJson
 
@@ -86,7 +90,7 @@ class GameInstance internal constructor(
             return Metadata(base, version, ModLoaders.detect(version))
         }
         val loaders = ModLoaders.adapters.filter { Files.exists(directory.resolve(it.configFileName)) }
-        require(loaders.size <= 1) { "实例目录包含多个加载器配置" }
+        if (loaders.size > 1) throw InvalidInput(R.string.multiple_loader_configs)
         val loader = loaders.singleOrNull()
         val profile = loader?.parseProfile(base, Files.readAllBytes(directory.resolve(loader.configFileName)))
         val raw = profile?.fileMetadata ?: base
@@ -109,7 +113,7 @@ class GameInstance internal constructor(
 
     // Kept for callers creating a single-file instance, such as importers.
     fun save(text: String) {
-        check(!isSplit) { "请使用独立的原版与加载器配置" }
+        if (isSplit) throw InvalidState(R.string.separate_configs_required)
         val raw = VersionJson.parseRaw(text)
         VersionJson.fromJsonObject(raw).validate()
         legacyJson.writeAtomically(text.encodeToByteArray())
@@ -122,7 +126,7 @@ class GameInstance internal constructor(
         VersionFiles(version, root, clientPath, rawJson ?: JsonObject(emptyMap()))
 
     fun requireVersion(): VersionJson =
-        checkNotNull(loaded.getOrThrow()?.version) { "读不到版本 JSON，请修复此实例" }.also {
+        checkNotNull(loaded.getOrThrow()?.version) { appString(R.string.repair_version_json) }.also {
             it.validate()
             SupportedVersions.unsupportedReason(it)?.let { reason -> error(reason) }
         }

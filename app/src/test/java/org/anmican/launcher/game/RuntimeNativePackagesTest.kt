@@ -1,14 +1,5 @@
 package org.anmican.launcher.game
 
-import org.anmican.launcher.game.launch.JvmArguments
-import kotlinx.serialization.json.Json
-import org.anmican.launcher.components.natives.NativePackageManifest
-import org.anmican.launcher.components.natives.NativePackagesMissing
-import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.utils.FileLeaseBusyException
-import org.anmican.launcher.version.metadata.VersionJson
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -18,8 +9,18 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.components.natives.NativePackageManifest
+import org.anmican.launcher.components.natives.NativePackagesMissing
+import org.anmican.launcher.components.natives.RuntimeNativePackages
+import org.anmican.launcher.game.launch.JvmArguments
+import org.anmican.launcher.utils.FileLeaseBusyException
+import org.anmican.launcher.version.metadata.VersionJson
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
-class RuntimeNativePackagesTest {
+class RuntimeNativePackagesTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     private val version = VersionJson(

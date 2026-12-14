@@ -1,13 +1,14 @@
 package org.anmican.launcher.game
 
+import kotlin.test.*
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.game.launch.ResolvedGameVersion
 import org.anmican.launcher.utils.DeviceMemory
 import org.anmican.launcher.version.metadata.VersionJson
 import org.junit.Test
-import kotlin.test.*
 
-class JvmMemoryTest {
+class JvmMemoryTest : StringResourceTest() {
     @Test fun onlyAutomaticHeapReadsSwap() {
         val ram = DeviceMemory.Ram(5632, 1800, 300, lowMemory = false)
         val fixed = JvmMemory.resolve(MemoryPolicy.Fixed(3072), ram) { error("unexpected swap read") }

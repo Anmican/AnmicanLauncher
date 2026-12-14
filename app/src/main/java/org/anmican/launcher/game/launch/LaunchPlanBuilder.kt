@@ -6,9 +6,12 @@
 
 package org.anmican.launcher.game.launch
 
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.account.ANMICAN_CLIENT_ID
+import org.anmican.launcher.appString
 import org.anmican.launcher.utils.WindowSize
 import org.anmican.launcher.version.metadata.VersionArgument
-import org.anmican.launcher.account.ANMICAN_CLIENT_ID
 
 internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
     private var runtime: List<String> = emptyList()
@@ -27,7 +30,7 @@ internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
         // Single-file imports already contain their loader arguments.
         val split = files.launchProfile
         val version = split?.vanilla ?: files.version
-        val mainClass = split?.mainClass ?: version.mainClass ?: error("version json 缺少 mainClass")
+        val mainClass = split?.mainClass ?: version.mainClass ?: throw InvalidState(R.string.missing_mainclass_in_version_json)
         val notes = mutableListOf<String>()
         val profile = files.profile
         val classpath = files.classpath.joinToString(":")
@@ -108,7 +111,7 @@ internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
             val key = m.groupValues[1]
             val v = subs[key]
             if (v == null) {
-                if (notes.none { it.contains(key) }) notes += "参数里的 \${$key} 没有取值来源，已清成空串"
+                if (notes.none { it.contains(key) }) notes += appString(R.string.unresolved_argument, key)
                 ""
             } else {
                 v

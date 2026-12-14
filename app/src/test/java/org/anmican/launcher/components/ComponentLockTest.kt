@@ -1,18 +1,19 @@
 package org.anmican.launcher.components
 
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.common.storage.ComponentDirectoryStorage
 
+import java.nio.channels.FileChannel
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption.*
 import org.anmican.launcher.utils.FileLease
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.nio.channels.FileChannel
-import java.nio.channels.OverlappingFileLockException
-import java.nio.file.Files
-import java.nio.file.StandardOpenOption.*
 
-class ComponentLockTest {
+class ComponentLockTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun sharedUsersBlockDeletionUntilLastReaderCloses() {

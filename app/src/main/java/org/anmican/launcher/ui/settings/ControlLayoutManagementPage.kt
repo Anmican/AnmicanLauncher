@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
 import org.anmican.launcher.components.layout.ControlLayoutManager
@@ -87,7 +88,7 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
 
     ComponentManagementLayout(
         busy = state.busy,
-        progress = "正在处理控制布局…",
+        progress = stringResource(R.string.updating_control_layouts),
         message = state.message,
     ) {
         items(state.layouts, key = { it.id }) { item ->
@@ -115,9 +116,9 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
             val layoutDirHint = "Android/data/${context.packageName}/files/control-layouts/"
             Text(
                 buildString {
-                    appendLine("• 暂未内置可视化布局编辑器，开箱可使用内置「基岩极简」布局。")
-                    appendLine("• 如需自定义按键，可导入 .json 或含外部 SVG/PNG/WebP 图标的 .zip 控制布局包（兼容 Zalith Launcher 2 v12），也可点右上角详情导出当前布局作为模板修改。")
-                    append("• 布局保存在 $layoutDirHint，选中后在下次启动游戏时生效；游戏内可通过触控设置按钮实时调整灵敏度与长按时长。")
+                    appendLine(stringResource(R.string.built_in_layout_hint))
+                    appendLine(stringResource(R.string.layout_import_hint))
+                    append(stringResource(R.string.layout_storage_hint, layoutDirHint))
                 },
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
@@ -142,14 +143,14 @@ private fun ControlLayoutItem(
     val dismiss = { dialog = null }
 
     val status = if (!item.valid) {
-        "文件不可用"
+        stringResource(R.string.file_unavailable)
     } else {
         buildList {
-            add(if (item.builtIn) "内置" else "v12")
-            add("${item.layerCount} 图层")
-            add("${item.buttonCount} 按钮")
-            if (item.joystickCount > 0) add("${item.joystickCount} 摇杆")
-            if (item.resourceFileCount > 0) add("${item.resourceFileCount} 资源")
+            add(if (item.builtIn) stringResource(R.string.built_in) else "v12")
+            add(stringResource(R.string.layers, item.layerCount))
+            add(stringResource(R.string.buttons, item.buttonCount))
+            if (item.joystickCount > 0) add(stringResource(R.string.joysticks, item.joystickCount))
+            if (item.resourceFileCount > 0) add(stringResource(R.string.assets, item.resourceFileCount))
         }.joinToString(" · ")
     }
 
@@ -165,7 +166,7 @@ private fun ControlLayoutItem(
         },
     ) {
         IconButton(onClick = { dialog = LayoutDialog.Detail }) {
-            Icon(painterResource(R.drawable.ic_info), contentDescription = "详情")
+            Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
         }
         if (!item.builtIn) {
             if (item.valid) {
@@ -176,7 +177,7 @@ private fun ControlLayoutItem(
                     },
                     enabled = enabled,
                 ) {
-                    Icon(painterResource(R.drawable.ic_edit), contentDescription = "改名")
+                    Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.rename))
                 }
             }
             IconButton(
@@ -185,7 +186,7 @@ private fun ControlLayoutItem(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_delete),
-                    contentDescription = "删除",
+                    contentDescription = stringResource(R.string.delete),
                     tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
                 )
             }
@@ -194,23 +195,23 @@ private fun ControlLayoutItem(
 
     if (dialog == LayoutDialog.Detail) {
         val detailBody = if (!item.valid) {
-            item.errorMessage ?: "布局文件读取失败"
+            item.errorMessage ?: stringResource(R.string.cannot_read_layout)
         } else {
             buildString {
-                appendLine("来源：${if (item.builtIn) "内置默认布局" else "外部目录 v12 布局"}")
+                appendLine(stringResource(R.string.source, if (item.builtIn) stringResource(R.string.built_in_default_layout) else stringResource(R.string.external_v12_layout)))
                 if (item.internalName.isNotEmpty() && item.internalName != item.displayName) {
-                    appendLine("内部名称：${item.internalName}")
+                    appendLine(stringResource(R.string.internal_name, item.internalName))
                 }
-                if (item.author.isNotEmpty()) appendLine("作者：${item.author}")
-                if (item.versionName.isNotEmpty()) appendLine("版本：${item.versionName}")
-                appendLine("组件：${item.layerCount} 图层 · ${item.buttonCount} 按钮 · ${item.textBoxCount} 文本框 · ${item.joystickCount} 摇杆 · ${item.resourceFileCount} 额外资源")
+                if (item.author.isNotEmpty()) appendLine(stringResource(R.string.author, item.author))
+                if (item.versionName.isNotEmpty()) appendLine(stringResource(R.string.version, item.versionName))
+                appendLine(stringResource(R.string.layout_stats, item.layerCount, item.buttonCount, item.textBoxCount, item.joystickCount, item.resourceFileCount))
                 if (item.description.isNotEmpty()) {
                     appendLine()
                     append(item.description)
                 }
             }.trim()
         }
-        val exportLabel = if (item.builtIn || item.resourceFileCount > 0) "导出 ZIP 包" else "导出 JSON"
+        val exportLabel = if (item.builtIn || item.resourceFileCount > 0) stringResource(R.string.export_zip) else stringResource(R.string.export_json)
         AlertDialog(
             onDismissRequest = dismiss,
             title = { Text(item.displayName) },
@@ -218,7 +219,7 @@ private fun ControlLayoutItem(
                 Text(detailBody, Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
-                TextButton(onClick = dismiss) { Text("关闭") }
+                TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) }
             },
             dismissButton = if (item.valid) {
                 {
@@ -236,7 +237,7 @@ private fun ControlLayoutItem(
     if (dialog == LayoutDialog.Rename) {
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text("修改布局目录名称") },
+            title = { Text(stringResource(R.string.rename_layout_folder)) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
             confirmButton = {
                 TextButton(
@@ -245,17 +246,17 @@ private fun ControlLayoutItem(
                         onRename(renameText)
                         dismiss()
                     },
-                ) { Text("保存") }
+                ) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
     if (dialog == LayoutDialog.Delete) {
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text("删除控制布局？") },
-            text = { Text("将移除布局目录「${item.displayName}」及其中的图标资源。若当前正在使用它，会自动切回内置默认布局。") },
+            title = { Text(stringResource(R.string.delete_control_layout)) },
+            text = { Text(stringResource(R.string.delete_layout_warning, item.displayName)) },
             confirmButton = {
                 TextButton(
                     enabled = enabled,
@@ -264,9 +265,9 @@ private fun ControlLayoutItem(
                         onDelete()
                         dismiss()
                     },
-                ) { Text("删除") }
+                ) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

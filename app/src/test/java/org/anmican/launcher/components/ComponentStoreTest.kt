@@ -1,5 +1,6 @@
 package org.anmican.launcher.components
 
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.ProbeRecord
@@ -17,7 +18,7 @@ import org.anmican.launcher.settings.SettingsData
 import org.junit.Assert.*
 import org.junit.Test
 
-class ComponentStoreTest {
+class ComponentStoreTest : StringResourceTest() {
     private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord("env", JvmProbeResult("25").toPayload()))
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
         probe = ProbeRecord("env", collectedVulkan.toPayload()))

@@ -2,12 +2,13 @@ package org.anmican.launcher.version
 
 import java.nio.file.Files
 import java.nio.file.Path
+import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.files.VersionFileKind
 import org.anmican.launcher.version.files.VersionFileResolver
 import org.junit.Assert.*
 import org.junit.Test
 
-class VersionJsonTest {
+class VersionJsonTest : StringResourceTest() {
     private fun fixture(root: Path, id: String = "26.3", baseVersion: String = id) {
         val digest = "a".repeat(40)
         val indexHash = org.anmican.launcher.download.Sha1.hex(

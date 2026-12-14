@@ -1,6 +1,8 @@
 package org.anmican.launcher
 
 import androidx.datastore.core.CorruptionException
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -24,10 +26,8 @@ import org.anmican.launcher.settings.SettingsData
 import org.anmican.launcher.settings.SettingsSerializer
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
-class SettingsSerializerTest {
+class SettingsSerializerTest : StringResourceTest() {
     @Test fun preservesPolymorphicAndComplexSettingsAcrossSerialization() = runBlocking {
         val accounts = AccountCatalog().saveOffline(null, "玩家测试").saveOffline(null, "Other")
         val base = SettingsData(

@@ -1,11 +1,12 @@
 package org.anmican.launcher.components.vulkan
 
+import org.anmican.launcher.StringResourceTest
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class VulkanDriverStorageTest {
+class VulkanDriverStorageTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun failedImportRollsBackAndExistingDriverIsNotOverwritten() {

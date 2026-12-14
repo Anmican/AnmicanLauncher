@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.storage.ComponentStore
 import org.anmican.launcher.tasks.TaskRegistry
@@ -44,7 +46,7 @@ internal class ComponentTasks<D : ComponentDetails>(private val store: Component
                 mutable.update {
                     it.copy(
                         loaded = false, initializing = false,
-                        initializationProblem = error.message ?: "组件初始化失败",
+                        initializationProblem = error.message ?: appString(R.string.component_initialization_failed),
                     )
                 }
             }
@@ -79,9 +81,9 @@ internal class ComponentTasks<D : ComponentDetails>(private val store: Component
                 task?.cancelled()
                 throw cancelled
             } catch (error: Exception) {
-                val message = error.message ?: "操作失败"
+                val message = error.message ?: appString(R.string.operation_failed)
                 if (task != null) task.fail(message)
-                else mutable.update { it.copy(operationMessage = "操作失败：$message") }
+                else mutable.update { it.copy(operationMessage = appString(R.string.operation_failed_with_reason, message)) }
             } finally {
                 mutable.update { it.copy(operating = false, progress = null) }
             }
