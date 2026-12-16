@@ -26,6 +26,7 @@ import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
+import org.anmican.launcher.components.common.operation.ComponentReadiness
 import org.anmican.launcher.components.common.storage.ComponentStorage
 import org.anmican.launcher.components.common.storage.withStagingDirectory
 import org.anmican.launcher.download.HashAlgorithm
@@ -271,7 +272,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         }
     }
 
-    fun importArchive(input: InputStream): ImportResult = synchronized(mutations) {
+    fun importArchive(input: InputStream): ImportResult = runMutation {
         try {
             installArchive(input)
         } finally {
@@ -358,7 +359,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         }
 
     fun remove(id: String) {
-        synchronized(mutations) {
+        runMutation {
             storage(id).remove()
             revision.update { it + 1 }
         }
@@ -454,10 +455,71 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         private const val LIBRARY_RECORD = "library.json"
         const val MAX_ARCHIVE = 256L * 1024 * 1024
         private const val MAX_MANIFEST = 1024L * 1024
+        fun findMissing(
+            requirements: Map<String, String>,
+            installed: List<InstalledLibrary>,
+        ): List<String> = buildList {
+            for ((artifact, requiredVersion) in requirements) {
+                val matched = installed.any {
+                    it.record.artifact == artifact && requiredVersion in it.record.compatibleVersions
+                }
+                if (!matched) add("$artifact:$requiredVersion")
+            }
+        }
+
+        internal fun launchReadiness(
+            busy: Boolean,
+            installed: List<InstalledLibrary>?,
+            requirements: Map<String, String>?,
+            loadingRequirements: Boolean = false,
+            requirementsError: String? = null,
+        ): ComponentReadiness = when {
+            busy -> ComponentReadiness.Busy(appString(R.string.blocker_natives_busy))
+            installed == null || loadingRequirements ->
+                ComponentReadiness.Busy(appString(R.string.blocker_natives_checking))
+            requirementsError != null -> ComponentReadiness.Unavailable(
+                summary = appString(R.string.blocker_instance_config_error),
+                detail = requirementsError,
+                isError = true,
+            )
+            requirements != null -> {
+                val missing = findMissing(requirements, installed)
+                if (missing.isNotEmpty()) {
+                    ComponentReadiness.Unavailable(
+                        summary = appString(R.string.missing_native_libraries_count, missing.size),
+                        detail = missing.joinToString("\n"),
+                    )
+                } else {
+                    ComponentReadiness.Ready(appString(R.string.ready))
+                }
+            }
+            else -> ComponentReadiness.Ready(appString(R.string.ready))
+        }
+
         private val json = Json { ignoreUnknownKeys = true }
         private val mutations = Any()
+        private val busyLock = Any()
+        private var activeMutations = 0
+        private val mutableBusy = MutableStateFlow(false)
+        val busy = mutableBusy.asStateFlow()
         private val revision = MutableStateFlow(0L)
         val changes = revision.asStateFlow()
+
+        /** 串行化进程内的原生库写入/删除，并用计数维护 `busy` 状态供 `launchGate` 感知（避免排队切换时状态闪烁）。 */
+        private inline fun <T> runMutation(action: () -> T): T {
+            synchronized(busyLock) {
+                activeMutations++
+                mutableBusy.value = true
+            }
+            return try {
+                synchronized(mutations) { action() }
+            } finally {
+                synchronized(busyLock) {
+                    activeMutations--
+                    if (activeMutations == 0) mutableBusy.value = false
+                }
+            }
+        }
 
         internal fun bundledArchiveNames(entries: Array<String>?): List<String> =
             entries.orEmpty()

@@ -22,11 +22,10 @@ import org.anmican.launcher.components.common.storage.ComponentStore
 import org.anmican.launcher.utils.FileLeaseBusyException
 
 internal class ComponentOperations<D : ComponentDetails>(private val store: ComponentStore<D>) {
-    // Caller holds the domain-specific lease through inspection, probing and selection.
+    // Caller holds the domain-specific lease through inspection and probing.
     suspend fun check(
         checked: ComponentRecord<D>,
         environment: String,
-        selectAfter: Boolean,
         probe: suspend () -> JsonObject,
     ) {
         if (checked.operation != null) throw InvalidState(R.string.pending_component_operation)
@@ -48,7 +47,6 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
             }
             throw error
         }
-        if (selectAfter) store.select(checked.id, environment)
     }
 
     suspend fun recoverPending(

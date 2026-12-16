@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -52,44 +53,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
-import org.anmican.launcher.account.AccountManager
-import org.anmican.launcher.components.jre.JreState
-import org.anmican.launcher.components.vulkan.VulkanState
+import org.anmican.launcher.ui.Destination
+import org.anmican.launcher.ui.LaunchCheckStatus
 import org.anmican.launcher.ui.LaunchError
+import org.anmican.launcher.ui.LaunchFixAction
+import org.anmican.launcher.ui.LaunchGateState
 import org.anmican.launcher.ui.LauncherUiState
+import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.ui.theme.success
 
 @Composable
 internal fun HomePage(
     catalog: AccountCatalog?,
-    jre: JreState,
-    vulkan: VulkanState,
     state: LauncherUiState,
     storageAccess: Boolean,
-    onAccounts: () -> Unit,
+    launchGate: LaunchGateState,
     onLaunch: () -> Unit,
     onRepair: (String) -> Unit,
     onStoragePermission: () -> Unit,
     onSelectVersion: (String) -> Unit,
     onInstall: () -> Unit,
     onVersions: () -> Unit,
-    onJavaSettings: () -> Unit,
-    onVulkanSettings: () -> Unit,
-    onNativeSettings: () -> Unit,
+    onOpenPage: (Destination) -> Unit,
+    onOpenTasks: () -> Unit,
 ) {
-    val operation by AccountManager.operation.collectAsState()
-    val account = catalog?.selected
-    val accountBusy = operation != AccountManager.Operation.Idle
     val id = state.launchVersionId
     val version = state.installedVersions.firstOrNull { it.id == id }
-    val javaReady = jre.usable
-    val driverReady = vulkan.usable
-    val idle = jre.idle && vulkan.idle
-    val runtimesReady = idle && javaReady && driverReady
-    val environmentReady = runtimesReady
     val resourceError = state.launchError as? LaunchError.ResourceVerification
     val repair = resourceError != null && id != null && id == resourceError.instanceId
-    var showEnvironmentDetails by rememberSaveable { mutableStateOf(false) }
+    var showReadiness by rememberSaveable { mutableStateOf(false) }
     var showLaunchErrorDetails by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.launchError) {
         if (state.launchError == null) showLaunchErrorDetails = false
@@ -107,27 +99,15 @@ internal fun HomePage(
         onInstall
     )
 
-    val action = when {
-        state.launchProgress != null -> HomeAction(stringResource(R.string.launching))
-        state.busy -> HomeAction(stringResource(R.string.preparing))
-        !storageAccess -> HomeAction(stringResource(R.string.grant_folder_access), onStoragePermission)
-        state.scanningInstalled -> HomeAction(stringResource(R.string.scanning_versions))
-        id == null -> HomeAction(stringResource(R.string.select_version), pick)
-        repair -> HomeAction(stringResource(R.string.repair_version), { onRepair(checkNotNull(id)) })
-        catalog == null -> HomeAction(stringResource(R.string.loading_accounts))
-        accountBusy -> HomeAction(stringResource(R.string.updating_account))
-        account == null -> HomeAction(stringResource(R.string.select_account), onAccounts)
-        !idle -> HomeAction(stringResource(R.string.preparing_environment))
-        !javaReady -> HomeAction(stringResource(R.string.set_up_java), onJavaSettings)
-        !driverReady -> HomeAction(stringResource(R.string.check_driver), onVulkanSettings)
-        state.canLaunch(runtimesReady, true, accountBusy) -> HomeAction(
-            stringResource(R.string.launch),
-            onLaunch,
-            launch = true
-        )
-
-        else -> HomeAction(stringResource(R.string.preparing))
+    val runFixAction: (LaunchFixAction) -> Unit = { action ->
+        when (action) {
+            is LaunchFixAction.Navigate -> onOpenPage(action.destination)
+            LaunchFixAction.GrantStorage -> onStoragePermission()
+            LaunchFixAction.SelectVersion -> pick()
+            LaunchFixAction.OpenTasks -> onOpenTasks()
+        }
     }
+
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -151,7 +131,6 @@ internal fun HomePage(
                 if (index != selected) select(ids[index])
             }
         }
-        val switching = swipe && (pager.isScrollInProgress || pager.settledPage != selected)
         val cover: @Composable (Modifier) -> Unit = { modifier ->
             if (swipe) SwipeableInstanceCover(choices, pager, modifier, pick)
             else InstanceCover(version, modifier, pick)
@@ -180,12 +159,13 @@ internal fun HomePage(
                             .fillMaxWidth()
                             .height(148.dp * scale.coerceAtLeast(1f))
                     )
-                    AccountButton(catalog, Modifier.fillMaxWidth(), tight, onAccounts)
+                    AccountButton(catalog, Modifier.fillMaxWidth(), tight) { onOpenPage(HomeRoute.Accounts) }
                     if (state.launchProgress != null) {
                         Text(stringResource(state.launchProgress), style = type.bodySmall)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {
                         val launchError = state.launchError
+                        val primary = launchGate.primaryBlocker
                         val (statusText, isError, onStatusClick) = when {
                             launchError != null -> Triple(
                                 launchError.summary,
@@ -193,33 +173,21 @@ internal fun HomePage(
                                 { showLaunchErrorDetails = true },
                             )
 
-                            !storageAccess -> Triple(
-                                stringResource(R.string.file_access_required),
-                                true,
-                                onStoragePermission,
-                            )
-
-                            idle && !javaReady -> Triple(
-                                jre.initializationProblem ?: stringResource(R.string.select_a_working_java_runtime),
-                                true,
-                                { showEnvironmentDetails = true },
-                            )
-
-                            idle && !driverReady -> Triple(
-                                vulkan.initializationProblem ?: stringResource(R.string.select_a_verified_vulkan_driver),
-                                true,
-                                { showEnvironmentDetails = true },
+                            primary != null -> Triple(
+                                primary.status.summary,
+                                primary.status is LaunchCheckStatus.Blocked,
+                                { showReadiness = true },
                             )
 
                             else -> Triple(
-                                if (environmentReady) stringResource(R.string.ready_to_launch) else stringResource(R.string.environment_details),
+                                stringResource(R.string.ready_to_launch),
                                 false,
-                                { showEnvironmentDetails = true },
+                                { showReadiness = true },
                             )
                         }
                         val tint = when {
                             isError -> colors.error
-                            environmentReady -> colors.success
+                            launchGate.canLaunch -> colors.success
                             else -> colors.primary
                         }
                         TextButton(
@@ -229,7 +197,7 @@ internal fun HomePage(
                             Icon(
                                 painterResource(
                                     if (isError) R.drawable.ic_warning
-                                    else if (environmentReady) R.drawable.ic_check else R.drawable.ic_tune
+                                    else if (launchGate.canLaunch) R.drawable.ic_check else R.drawable.ic_tune
                                 ),
                                 null, Modifier.size(18.dp), tint = tint
                             )
@@ -251,37 +219,73 @@ internal fun HomePage(
                         }
                     }
                 }
-                Button(
-                    onClick = { action.run?.invoke() }, enabled = action.run != null && !switching,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = if (tight) 48.dp else 60.dp)
-                ) {
-                    if (action.launch) Icon(
-                        painterResource(R.drawable.ic_play_arrow),
-                        null,
-                        Modifier.padding(end = 8.dp)
-                    )
-                    Text(action.label, style = type.titleMedium)
+                val buttonModifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = if (tight) 48.dp else 60.dp)
+                val blockers = launchGate.blockers
+                when {
+                    launchGate.canLaunch && repair -> Button(
+                        onClick = { onRepair(checkNotNull(id)) },
+                        shape = MaterialTheme.shapes.large,
+                        modifier = buttonModifier,
+                    ) {
+                        Text(stringResource(R.string.repair_version), style = type.titleMedium)
+                    }
+
+                    launchGate.canLaunch -> Button(
+                        onClick = { if (!pager.isScrollInProgress) onLaunch() },
+                        shape = MaterialTheme.shapes.large,
+                        modifier = buttonModifier,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_play_arrow),
+                            null,
+                            Modifier.padding(end = 8.dp),
+                        )
+                        Text(stringResource(R.string.launch), style = type.titleMedium)
+                    }
+
+                    else -> {
+                        val primary = launchGate.primaryBlocker
+                        val label = when {
+                            primary == null -> stringResource(R.string.preparing)
+                            blockers.size > 1 -> stringResource(
+                                R.string.launch_blocker_more_count,
+                                primary.status.summary,
+                                blockers.size,
+                            )
+                            else -> primary.status.summary
+                        }
+                        FilledTonalButton(
+                            onClick = { showReadiness = true },
+                            enabled = launchGate.items.isNotEmpty(),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.surfaceContainerHighest,
+                                contentColor = colors.onSurfaceVariant,
+                            ),
+                            shape = MaterialTheme.shapes.large,
+                            modifier = buttonModifier,
+                        ) {
+                            Text(
+                                text = label,
+                                style = type.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
-    if (showEnvironmentDetails) EnvironmentDetailsDialog(
-        jre = jre,
-        vulkan = vulkan,
-        onDismiss = { showEnvironmentDetails = false },
-        onJavaSettings = {
-            showEnvironmentDetails = false
-            onJavaSettings()
-        },
-        onVulkanSettings = {
-            showEnvironmentDetails = false
-            onVulkanSettings()
-        },
-    )
+    if (showReadiness && launchGate.items.isNotEmpty()) {
+        LaunchReadinessDialog(
+            items = launchGate.orderedItems,
+            onAction = runFixAction,
+            onDismiss = { showReadiness = false },
+        )
+    }
 
     if (showLaunchErrorDetails) {
         when (val launchError = state.launchError) {
@@ -311,7 +315,7 @@ internal fun HomePage(
                 },
                 confirmButton = { TextButton(onClick = {
                     showLaunchErrorDetails = false
-                    onNativeSettings()
+                    onOpenPage(SettingsRoute.Natives)
                 }) { Text(stringResource(R.string.manage_libraries)) } },
                 dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text(stringResource(R.string.close)) } },
             )
@@ -320,12 +324,6 @@ internal fun HomePage(
         }
     }
 }
-
-private data class HomeAction(
-    val label: String,
-    val run: (() -> Unit)? = null,
-    val launch: Boolean = false
-)
 
 @Composable
 internal fun AccountButton(

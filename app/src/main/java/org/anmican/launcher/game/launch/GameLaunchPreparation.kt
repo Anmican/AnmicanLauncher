@@ -43,14 +43,16 @@ internal class GameLaunchPreparation(
 
         val instance = root.manager().get(instanceId)
         val version = instance.requireVersion()
-        val overrides = InstanceSettings.get(instance.directory).data.first().game
+        val instanceSettings = InstanceSettings.get(instance.directory).data.first()
+        val overrides = instanceSettings.game
         val customJvmArgs = JvmArguments.parseCustomArgs(overrides.customJvmArgs)
         val gameSettings = GameSettings.resolve(overrides, settings.game)
 
         val natives = app.runtimeNativePackages().select(version)
-        val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25)
-        val (driverId, driver) = vulkan.prepareForLaunch(
-            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { app.getString(R.string.unrecognized_version) }
+        val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25, instanceSettings.jreId)
+        val [driverId, driver] = vulkan.prepareForLaunch(
+            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { app.getString(R.string.unrecognized_version) },
+            instanceSettings.vulkanId,
         )
 
         onProgress(R.string.verifying_game_files)

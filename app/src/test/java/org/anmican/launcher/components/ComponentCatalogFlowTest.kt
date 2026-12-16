@@ -30,8 +30,8 @@ class ComponentCatalogFlowTest {
             val jre = ComponentRecord("j$id", id, JreDetails())
             val driver = ComponentRecord("v$id", id, VulkanDetails(VulkanSource.IMPORTED))
             return ComponentSettingsData(
-                jre = JreSettingsData(listOf(jre), selectedId = jre.id),
-                vulkan = VulkanSettingsData(listOf(driver), selectedId = driver.id),
+                jre = JreSettingsData(listOf(jre)),
+                vulkan = VulkanSettingsData(listOf(driver)),
             )
         }
         val a = snapshot("1")
@@ -44,7 +44,7 @@ class ComponentCatalogFlowTest {
         )
         val java = ComponentStore(results.map { it.jre }) {}.data.toList()
         val drivers = ComponentStore(results.map { it.vulkan }) {}.data.toList()
-        assertEquals(listOf("j1", "j2"), java.map { it.selected?.id })
-        assertEquals(listOf("v1", "v2"), drivers.map { it.selected?.id })
+        assertEquals(listOf("j1", "j2"), java.map { it.records.single().id })
+        assertEquals(listOf("v1", "v2"), drivers.map { it.records.single().id })
     }
 }

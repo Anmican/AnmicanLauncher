@@ -110,7 +110,7 @@ private fun TaskCard(
         is TaskState.Failed -> stringResource(R.string.failed) to MaterialTheme.colorScheme.error
         is TaskState.Cancelled -> stringResource(R.string.task_canceled) to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val (message, fraction) = when (state) {
+    val [message, fraction] = when (state) {
         is TaskState.PendingConfirmation -> state.message to null
         is TaskState.Running -> state.message to state.fraction
         is TaskState.Paused -> state.message to state.fraction
@@ -119,7 +119,7 @@ private fun TaskCard(
     }
     val modifier = Modifier.fillMaxWidth()
     Card(
-        if (task.modal is ComposeTaskModal) {
+        if (task.modal != null) {
             modifier.clickable(onClickLabel = stringResource(R.string.open_task_details)) { onOpenModal(task.id) }
         } else modifier
     ) {

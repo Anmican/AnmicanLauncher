@@ -15,6 +15,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.operation.ComponentController
 import org.anmican.launcher.components.common.operation.ComponentOperations
+import org.anmican.launcher.components.common.operation.ComponentReadiness
 import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import org.anmican.launcher.components.common.readFiles
 import org.anmican.launcher.utils.environmentFingerprint
@@ -49,18 +50,11 @@ internal class VulkanComponentManager private constructor(
         }
     }
 
-    suspend fun prepareForLaunch(version: MinecraftVersion): Pair<String, VulkanDriver> {
-        val record = store.read().requireSelected(environment)
-        val caps = checkNotNull(record.probe?.vulkanCapabilities) { appString(R.string.driver_check_required) }
-        MinecraftVulkanRequirements.check(version, caps)
+    suspend fun prepareForLaunch(version: MinecraftVersion, preferredId: String? = null): Pair<String, VulkanDriver> {
+        val record = store.read().requireForLaunch(environment, version, preferredId)
         return record.id to storage.acquireUse(record.id).use {
             storage.resolveDriver(record.details.source, app, record.id, record.sha256)
         }
-    }
-
-    fun select(id: String) = controller.run(appString(R.string.selecting)) {
-        store.select(id, environment)
-        app.getString(R.string.done)
     }
 
     fun rename(id: String, name: String) = controller.run(app.getString(R.string.renaming)) {
@@ -93,10 +87,10 @@ internal class VulkanComponentManager private constructor(
             app.getString(R.string.import_check_required)
         }
 
-    fun testDriver(id: String, selectAfter: Boolean) = controller.run(app.getString(R.string.checking), probeId = id) {
+    fun testDriver(id: String) = controller.run(app.getString(R.string.checking), probeId = id) {
         storage.acquireUse(id).use {
             val checked = snapshot(store.record(id))
-            operations.check(checked, environment, selectAfter) {
+            operations.check(checked, environment) {
                 ComponentProbeClient.run(
                     app,
                     VulkanProbeRequest(checked.id, checked.details.source, checked.sha256)
@@ -134,5 +128,24 @@ internal class VulkanComponentManager private constructor(
         fun get(app: Application): VulkanComponentManager = instance ?: synchronized(this) {
             instance ?: VulkanComponentManager(app as AnmicanApplication).also { instance = it }
         }
+    }
+}
+
+internal fun VulkanState.launchReadiness(
+    version: MinecraftVersion?,
+    preferredId: String? = null,
+): ComponentReadiness = launchReadiness(
+    initializingSummary = appString(R.string.blocker_vulkan_initializing),
+    initFailedSummary = appString(R.string.blocker_vulkan_init_failed),
+    probingSummary = appString(R.string.blocker_vulkan_probing),
+    operatingSummary = appString(R.string.blocker_vulkan_operating),
+) {
+    when (val resolved = catalog.resolveForLaunch(environment, version, preferredId)) {
+        is VulkanResolution.Matched -> ComponentReadiness.Ready(
+            if (resolved.automatic) appString(R.string.auto_selected_component, resolved.record.name)
+            else resolved.record.name
+        )
+
+        is VulkanResolution.Failed -> ComponentReadiness.Unavailable(resolved.summary, resolved.detail)
     }
 }

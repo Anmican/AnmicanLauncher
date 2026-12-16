@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,12 +41,91 @@ import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
+import org.anmican.launcher.version.InstallTaskLog
+import org.anmican.launcher.version.InstallTaskModal
+import org.anmican.launcher.version.InstallTaskRunner
+import org.anmican.launcher.version.MeteredPauseStatus
 import org.anmican.launcher.version.VanillaUpdate
+import org.anmican.launcher.version.VanillaUpdateModal
+import org.anmican.launcher.version.VanillaUpdateTaskDetails
+import org.anmican.launcher.version.isBusy
 
 internal fun TaskSnapshot.installLog(): InstallTaskLog? = when (val content = details) {
     is InstallTaskLog -> content
     is VanillaUpdateTaskDetails -> content.log
     else -> null
+}
+
+@Composable
+internal fun InstallTaskModalDialog(
+    task: TaskSnapshot,
+    modal: InstallTaskModal,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) = InstallOrMeteredDialog(
+    task = task,
+    log = modal.log,
+    runner = modal.runner,
+    onCancel = onCancel,
+    onDismiss = onDismiss,
+)
+
+@Composable
+internal fun VanillaUpdateModalDialog(
+    task: TaskSnapshot,
+    modal: VanillaUpdateModal,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (task.state is TaskState.PendingConfirmation) {
+        val locks by modal.operations.locks.collectAsState()
+        VanillaUpdateConfirmation(
+            update = modal.update,
+            canConfirm = !locks.isBusy(modal.update.instanceId),
+            onConfirm = modal.onConfirm,
+            onSkip = modal.onSkip,
+            onMinimize = onDismiss,
+        )
+    } else {
+        InstallOrMeteredDialog(
+            task = task,
+            log = modal.log,
+            runner = modal.runner,
+            onCancel = onCancel,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+@Composable
+private fun InstallOrMeteredDialog(
+    task: TaskSnapshot,
+    log: InstallTaskLog,
+    runner: InstallTaskRunner,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val pauseFlow = remember(runner, task.id) { runner.meteredPauseStatus(task.id) }
+    val pauseStatus = pauseFlow?.collectAsState()?.value ?: MeteredPauseStatus()
+    if (pauseStatus.awaitingDecision && task.state is TaskState.Paused) {
+        MeteredNetworkDownloadDialog(
+            taskTitle = task.title,
+            onWaitForWifi = { runner.waitForWifi(task.id) },
+            onContinueOnMetered = { runner.continueOnMetered(task.id) },
+            onCancel = onCancel,
+        )
+    } else {
+        InstallLogDialog(
+            task = task,
+            log = log,
+            onCancel = onCancel,
+            dismiss = onDismiss,
+            pausedForMetered = task.state is TaskState.Paused && pauseStatus.pausedForMetered,
+            onContinueOnMetered = if (pauseFlow != null) {
+                { runner.continueOnMetered(task.id) }
+            } else null,
+        )
+    }
 }
 
 @Composable

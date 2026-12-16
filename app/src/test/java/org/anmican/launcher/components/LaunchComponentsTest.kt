@@ -9,15 +9,19 @@ import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.readFiles
 import org.anmican.launcher.components.jre.JreDetails
 import org.anmican.launcher.components.jre.JreSettingsData
+import org.anmican.launcher.components.jre.requireForLaunch
+import org.anmican.launcher.components.jre.resolveForLaunch
+import org.anmican.launcher.components.jre.JreResolution
 import org.anmican.launcher.components.jre.toPayload
 import org.anmican.launcher.components.vulkan.MinecraftVulkanRequirements
 import org.anmican.launcher.components.vulkan.VulkanDetails
+import org.anmican.launcher.components.vulkan.VulkanResolution
 import org.anmican.launcher.components.vulkan.VulkanSettingsData
 import org.anmican.launcher.components.vulkan.VulkanSource
+import org.anmican.launcher.components.vulkan.requireForLaunch
+import org.anmican.launcher.components.vulkan.resolveForLaunch
 import org.anmican.launcher.components.vulkan.toPayload
 import org.anmican.launcher.components.vulkan.vulkanCapabilities
-import org.anmican.launcher.components.jre.requireSelected
-import org.anmican.launcher.components.vulkan.requireSelected
 import org.anmican.launcher.jre.JvmProbeResult
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.VulkanProbe
@@ -25,13 +29,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LaunchComponentsTest : StringResourceTest() {
-    private val jre = ComponentRecord("java", "Java", JreDetails(), probe = ProbeRecord("env", JvmProbeResult("25").toPayload()))
+    private val jre17 = ComponentRecord(
+        "java17", "Java 17", JreDetails("17.0.1", 17),
+        probe = ProbeRecord("env", JvmProbeResult("17.0.1").toPayload()),
+    )
+    private val jre21 = ComponentRecord(
+        "java21", "Java 21", JreDetails("21.0.2", 21),
+        probe = ProbeRecord("env", JvmProbeResult("21.0.2").toPayload()),
+    )
+    private val jre25 = ComponentRecord(
+        "java25", "Java 25", JreDetails("25", 25),
+        probe = ProbeRecord("env", JvmProbeResult("25").toPayload()),
+    )
     private val api12 = (1 shl 22) or (2 shl 12)
-    private val caps = VulkanProbe.Caps(
+    private val api13 = (1 shl 22) or (3 shl 12)
+    private fun compatibleCaps(deviceApiVersion: Int) = VulkanProbe.Caps(
         api12,
         listOf("VK_KHR_surface", "VK_KHR_android_surface"),
         listOf(VulkanProbe.Device(
-            "GPU", api12, 0, true,
+            "GPU", deviceApiVersion, 0, true,
             listOf("VK_KHR_swapchain", "VK_KHR_synchronization2", "VK_EXT_vertex_attribute_divisor"),
             listOf(
                 "multiDrawIndirect", "drawIndirectFirstInstance", "samplerAnisotropy",
@@ -40,29 +56,96 @@ class LaunchComponentsTest : StringResourceTest() {
             ),
         )),
     )
-    private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
-        sha256 = "hash", probe = ProbeRecord("env", caps.toPayload()))
-    private val settings = ComponentSettingsData(jre = JreSettingsData(listOf(jre), selectedId = jre.id), vulkan = VulkanSettingsData(listOf(driver), selectedId = driver.id))
+    private val caps = compatibleCaps(api12)
+    private val driverSystem13 = ComponentRecord(
+        "vulkan:system", "System", VulkanDetails(VulkanSource.SYSTEM),
+        probe = ProbeRecord("env", compatibleCaps(api13).toPayload()),
+    )
+    private val driverBundled13 = ComponentRecord(
+        "vulkan:bundled", "Bundled", VulkanDetails(VulkanSource.BUNDLED),
+        sha256 = "bundled", probe = ProbeRecord("env", compatibleCaps(api13).toPayload()),
+    )
+    private val driverImported12 = ComponentRecord(
+        "driver-12", "Turnip 1.2", VulkanDetails(VulkanSource.IMPORTED),
+        sha256 = "hash", probe = ProbeRecord("env", caps.toPayload()),
+    )
+    private val driverImported13 = ComponentRecord(
+        "driver-13", "Turnip 1.3", VulkanDetails(VulkanSource.IMPORTED),
+        sha256 = "hash13", probe = ProbeRecord("env", compatibleCaps(api13).toPayload()),
+    )
 
-    @Test fun resolvesOnlyTheExplicitSelections() {
-        assertEquals(jre, settings.jre.requireSelected("env"))
-        assertEquals(driver, settings.vulkan.requireSelected("env"))
-        rejects(settings.copy(jre = settings.jre.copy(selectedId = null)))
-        rejects(settings.copy(vulkan = settings.vulkan.copy(selectedId = null)))
-        rejects(settings.copy(vulkan = settings.vulkan.copy(selectedId = jre.id)))
-        rejects(settings.copy(jre = settings.jre.copy(records = emptyList())))
-    }
-    @Test fun rejectsAnOperationOrChangedContentInEitherSelectedComponent() {
-        for (operation in ComponentOperation.entries) {
-            rejects(settings.copy(jre = settings.jre.copy(records = listOf(jre.copy(operation = operation)))))
-            rejects(settings.copy(vulkan = settings.vulkan.copy(records = listOf(driver.copy(operation = operation)))))
+    @Test fun jreAutoSelectsHighestCompatibleAndHonorsManualPinWithoutFallback() {
+        val catalog = JreSettingsData(listOf(jre17, jre21, jre25))
+        val auto21 = catalog.resolveForLaunch("env", minimumJavaMajor = 21) as JreResolution.Matched
+        assertTrue(auto21.automatic)
+        assertEquals(jre25, auto21.record)
+
+        // Manual pin keeps Java 21 even when Java 25 is installed.
+        val pinned21 = catalog.resolveForLaunch("env", minimumJavaMajor = 21, preferredId = jre21.id)
+            as JreResolution.Matched
+        assertFalse(pinned21.automatic)
+        assertEquals(jre21, pinned21.record)
+
+        // Below minimum major version is rejected in both auto and manual modes.
+        assertThrows(IllegalStateException::class.java) {
+            JreSettingsData(listOf(jre17)).requireForLaunch("env", minimumJavaMajor = 21)
         }
-        rejects(settings.copy(vulkan = settings.vulkan.copy(records = listOf(driver.readFiles { driver.copy(sha256 = "changed") }))))
-        rejects(settings.copy(jre = settings.jre.copy(records = listOf(jre.copy(files = FileState.MISSING)))))
+        assertThrows(IllegalStateException::class.java) {
+            catalog.requireForLaunch("env", minimumJavaMajor = 21, preferredId = jre17.id)
+        }
+
+        // Deleted / invalid manual pin never silently falls back to automatic selection.
+        assertThrows(IllegalStateException::class.java) {
+            catalog.requireForLaunch("env", minimumJavaMajor = 21, preferredId = "deleted-jre")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            JreSettingsData(listOf(jre21, jre25.copy(files = FileState.MISSING)))
+                .requireForLaunch("env", minimumJavaMajor = 21, preferredId = jre25.id)
+        }
     }
-    private fun rejects(value: ComponentSettingsData) {
-        try { value.jre.requireSelected("env"); value.vulkan.requireSelected("env"); fail("Expected launch to be rejected") }
-        catch (_: IllegalStateException) { }
+
+    @Test fun vulkanAutoSelectsHighestApiVersionWithSourcePriorityAndHonorsManualPin() {
+        val mc26_4 = MinecraftVersion(26, 4)
+        // Picks 1.3 over 1.2, and among equal 1.3 prefers IMPORTED > BUNDLED > SYSTEM.
+        val allEqualSources = VulkanSettingsData(listOf(driverImported12, driverSystem13, driverBundled13, driverImported13))
+        val bestImported = allEqualSources.resolveForLaunch("env", mc26_4) as VulkanResolution.Matched
+        assertTrue(bestImported.automatic)
+        assertEquals(driverImported13, bestImported.record)
+
+        val bundledOverSystem = VulkanSettingsData(listOf(driverSystem13, driverBundled13))
+            .resolveForLaunch("env", mc26_4) as VulkanResolution.Matched
+        assertEquals(driverBundled13, bundledOverSystem.record)
+
+        // Skips incompatible unprobed/unusable or feature-lacking drivers automatically.
+        val legacyMc26_3 = MinecraftVersion(26, 3)
+        val unverified13 = driverImported13.copy(probe = null)
+        assertThrows(IllegalStateException::class.java) {
+            VulkanSettingsData(listOf(driverImported12, unverified13)).requireForLaunch("env", legacyMc26_3)
+        }
+
+        // Manual pin keeps 1.2 even when 1.3 is installed.
+        val pinned12 = allEqualSources.resolveForLaunch("env", mc26_4, preferredId = driverImported12.id)
+            as VulkanResolution.Matched
+        assertFalse(pinned12.automatic)
+        assertEquals(driverImported12, pinned12.record)
+
+        // Deleted or compromised manual pin never falls back to auto selection.
+        assertThrows(IllegalStateException::class.java) {
+            allEqualSources.requireForLaunch("env", mc26_4, preferredId = "deleted-driver")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            allEqualSources.requireForLaunch("env", legacyMc26_3, preferredId = driverImported12.id)
+        }
+        for (operation in ComponentOperation.entries) {
+            assertThrows(IllegalStateException::class.java) {
+                VulkanSettingsData(listOf(driverBundled13, driverImported12.copy(operation = operation)))
+                    .requireForLaunch("env", mc26_4, preferredId = driverImported12.id)
+            }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            VulkanSettingsData(listOf(driverBundled13, driverImported12.readFiles { driverImported12.copy(sha256 = "changed") }))
+                .requireForLaunch("env", mc26_4, preferredId = driverImported12.id)
+        }
     }
 
     @Test fun legacyRequirementsEndAtFirst26_4Snapshot() {
@@ -93,8 +176,8 @@ class LaunchComponentsTest : StringResourceTest() {
     @Test fun probeReplyAndStoredRecordPreserveCapabilities() {
         val result = caps.toPayload()
         assertEquals(result, Json.parseToJsonElement(result.toString()))
-        val restored = Json.decodeFromString<ProbeRecord>(Json.encodeToString(driver.probe))
+        val restored = Json.decodeFromString<ProbeRecord>(Json.encodeToString(driverImported12.probe))
         assertEquals(caps, restored.vulkanCapabilities)
-        assertEquals(driver.probe, restored)
+        assertEquals(driverImported12.probe, restored)
     }
 }

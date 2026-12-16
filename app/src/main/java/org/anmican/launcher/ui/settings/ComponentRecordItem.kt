@@ -47,21 +47,19 @@ import org.anmican.launcher.components.common.CheckState
 import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
 
-private enum class RecordDialog { Select, Test, Rename, Delete, Detail }
+private enum class RecordDialog { Test, Rename, Delete, Detail }
 
 @Composable
 internal fun ComponentRecordItem(
     record: ComponentRecord<*>,
     environment: String,
-    selected: Boolean,
     enabled: Boolean,
     probing: Boolean,
     probeError: String?,
     versionLabel: String? = null,
     passedLabel: String = stringResource(R.string.check_passed),
     probeReport: (() -> String)? = null,
-    onSelect: () -> Unit,
-    onTest: (Boolean) -> Unit,
+    onTest: () -> Unit,
     onRename: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -80,64 +78,92 @@ internal fun ComponentRecordItem(
             CheckState.MISSING -> stringResource(R.string.files_missing)
         }
     }
-    ComponentRecordCard(
-        name = record.name,
-        reason = if (probing) null else probeError ?: record.fileProblem,
-        status = listOfNotNull(status, versionLabel).joinToString(" · "),
-        selected = selected,
-        enabled = enabled,
-        showUnavailable = !probing && selected && !record.canUse(environment),
-        onSelect = {
-            if (record.canUse(environment)) onSelect() else dialog = RecordDialog.Select
-        },
+    val reason = if (probing) null else probeError ?: record.fileProblem
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        IconButton(onClick = { dialog = RecordDialog.Test }, enabled = enabled) {
-            Icon(painterResource(R.drawable.ic_probe), contentDescription = stringResource(R.string.check))
-        }
-        IconButton(onClick = { dialog = RecordDialog.Detail }) {
-            Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
-        }
-        if (record.removable) {
-            IconButton(
-                onClick = {
-                    renameText = record.name
-                    dialog = RecordDialog.Rename
-                },
-                enabled = enabled,
+        FlowRow(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .widthIn(min = 200.dp)
+                    .padding(vertical = 4.dp),
             ) {
-                Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.rename))
+                Text(record.name, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (reason == null) MaterialTheme.colorScheme.surfaceContainerHigh
+                    else MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        listOfNotNull(status, versionLabel).joinToString(" · "),
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                if (reason != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            IconButton(
-                onClick = { dialog = RecordDialog.Delete },
-                enabled = enabled,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_delete),
-                    contentDescription = stringResource(R.string.delete),
-                    tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { dialog = RecordDialog.Test }, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_probe), contentDescription = stringResource(R.string.check))
+                }
+                IconButton(onClick = { dialog = RecordDialog.Detail }) {
+                    Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
+                }
+                if (record.removable) {
+                    IconButton(
+                        onClick = {
+                            renameText = record.name
+                            dialog = RecordDialog.Rename
+                        },
+                        enabled = enabled,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.rename))
+                    }
+                    IconButton(
+                        onClick = { dialog = RecordDialog.Delete },
+                        enabled = enabled,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_delete),
+                            contentDescription = stringResource(R.string.delete),
+                            tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                        )
+                    }
+                }
             }
         }
     }
-    if (dialog == RecordDialog.Test || dialog == RecordDialog.Select) {
-        val selectAfter = dialog == RecordDialog.Select
+    if (dialog == RecordDialog.Test) {
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(if (selectAfter) stringResource(R.string.check_required) else stringResource(R.string.check_component)) },
-            text = {
-                Text(
-                    record.name + "\n\n" + if (selectAfter)
-                        stringResource(R.string.select_after_check)
-                    else stringResource(R.string.check_warning)
-                )
-            },
+            title = { Text(stringResource(R.string.check_component)) },
+            text = { Text(record.name + "\n\n" + stringResource(R.string.check_warning)) },
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
-                    onTest(selectAfter)
+                    onTest()
                     dismiss()
                 }) { Text(stringResource(R.string.run_check)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (dialog == RecordDialog.Rename) {
         AlertDialog(

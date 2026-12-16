@@ -4,13 +4,11 @@
  * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-package org.anmican.launcher.ui.versions
+package org.anmican.launcher.version
 
 import androidx.annotation.StringRes
 import org.anmican.launcher.R
-import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.GameInstance.NameIssue
-import org.anmican.launcher.version.InstanceManager
 
 @StringRes
 internal fun NameIssue.messageRes(): Int = when (this) {

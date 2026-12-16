@@ -1,7 +1,6 @@
 package org.anmican.launcher.components
 
 import org.anmican.launcher.StringResourceTest
-import org.anmican.launcher.components.common.ComponentOperation
 import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.jre.JreDetails
@@ -21,9 +20,9 @@ class ComponentStoreTest : StringResourceTest() {
     private val driver = ComponentRecord("driver", "Driver", VulkanDetails(VulkanSource.IMPORTED),
         probe = ProbeRecord("env", collectedVulkan.toPayload()))
 
-    @Test fun registeringBuiltInDriverPreservesItsProbeAndSelection() {
+    @Test fun registeringBuiltInDriverPreservesItsProbe() {
         val builtIn = driver.copy(id = "vulkan:system", details = VulkanDetails(VulkanSource.SYSTEM))
-        val existing = VulkanSettingsData(listOf(builtIn), selectedId = builtIn.id)
+        val existing = VulkanSettingsData(listOf(builtIn))
         val discovered = builtIn.copy(probe = null)
         assertEquals(existing, existing.register(discovered))
         assertEquals(listOf(discovered), VulkanSettingsData().register(discovered).records)
@@ -31,36 +30,21 @@ class ComponentStoreTest : StringResourceTest() {
 
     @Test fun identicalIdsAreScopedToTheirModule() {
         val settings = ComponentSettingsData(
-            jre = JreSettingsData(listOf(jre), jre.id),
-            vulkan = VulkanSettingsData(listOf(driver.copy(id = jre.id)), jre.id),
+            jre = JreSettingsData(listOf(jre)),
+            vulkan = VulkanSettingsData(listOf(driver.copy(id = jre.id))),
         )
         val removed = settings.let { it.copy(vulkan = it.vulkan.remove(jre.id)) }
         assertEquals(settings.jre, removed.jre)
         assertTrue(removed.vulkan.records.isEmpty())
-        assertNull(removed.vulkan.selectedId)
     }
 
-    @Test fun selectingDriverPreservesJreAndDriverRecord() {
-        val original = ComponentSettingsData(jre = JreSettingsData(listOf(jre), selectedId = jre.id), vulkan = VulkanSettingsData(listOf(driver)))
-        val selected = original.let { it.copy(vulkan = it.vulkan.select(driver.id, "env")) }
-        assertEquals(jre.id, selected.jre.selectedId)
-        assertEquals(driver.id, selected.vulkan.selectedId)
-        assertEquals(driver, selected.vulkan.selected)
-    }
-
-    @Test fun deletingSelectedDriverClearsItsSelectionAndReportOnly() {
-        val selected = ComponentSettingsData(
-            jre = JreSettingsData(listOf(jre), selectedId = jre.id), vulkan = VulkanSettingsData(listOf(driver))).let { it.copy(vulkan = it.vulkan.select(driver.id, "env")) }
-        val removed = selected.let { it.copy(vulkan = it.vulkan.remove(driver.id)) }
-        assertEquals(listOf(jre), (removed.jre.records + removed.vulkan.records))
-        assertEquals(jre.id, removed.jre.selectedId)
-        assertNull(removed.vulkan.selectedId)
-        assertNull(removed.vulkan.selected)
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun selectionRejectsAnActiveOperationEvenWithAPassedProbe() {
-        ComponentSettingsData(vulkan = VulkanSettingsData(listOf(
-            driver.copy(operation = ComponentOperation.DELETING)))).let { it.copy(vulkan = it.vulkan.select(driver.id, "env")) }
+    @Test fun deletingDriverRemovesOnlyThatRecord() {
+        val settings = ComponentSettingsData(
+            jre = JreSettingsData(listOf(jre)),
+            vulkan = VulkanSettingsData(listOf(driver)),
+        )
+        val removed = settings.copy(vulkan = settings.vulkan.remove(driver.id))
+        assertEquals(listOf(jre), removed.jre.records + removed.vulkan.records)
+        assertTrue(removed.vulkan.records.isEmpty())
     }
 }

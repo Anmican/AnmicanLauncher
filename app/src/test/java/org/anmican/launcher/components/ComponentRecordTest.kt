@@ -50,8 +50,10 @@ class ComponentRecordTest {
     @Test fun typedRecordsAndJournalRoundTrip() = runBlocking {
         val records = ComponentOperation.entries.map { passed.copy(id = it.name, operation = it) }
         val driver = ComponentRecord("system", "System", VulkanDetails(VulkanSource.SYSTEM))
-        val settings = ComponentSettingsData(jre = JreSettingsData(records, records.first().id),
-            vulkan = VulkanSettingsData(listOf(driver), "system"))
+        val settings = ComponentSettingsData(
+            jre = JreSettingsData(records),
+            vulkan = VulkanSettingsData(listOf(driver)),
+        )
         val output = ByteArrayOutputStream()
         ComponentSettingsSerializer.writeTo(settings, output)
         assertEquals(settings, ComponentSettingsSerializer.readFrom(ByteArrayInputStream(output.toByteArray())))

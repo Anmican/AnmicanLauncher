@@ -56,7 +56,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.version.GameInstance
+import org.anmican.launcher.version.InstallTaskLog
 import org.anmican.launcher.version.InstanceDirectorySnapshot
+import org.anmican.launcher.version.VersionInstallTaskState
+import org.anmican.launcher.version.messageRes
 
 @Composable
 internal fun InstallVersionPage(

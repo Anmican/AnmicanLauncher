@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.download.formatTransferRate
 import org.anmican.launcher.tasks.TaskHandle
+import org.anmican.launcher.tasks.TaskId
 import android.provider.OpenableColumns
 import java.nio.file.Path
 import kotlinx.coroutines.CancellationException
@@ -39,7 +40,7 @@ import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.loader.ModLoaders
 import org.anmican.launcher.version.InstalledInstance
-import org.anmican.launcher.ui.versions.VersionInstallRepository
+import org.anmican.launcher.R
 
 internal class InstanceMods(private val context: Context, private val selected: InstalledInstance) {
     val cachedFiles get() = listings[selected.directory]
@@ -124,7 +125,7 @@ internal class InstanceMods(private val context: Context, private val selected: 
     }
 
     private suspend fun install(target: ModTarget, version: ModVersion, includeRequired: Boolean, task: TaskHandle) =
-        edit { files, instance ->
+        edit(taskId = task.id) { files, instance ->
             check(instance.modTarget() == target) { "实例的游戏版本或加载器已变更，请重新打开下载页面" }
             check(version.supports(target)) { "所选模组版本与此实例不兼容" }
             task.update("核对本地模组")
@@ -154,11 +155,11 @@ internal class InstanceMods(private val context: Context, private val selected: 
                     jar.filename to item.destination
                 }
                 job.ensureActive()
-                staged.forEach { (name, path) ->
+                staged.forEach { [name, path] ->
                     java.util.zip.ZipFile(path.toFile()).use { check(it.size() > 0) { "空的 JAR 文件：$name" } }
                 }
                 job.ensureActive()
-                staged.forEach { (name, path) -> files.publish(name, path) }
+                staged.forEach { [name, path] -> files.publish(name, path) }
                 listings.remove(selected.directory)
             }
         }
@@ -184,13 +185,17 @@ internal class InstanceMods(private val context: Context, private val selected: 
         }
     }
 
-    private suspend fun <T> edit(action: suspend (InstanceModFiles, GameInstance) -> T): T =
-        VersionInstallRepository.get(context.applicationContext as AnmicanApplication).withInstanceOperation(selected.id) {
-            withContext(Dispatchers.IO) {
-                val instance = instance()
-                action(InstanceModFiles(instance.directory), instance)
+    private suspend fun <T> edit(
+        taskId: TaskId? = null,
+        action: suspend (InstanceModFiles, GameInstance) -> T,
+    ): T =
+        (context.applicationContext as AnmicanApplication).instanceOperations
+            .withLock(selected.id, labelRes = R.string.instance_lock_managing_mods, taskId = taskId) {
+                withContext(Dispatchers.IO) {
+                    val instance = instance()
+                    action(InstanceModFiles(instance.directory), instance)
+                }
             }
-        }
 }
 
 private fun GameInstance.modTarget(): ModTarget? {

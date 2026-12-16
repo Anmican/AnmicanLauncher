@@ -27,7 +27,12 @@ internal object MinecraftVulkanRequirements {
         "synchronization2", "vertexAttributeInstanceRateDivisor",
     )
 
-    fun check(version: MinecraftVersion, caps: VulkanProbe.Caps) {
+    private data class Evaluation(
+        val loaderMissing: List<String>,
+        val deviceMissing: List<List<String>>,
+    )
+
+    private fun evaluate(version: MinecraftVersion, caps: VulkanProbe.Caps): Evaluation {
         val needsLegacyExtensions = version < relaxedRequirements
         val extensions = if (needsLegacyExtensions)
             deviceExtensions + listOf("VK_KHR_dynamic_rendering", "VK_KHR_push_descriptor")
@@ -51,6 +56,19 @@ internal object MinecraftVulkanRequirements {
                 }
             }
         }
+        return Evaluation(loaderMissing, deviceMissing)
+    }
+
+    fun highestCompatibleApiVersion(version: MinecraftVersion, caps: VulkanProbe.Caps): Int? {
+        val evaluation = evaluate(version, caps)
+        if (evaluation.loaderMissing.isNotEmpty()) return null
+        return caps.devices.zip(evaluation.deviceMissing)
+            .filter { (_, missing) -> missing.isEmpty() }
+            .maxOfOrNull { (device, _) -> device.apiVersion }
+    }
+
+    fun check(version: MinecraftVersion, caps: VulkanProbe.Caps) {
+        val (loaderMissing, deviceMissing) = evaluate(version, caps)
         check(loaderMissing.isEmpty() && deviceMissing.any { it.isEmpty() }) {
             buildString {
                 append(appString(R.string.unsupported_driver, version.toString()))

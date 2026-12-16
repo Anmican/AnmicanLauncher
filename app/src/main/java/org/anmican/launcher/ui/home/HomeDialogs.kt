@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,9 +38,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.jre.JreState
-import org.anmican.launcher.components.vulkan.VulkanState
+import org.anmican.launcher.ui.LaunchCheckItem
+import org.anmican.launcher.ui.LaunchCheckStatus
 import org.anmican.launcher.ui.LaunchError
+import org.anmican.launcher.ui.LaunchFixAction
 import org.anmican.launcher.ui.theme.success
 import org.anmican.launcher.version.files.ResourceCategory
 import org.anmican.launcher.version.files.ResourceProblemKind
@@ -68,88 +70,113 @@ internal fun formatResourceIssueSummary(issues: List<ResourceVerificationIssue>)
 }
 
 @Composable
-internal fun EnvironmentDetailsDialog(
-    jre: JreState,
-    vulkan: VulkanState,
+internal fun LaunchReadinessDialog(
+    items: List<LaunchCheckItem>,
+    onAction: (LaunchFixAction) -> Unit,
     onDismiss: () -> Unit,
-    onJavaSettings: () -> Unit,
-    onVulkanSettings: () -> Unit,
 ) {
-    val jreDetail = when {
-        !jre.loaded || jre.busy -> jre.progress ?: stringResource(R.string.preparing)
-        jre.usable -> jre.selected?.name ?: stringResource(R.string.ready)
-        jre.initializationProblem != null -> jre.initializationProblem
-        jre.selected != null -> stringResource(R.string.failed_check, jre.selected!!.name)
-        else -> stringResource(R.string.not_configured)
-    }
-    val vulkanDetail = when {
-        !vulkan.loaded || vulkan.busy -> vulkan.progress ?: stringResource(R.string.preparing)
-        vulkan.usable -> vulkan.selected?.name ?: stringResource(R.string.check_passed)
-        vulkan.initializationProblem != null -> vulkan.initializationProblem
-        vulkan.selected != null -> stringResource(R.string.failed_driver_check, vulkan.selected!!.name)
-        else -> stringResource(R.string.select_a_verified_driver)
-    }
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier
-            .widthIn(max = 440.dp)
+            .widthIn(max = 480.dp)
             .fillMaxWidth(.92f),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.environment_details)) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        title = { Text(stringResource(R.string.launch_readiness_title)) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                EnvironmentRow(
-                    title = stringResource(R.string.java_runtime),
-                    detail = jreDetail,
-                    ready = jre.usable,
-                    action = stringResource(R.string.manage),
-                    onAction = onJavaSettings,
-                )
-                EnvironmentRow(
-                    title = stringResource(R.string.vulkan_drivers),
-                    detail = vulkanDetail,
-                    ready = vulkan.usable,
-                    action = stringResource(R.string.manage),
-                    onAction = onVulkanSettings,
-                )
+                items.forEach { item ->
+                    LaunchReadinessCard(
+                        item = item,
+                        onAction = { action ->
+                            onDismiss()
+                            onAction(action)
+                        },
+                    )
+                }
             }
         },
     )
 }
 
 @Composable
-private fun EnvironmentRow(
-    title: String,
-    detail: String,
-    ready: Boolean,
-    action: String,
-    onAction: () -> Unit,
+private fun LaunchReadinessCard(
+    item: LaunchCheckItem,
+    onAction: (LaunchFixAction) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val status = item.status
+    val summaryColor = when (status) {
+        is LaunchCheckStatus.Ready -> colors.success
+        is LaunchCheckStatus.Blocked -> if (status.isError) colors.error else colors.onSurfaceVariant
+        is LaunchCheckStatus.Busy -> colors.onSurfaceVariant
+    }
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = .7f),
+        color = colors.surface.copy(alpha = .7f),
         shape = RoundedCornerShape(14.dp),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.labelLarge)
+            when (status) {
+                is LaunchCheckStatus.Ready -> Icon(
+                    painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = colors.success,
+                )
+
+                is LaunchCheckStatus.Busy -> CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+
+                is LaunchCheckStatus.Blocked -> Icon(
+                    painterResource(if (status.isError) R.drawable.ic_warning else R.drawable.ic_tune),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (status.isError) colors.error else colors.primary,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.title, style = type.titleSmall)
                 Text(
-                    detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (ready) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = status.summary,
+                    style = type.bodySmall,
+                    color = summaryColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                status.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                    Text(
+                        text = detail,
+                        style = type.bodySmall,
+                        color = if (status is LaunchCheckStatus.Blocked && status.isError) colors.error
+                        else colors.onSurfaceVariant,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            TextButton(onClick = onAction) { Text(if (ready) stringResource(R.string.view) else action) }
+            val action = item.action
+            if (action != null) {
+                TextButton(onClick = { onAction(action) }) {
+                    Text(
+                        if (item.ready) stringResource(R.string.view)
+                        else item.actionLabel ?: stringResource(R.string.manage)
+                    )
+                }
+            }
         }
     }
 }

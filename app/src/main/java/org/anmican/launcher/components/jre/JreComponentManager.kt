@@ -17,6 +17,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.operation.ComponentController
 import org.anmican.launcher.components.common.operation.ComponentOperations
+import org.anmican.launcher.components.common.operation.ComponentReadiness
 import org.anmican.launcher.components.common.probe.ComponentProbeClient
 import org.anmican.launcher.components.common.readFiles
 import org.anmican.launcher.utils.environmentFingerprint
@@ -42,21 +43,16 @@ internal class JreComponentManager private constructor(
         }
     }
 
-    suspend fun prepareForLaunch(minimumJavaVersion: Int): String {
-        val id = store.read().requireSelected(environment).id
+    suspend fun prepareForLaunch(minimumJavaVersion: Int, preferredId: String? = null): String {
+        val id = store.read().requireForLaunch(environment, minimumJavaVersion, preferredId).id
         storage.checkForLaunch(id, minimumJavaVersion)
         return id
     }
 
-    fun select(id: String) = controller.run(appString(R.string.selecting)) {
-        store.select(id, environment)
-        app.getString(R.string.done)
-    }
-
-    fun test(id: String, selectAfter: Boolean) = controller.run(app.getString(R.string.checking), probeId = id) {
+    fun test(id: String) = controller.run(app.getString(R.string.checking), probeId = id) {
         storage.acquireUse(storage.image(id)).use {
             val checked = snapshot(store.record(id))
-            operations.check(checked, environment, selectAfter) {
+            operations.check(checked, environment) {
                 ComponentProbeClient.run(app, JreProbeRequest(checked.id))
             }
         }
@@ -136,5 +132,24 @@ internal class JreComponentManager private constructor(
         fun get(app: Application): JreComponentManager = instance ?: synchronized(this) {
             instance ?: JreComponentManager(app as AnmicanApplication).also { instance = it }
         }
+    }
+}
+
+internal fun JreState.launchReadiness(
+    minimumJavaMajor: Int?,
+    preferredId: String? = null,
+): ComponentReadiness = launchReadiness(
+    initializingSummary = appString(R.string.blocker_jre_initializing),
+    initFailedSummary = appString(R.string.blocker_jre_init_failed),
+    probingSummary = appString(R.string.blocker_jre_probing),
+    operatingSummary = appString(R.string.blocker_jre_operating),
+) {
+    when (val resolved = catalog.resolveForLaunch(environment, minimumJavaMajor, preferredId)) {
+        is JreResolution.Matched -> ComponentReadiness.Ready(
+            if (resolved.automatic) appString(R.string.auto_selected_component, resolved.record.name)
+            else resolved.record.name
+        )
+
+        is JreResolution.Failed -> ComponentReadiness.Unavailable(resolved.summary, resolved.detail)
     }
 }

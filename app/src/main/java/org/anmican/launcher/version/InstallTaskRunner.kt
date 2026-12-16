@@ -4,10 +4,9 @@
  * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-package org.anmican.launcher.ui.versions
+package org.anmican.launcher.version
 
 import android.util.Log
-import androidx.compose.runtime.collectAsState
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -15,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -32,9 +32,6 @@ import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskHandle
 import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.tasks.TaskRegistry
-import org.anmican.launcher.tasks.TaskState
-import org.anmican.launcher.version.GameDirectory
-import org.anmican.launcher.version.InstanceInstaller
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.InstallPhase
 import org.anmican.launcher.version.files.InstallSummary
@@ -50,11 +47,9 @@ internal class InstallCancellation {
 internal class InstallTaskRunner(
     private val app: AnmicanApplication,
     private val tasks: TaskRegistry,
-    private val mutableState: MutableStateFlow<VersionInstallUiState>,
+    private val operationState: MutableStateFlow<VersionInstallOperationState>,
 ) {
     private val meteredControllers = ConcurrentHashMap<TaskId, MeteredDownloadController>()
-
-    private enum class MeteredPauseState { None, AwaitingDecision, WaitingForWifi }
 
     private inner class MeteredDownloadController(
         private val task: TaskHandle,
@@ -71,14 +66,14 @@ internal class InstallTaskRunner(
         @Volatile
         private var reopenedModalForMetered = false
 
-        private val mutablePauseState = MutableStateFlow(MeteredPauseState.None)
-        val pauseState = mutablePauseState.asStateFlow()
+        private val mutablePauseStatus = MutableStateFlow(MeteredPauseStatus())
+        val pauseStatus = mutablePauseStatus.asStateFlow()
 
         override suspend fun shouldPauseOnMetered(): Boolean =
             !allowMetered && Settings.data.first().download.warnOnMeteredNetwork
 
         override fun onPausedForMetered(handle: DownloadHandle) {
-            mutablePauseState.value = MeteredPauseState.AwaitingDecision
+            mutablePauseStatus.value = MeteredPauseStatus(awaitingDecision = true, pausedForMetered = true)
             details.append(appString(R.string.metered_download_paused_log))
             val prompt = appString(R.string.metered_download_awaiting_confirmation)
             if (task.pause(message = prompt, reopenModal = true)) {
@@ -88,8 +83,8 @@ internal class InstallTaskRunner(
         }
 
         fun waitForWifi() {
-            if (mutablePauseState.value != MeteredPauseState.AwaitingDecision) return
-            mutablePauseState.value = MeteredPauseState.WaitingForWifi
+            if (!mutablePauseStatus.value.awaitingDecision) return
+            mutablePauseStatus.value = MeteredPauseStatus(awaitingDecision = false, pausedForMetered = true)
             reopenedModalForMetered = false
             details.append(appString(R.string.waiting_for_wifi_log))
             val waiting = appString(R.string.waiting_for_wifi_auto_resume)
@@ -100,8 +95,8 @@ internal class InstallTaskRunner(
 
         fun allowMeteredAndResume() {
             allowMetered = true
-            if (mutablePauseState.value != MeteredPauseState.None) {
-                mutablePauseState.value = MeteredPauseState.None
+            if (mutablePauseStatus.value.pausedForMetered) {
+                mutablePauseStatus.value = MeteredPauseStatus()
                 val shouldMinimize = reopenedModalForMetered
                 reopenedModalForMetered = false
                 details.append(appString(R.string.metered_download_allowed_log))
@@ -113,8 +108,8 @@ internal class InstallTaskRunner(
         }
 
         fun resumeBecauseWarningDisabled() {
-            if (mutablePauseState.value == MeteredPauseState.None) return
-            mutablePauseState.value = MeteredPauseState.None
+            if (!mutablePauseStatus.value.pausedForMetered) return
+            mutablePauseStatus.value = MeteredPauseStatus()
             val shouldMinimize = reopenedModalForMetered
             reopenedModalForMetered = false
             details.append(appString(R.string.metered_warning_disabled_log))
@@ -125,8 +120,8 @@ internal class InstallTaskRunner(
         }
 
         override fun onUnmeteredAvailable(handle: DownloadHandle, wasPausedForMetered: Boolean) {
-            if (wasPausedForMetered || mutablePauseState.value != MeteredPauseState.None) {
-                mutablePauseState.value = MeteredPauseState.None
+            if (wasPausedForMetered || mutablePauseStatus.value.pausedForMetered) {
+                mutablePauseStatus.value = MeteredPauseStatus()
                 val shouldMinimize = reopenedModalForMetered
                 reopenedModalForMetered = false
                 details.append(appString(R.string.wifi_restored_resuming_log))
@@ -140,7 +135,7 @@ internal class InstallTaskRunner(
 
         private fun updateUiPaused(paused: Boolean, pauseMessage: String?) {
             if (!publishUi) return
-            mutableState.update { current ->
+            operationState.update { current ->
                 val installing = current.task as? VersionInstallTaskState.Installing ?: return@update current
                 current.copy(
                     task = installing.copy(
@@ -174,40 +169,18 @@ internal class InstallTaskRunner(
         meteredControllers.remove(id)
     }
 
-    internal fun canContinueOnMetered(id: TaskId): Boolean =
-        meteredControllers[id]?.pauseState?.value != null &&
-            meteredControllers[id]?.pauseState?.value != MeteredPauseState.None
+    fun meteredPauseStatus(id: TaskId): StateFlow<MeteredPauseStatus>? =
+        meteredControllers[id]?.pauseStatus
 
-    internal fun continueOnMetered(id: TaskId) {
-        meteredControllers[id]?.allowMeteredAndResume()
+    fun waitForWifi(id: TaskId) {
+        meteredControllers[id]?.waitForWifi()
     }
 
-    @androidx.compose.runtime.Composable
-    fun InstallOrMeteredDialog(
-        task: org.anmican.launcher.tasks.TaskSnapshot,
-        log: InstallTaskLog,
-        onCancel: () -> Unit,
-        onDismiss: () -> Unit,
-    ) {
-        val controller = meteredControllers[task.id]
-        val pauseState = controller?.pauseState?.collectAsState()?.value ?: MeteredPauseState.None
-        if (pauseState == MeteredPauseState.AwaitingDecision && task.state is TaskState.Paused) {
-            MeteredNetworkDownloadDialog(
-                taskTitle = task.title,
-                onWaitForWifi = { controller?.waitForWifi() },
-                onContinueOnMetered = { controller?.allowMeteredAndResume() },
-                onCancel = onCancel,
-            )
-        } else {
-            InstallLogDialog(
-                task = task,
-                log = log,
-                onCancel = onCancel,
-                dismiss = onDismiss,
-                pausedForMetered = task.state is TaskState.Paused && pauseState != MeteredPauseState.None,
-                onContinueOnMetered = controller?.let { { it.allowMeteredAndResume() } },
-            )
-        }
+    fun canContinueOnMetered(id: TaskId): Boolean =
+        meteredControllers[id]?.pauseStatus?.value?.pausedForMetered == true
+
+    fun continueOnMetered(id: TaskId) {
+        meteredControllers[id]?.allowMeteredAndResume()
     }
 
     suspend fun withInstance(
@@ -223,7 +196,7 @@ internal class InstallTaskRunner(
         val manager = root.manager()
         val directory = manager.instanceDir(name).toAbsolutePath().normalize()
         check(expectedDirectory == null || directory == expectedDirectory) { app.getString(R.string.check_instance_folder) }
-        if (!newInstall || java.nio.file.Files.notExists(directory)) details.directory = directory
+        if (!newInstall || Files.notExists(directory)) details.directory = directory
         action(InstanceInstaller(manager, preferences))
     }
 
@@ -244,16 +217,16 @@ internal class InstallTaskRunner(
                 if (stage != InstallPhase.DONE) {
                     phase = stage
                     val status = VersionInstallTaskState.Installing(stage)
-                    if (publishUi) mutableState.update { it.copy(task = status) }
+                    if (publishUi) operationState.update { it.copy(task = status) }
                     details.append(stage.label)
                     task.update(stage = status.stage)
                 }
             },
             onDownloadProgress = { progress ->
                 val paused = progress.state == DownloadState.Paused ||
-                    controller.pauseState.value != MeteredPauseState.None
+                    controller.pauseStatus.value.pausedForMetered
                 if (publishUi) {
-                    mutableState.update { current ->
+                    operationState.update { current ->
                         val prev = current.task as? VersionInstallTaskState.Installing
                         current.copy(
                             task = VersionInstallTaskState.Installing(
@@ -284,7 +257,9 @@ internal class InstallTaskRunner(
             result.ok -> app.getString(R.string.operation_complete, details.instance, verb)
             else -> details.failure(result.assets ?: result.clientAndLibs)
         }
-        if (publishUi) mutableState.update { it.copy(task = VersionInstallTaskState.Idle, downloadMessage = message) }
+        if (publishUi) {
+            operationState.update { it.copy(task = VersionInstallTaskState.Idle, message = message) }
+        }
         details.append(message)
         when {
             result.cancelled -> task.cancelled(message)
@@ -292,5 +267,4 @@ internal class InstallTaskRunner(
             else -> task.fail(message)
         }
     }
-
 }

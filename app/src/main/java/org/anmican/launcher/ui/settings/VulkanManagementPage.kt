@@ -49,10 +49,8 @@ internal fun VulkanManagementPage(vm: LauncherViewModel) {
                 environment = state.environment,
                 passedLabel = stringResource(R.string.caps_collected),
                 probeReport = caps?.let { { it.report(context) } },
-                selected = state.selectedId == record.id,
                 enabled = !state.busy,
-                onSelect = { vm.selectVulkan(record.id) },
-                onTest = { selectAfter -> vm.testVulkan(record.id, selectAfter) },
+                onTest = { vm.testVulkan(record.id) },
                 onRename = { vm.renameVulkan(record.id, it) },
                 onRemove = { vm.removeVulkan(record.id) },
             )

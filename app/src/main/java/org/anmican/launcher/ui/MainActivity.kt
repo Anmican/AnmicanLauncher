@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         applyImmersiveWindow()
         storageAccess = android.os.Environment.isExternalStorageManager()
+        launcherVm.setStorageAccess(storageAccess)
         launcherVm.refreshInstalledVersions()
     }
 
@@ -74,6 +75,8 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        storageAccess = android.os.Environment.isExternalStorageManager()
+        launcherVm.setStorageAccess(storageAccess)
         enableEdgeToEdge()
         applyImmersiveWindow()
         if (savedInstanceState == null) launcherVm.sharedComponentImport.receive(intent)

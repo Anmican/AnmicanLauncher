@@ -65,6 +65,7 @@ import org.anmican.launcher.ui.UiSection
 import org.anmican.launcher.ui.home.subtitle
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.messageRes
 
 @Composable
 internal fun ManageVersionPage(

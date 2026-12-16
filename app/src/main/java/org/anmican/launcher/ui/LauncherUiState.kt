@@ -52,21 +52,13 @@ data class LauncherUiState(
     val scanningInstalled: Boolean = false,
     @StringRes val launchProgress: Int? = null,
     val launchError: LaunchError? = null,
-    val managingVersion: Boolean = false,
     val gameSidePaddingPx: Int = 0,
     val defaultGameSidePaddingPx: Int = 0,
     val settingsReady: Boolean = false,
     val message: String? = null,
 ) {
     val installedVersions get() = versionDirectory.versions
-    val busy: Boolean get() = !settingsReady || launchProgress != null || managingVersion
+    val busy: Boolean get() = !settingsReady || launchProgress != null
     val launchVersionId: String? get() = installedVersions.firstOrNull { it.id == selectedInstanceId && it.launchable }?.id
-    internal fun canLaunch(
-        runtimesReady: Boolean,
-        hasAccount: Boolean,
-        accountBusy: Boolean
-    ): Boolean =
-        !busy && !accountBusy && hasAccount &&
-                !scanningInstalled && runtimesReady && launchVersionId != null
 }
 

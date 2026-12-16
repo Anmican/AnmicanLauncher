@@ -97,12 +97,10 @@ internal fun JreManagementPage(vm: LauncherViewModel) {
                 probing = state.operating && state.probeId == record.id,
                 probeError = state.operationMessage.takeIf { state.probeId == record.id },
                 environment = state.environment,
-                selected = state.selectedId == record.id,
                 enabled = !state.busy,
                 versionLabel = record.details.version?.let { "Java $it" },
                 probeReport = record.probe?.probedJavaVersion?.let { { context.getString(R.string.jvm_started_java, it) } },
-                onSelect = { vm.selectJre(record.id) },
-                onTest = { selectAfter -> vm.testJre(record.id, selectAfter) },
+                onTest = { vm.testJre(record.id) },
                 onRename = { vm.renameJre(record.id, it) },
                 onRemove = { vm.removeJre(record.id) },
             )

@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.ui.settings
 
+import android.app.Application
 import android.content.Context
 import android.os.Build
 import androidx.annotation.StringRes
@@ -22,22 +23,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,8 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -70,6 +81,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
+import org.anmican.launcher.components.common.CheckState
+import org.anmican.launcher.components.common.ComponentRecord
+import org.anmican.launcher.components.jre.JreComponentManager
+import org.anmican.launcher.components.jre.JreResolution
+import org.anmican.launcher.components.jre.resolveForLaunch
+import org.anmican.launcher.components.vulkan.VulkanComponentManager
+import org.anmican.launcher.components.vulkan.VulkanResolution
+import org.anmican.launcher.components.vulkan.resolveForLaunch
 import org.anmican.launcher.game.BackKeyMode
 import org.anmican.launcher.game.DisplayTuning
 import org.anmican.launcher.game.GameBackPolicy
@@ -83,6 +102,7 @@ import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.settings.GameSettings
 import org.anmican.launcher.settings.InstanceSettings
+import org.anmican.launcher.settings.InstanceSettingsData
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.sidePadding
@@ -91,6 +111,7 @@ import org.anmican.launcher.utils.DeviceMemory
 import org.anmican.launcher.utils.SidePadding
 import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.GameInstance
+import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionRuleContext
 
 private data class MemoryPreview(
@@ -132,8 +153,11 @@ internal fun DefaultGameSettingsPage(calibrate: () -> Unit) {
 private data class InstanceEditor(
     val instance: GameInstance,
     val local: InstanceSettings,
+    val settings: InstanceSettingsData,
     val overrides: InstanceGameSettingsData,
     val effective: GameSettingsData,
+    val minJavaMajor: Int?,
+    val minecraftVersion: MinecraftVersion?,
 )
 
 @Composable
@@ -143,11 +167,22 @@ internal fun InstanceSettingsPage(versionId: String) {
         flow {
             val root = GameDirectory.resolve(app, Settings.data.first().version.gameDirectory)
             val instance = root.manager().get(versionId)
+            val version = runCatching { instance.requireVersion() }.getOrNull()
+            val minJavaMajor = version?.javaVersion?.majorVersion ?: version?.let { 25 }
+            val minecraftVersion = MinecraftVersion.parse(version?.minecraftVersion)
             val local = InstanceSettings.get(instance.directory)
-            val overrides = local.data.map { it.game }.distinctUntilChanged()
+            val settingsFlow = local.data.distinctUntilChanged()
             val defaults = Settings.data.map { it.game }.distinctUntilChanged()
-            emitAll(combine(overrides, defaults) { raw, global ->
-                InstanceEditor(instance, local, raw, GameSettings.resolve(raw, global))
+            emitAll(combine(settingsFlow, defaults) { raw, global ->
+                InstanceEditor(
+                    instance = instance,
+                    local = local,
+                    settings = raw,
+                    overrides = raw.game,
+                    effective = GameSettings.resolve(raw.game, global),
+                    minJavaMajor = minJavaMajor,
+                    minecraftVersion = minecraftVersion,
+                )
             })
         }.flowOn(Dispatchers.IO).map { Result.success(it) }.catch { error ->
             if (error !is IllegalArgumentException && error !is IllegalStateException) throw error
@@ -234,7 +269,7 @@ private fun GameSettingsPage(
                     null to stringResource(R.string.version_default),
                     true to stringResource(R.string.on),
                     false to stringResource(R.string.close)
-                ).forEach { (value, label) ->
+                ).forEach { [value, label] ->
                     FilterChip(
                         selected = !fallbackPreTouch && state.preTouch.enabled == value,
                         onClick = {
@@ -306,18 +341,100 @@ private fun GameSettingsPage(
                 }
             }
         }
-        if (local != null && overrides != null) {
+        if (page != null) {
+            val app = context.applicationContext as Application
+            val jreState by remember(app) { JreComponentManager.get(app) }.state.collectAsState()
+            val vulkanState by remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
+            val jrePinnedId = page.settings.jreId
+            val vulkanPinnedId = page.settings.vulkanId
+            val autoJre = remember(jreState, page.minJavaMajor) {
+                jreState.catalog.resolveForLaunch(jreState.environment, page.minJavaMajor, null)
+            }
+            val autoVulkan = remember(vulkanState, page.minecraftVersion) {
+                vulkanState.catalog.resolveForLaunch(vulkanState.environment, page.minecraftVersion, null)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                InstanceComponentSettingRow(
+                    title = stringResource(R.string.java_runtime),
+                    selectedId = jrePinnedId,
+                    autoLabel = (autoJre as? JreResolution.Matched)?.let {
+                        stringResource(R.string.auto_selected_component, it.record.name)
+                    } ?: stringResource(R.string.automatic_recommended),
+                    autoDetail = (autoJre as? JreResolution.Failed)?.let {
+                        listOfNotNull(it.summary, it.detail).joinToString(" · ")
+                    },
+                    autoError = autoJre is JreResolution.Failed,
+                    autoFallbackId = (autoJre as? JreResolution.Matched)?.record?.id,
+                    missingLabel = stringResource(R.string.pinned_jre_missing),
+                    options = jreState.records.map { record ->
+                        DropdownOption(
+                            id = record.id,
+                            title = record.name,
+                            subtitle = listOfNotNull(
+                                record.details.version?.let { "Java $it" },
+                                record.unusableLabel(jreState.environment),
+                            ).joinToString(" · ").takeIf { it.isNotEmpty() },
+                            isError = !record.canUse(jreState.environment),
+                        )
+                    },
+                    first = true,
+                    last = false,
+                    onSelect = { selected ->
+                        scope.launch { page.local.updateData { it.copy(jreId = selected) } }
+                    },
+                )
+                InstanceComponentSettingRow(
+                    title = stringResource(R.string.vulkan_drivers),
+                    selectedId = vulkanPinnedId,
+                    autoLabel = (autoVulkan as? VulkanResolution.Matched)?.let {
+                        stringResource(R.string.auto_selected_component, it.record.name)
+                    } ?: stringResource(R.string.automatic_recommended),
+                    autoDetail = (autoVulkan as? VulkanResolution.Failed)?.let {
+                        listOfNotNull(it.summary, it.detail).joinToString(" · ")
+                    },
+                    autoError = autoVulkan is VulkanResolution.Failed,
+                    autoFallbackId = (autoVulkan as? VulkanResolution.Matched)?.record?.id,
+                    missingLabel = stringResource(R.string.pinned_vulkan_missing),
+                    options = vulkanState.records.map { record ->
+                        val statusSubtitle = record.unusableLabel(vulkanState.environment)
+                        DropdownOption(
+                            id = record.id,
+                            title = record.name,
+                            subtitle = statusSubtitle,
+                            isError = statusSubtitle != null,
+                        )
+                    },
+                    first = false,
+                    last = true,
+                    onSelect = { selected ->
+                        scope.launch { page.local.updateData { it.copy(vulkanId = selected) } }
+                    },
+                )
+            }
             Panel {
                 Text(stringResource(R.string.custom_jvm_arguments), style = MaterialTheme.typography.titleMedium)
-                CustomJvmArgsSetting(saved = overrides.customJvmArgs.orEmpty()) { value ->
+                CustomJvmArgsSetting(saved = page.overrides.customJvmArgs.orEmpty()) { value ->
                     scope.launch {
-                        local.updateData { it.copy(game = it.game.copy(customJvmArgs = value)) }
+                        page.local.updateData { it.copy(game = it.game.copy(customJvmArgs = value)) }
                     }
                 }
             }
             TextButton(
-                enabled = overrides != InstanceGameSettingsData(),
-                onClick = { scope.launch { local.updateData { it.copy(game = InstanceGameSettingsData()) } } }) {
+                enabled = page.overrides != InstanceGameSettingsData() ||
+                    jrePinnedId != null ||
+                    vulkanPinnedId != null,
+                onClick = {
+                    scope.launch {
+                        page.local.updateData {
+                            it.copy(
+                                game = InstanceGameSettingsData(),
+                                jreId = null,
+                                vulkanId = null,
+                            )
+                        }
+                    }
+                },
+            ) {
                 Text(
                     stringResource(R.string.reset_all_version_settings)
                 )
@@ -413,7 +530,7 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
                 Build.VERSION.SDK_INT >= GameBackPolicy.API_CALLBACK_INTRODUCED
             ),
             Triple(BackKeyMode.Legacy, stringResource(R.string.legacy_back_key), true),
-        ).forEach { (mode, label, supported) ->
+        ).forEach { [mode, label, supported] ->
             FilterChip(
                 selected = runtimeSettings?.backKeyMode == mode,
                 enabled = supported && runtimeSettings != null,
@@ -636,7 +753,7 @@ private fun MemoryUsageBar(memory: DeviceMemory.Ram, budget: JvmMemory.HeapBudge
                     .clip(RoundedCornerShape(4.dp))
                     .background(colors.surfaceContainerHighest)
             ) {
-                segments.forEach { (amount, color) ->
+                segments.forEach { [amount, color] ->
                     if (amount > 0) {
                         Spacer(
                             Modifier
@@ -648,7 +765,7 @@ private fun MemoryUsageBar(memory: DeviceMemory.Ram, budget: JvmMemory.HeapBudge
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                labels.forEach { (label, value, color) ->
+                labels.forEach { [label, value, color] ->
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
                             Modifier
@@ -674,6 +791,145 @@ private fun MemoryUsageBar(memory: DeviceMemory.Ram, budget: JvmMemory.HeapBudge
                 )
             }
         }
+    }
+}
+
+private data class DropdownOption(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val isError: Boolean = false,
+)
+
+@Composable
+private fun InstanceComponentSettingRow(
+    title: String,
+    selectedId: String?,
+    autoLabel: String,
+    autoDetail: String?,
+    autoError: Boolean,
+    autoFallbackId: String?,
+    missingLabel: String,
+    options: List<DropdownOption>,
+    first: Boolean,
+    last: Boolean,
+    onSelect: (String?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val custom = selectedId != null
+    val current = if (custom) options.firstOrNull { it.id == selectedId } else null
+    val colors = MaterialTheme.colorScheme
+    val top = if (first) 20.dp else 6.dp
+    val bottom = if (last) 20.dp else 6.dp
+    val subtitleText = when {
+        !custom -> autoDetail
+        current == null -> missingLabel
+        else -> current.subtitle
+    }
+    val subtitleError = when {
+        !custom -> autoError
+        current == null -> true
+        else -> current.isError
+    }
+    Surface(
+        shape = RoundedCornerShape(top, top, bottom, bottom),
+        color = colors.surfaceContainerLow,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier.widthIn(min = 140.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Checkbox(
+                        checked = custom,
+                        enabled = custom || options.isNotEmpty(),
+                        onCheckedChange = { checked ->
+                            onSelect(if (checked) autoFallbackId ?: options.firstOrNull()?.id else null)
+                        },
+                    )
+                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                }
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { expanded = true },
+                        enabled = custom && options.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (!custom) autoLabel else current?.title ?: missingLabel,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(painterResource(R.drawable.ic_down), null)
+                    }
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier.heightIn(max = 280.dp),
+                    ) {
+                        options.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(option.title)
+                                        option.subtitle?.let { subtitle ->
+                                            Text(
+                                                text = subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (option.isError) colors.error else colors.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                },
+                                trailingIcon = if (option.id == selectedId) {
+                                    { Icon(painterResource(R.drawable.ic_check), null) }
+                                } else null,
+                                onClick = {
+                                    expanded = false
+                                    onSelect(option.id)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            if (subtitleText != null) {
+                Text(
+                    text = subtitleText,
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (subtitleError) colors.error else colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComponentRecord<*>.unusableLabel(environment: String): String? {
+    if (canUse(environment)) return null
+    fileProblem?.let { return it }
+    return when (effectiveState(environment)) {
+        CheckState.UNTESTED -> stringResource(R.string.unchecked)
+        CheckState.STALE -> stringResource(R.string.recheck_needed)
+        CheckState.MISSING -> stringResource(R.string.files_missing)
+        CheckState.PASSED -> stringResource(R.string.check_required)
     }
 }
 

@@ -4,6 +4,7 @@ import java.nio.file.Path
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.*
 import org.anmican.launcher.tasks.TaskRegistry
+import org.anmican.launcher.version.InstallTaskLog
 import org.junit.Assert.*
 import org.junit.Test
 

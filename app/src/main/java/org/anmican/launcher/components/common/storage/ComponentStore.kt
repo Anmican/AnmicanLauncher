@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import org.anmican.launcher.InvalidInput
-import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.components.common.ComponentDetails
 import org.anmican.launcher.components.common.ComponentRecord
@@ -19,23 +18,13 @@ import org.anmican.launcher.components.common.ComponentRecord
 @Serializable
 data class ComponentCatalog<D : ComponentDetails>(
     val records: List<ComponentRecord<D>> = emptyList(),
-    val selectedId: String? = null,
 ) {
-    val selected get() = records.firstOrNull { it.id == selectedId }
-
     internal fun register(record: ComponentRecord<D>) =
         if (records.any { it.id == record.id }) this else copy(records = records + record)
 
     internal fun remove(id: String) = copy(
         records = records.filterNot { it.id == id },
-        selectedId = selectedId?.takeUnless { it == id },
     )
-
-    internal fun select(id: String, environment: String): ComponentCatalog<D> {
-        if (!records.first { it.id == id }.canUse(environment))
-            throw InvalidState(R.string.check_this_component_first)
-        return copy(selectedId = id)
-    }
 }
 
 internal class ComponentStore<D : ComponentDetails>(
@@ -63,5 +52,4 @@ internal class ComponentStore<D : ComponentDetails>(
 
     suspend fun register(record: ComponentRecord<D>) = update { it.register(record) }
     suspend fun remove(id: String) = update { it.remove(id) }
-    suspend fun select(id: String, environment: String) = update { it.select(id, environment) }
 }

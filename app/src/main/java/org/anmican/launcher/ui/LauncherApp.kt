@@ -87,6 +87,7 @@ fun LauncherApp(
     val catalog = AccountManager.catalog.collectAsStateWithLifecycle(initialValue = null)
     val taskState = taskRegistry.tasks.collectAsState()
     val tasks by taskState
+    val launchGate = vm.launchGate.collectAsState()
     val installationVm: VersionInstallViewModel = viewModel()
     val installation by installationVm.state.collectAsState()
     TaskModalHost(tasks, taskRegistry)
@@ -160,13 +161,13 @@ fun LauncherApp(
                     homeEntries(
                         launcherState,
                         catalog,
-                        jre,
-                        vulkan,
                         vm,
                         storagePermission,
+                        launchGate,
                         onStoragePermission,
                         backStack::openPage,
-                        installationVm::prepareInstallForm
+                        installationVm::prepareInstallForm,
+                        openTasks,
                     )
                     versionEntries(
                         launcherState = launcherState,

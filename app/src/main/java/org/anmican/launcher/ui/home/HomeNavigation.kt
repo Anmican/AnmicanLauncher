@@ -24,12 +24,10 @@ import kotlinx.serialization.modules.subclass
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountManager
-import org.anmican.launcher.components.jre.JreState
-import org.anmican.launcher.components.vulkan.VulkanState
 import org.anmican.launcher.ui.Destination
+import org.anmican.launcher.ui.LaunchGateState
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
-import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.ui.versions.VersionRoute
 
 internal sealed interface HomeRoute : Destination {
@@ -52,13 +50,13 @@ internal val homeRouteSerializers = SerializersModule {
 internal fun EntryProviderScope<Destination>.homeEntries(
     launcherState: State<LauncherUiState>,
     catalog: State<AccountCatalog?>,
-    jre: State<JreState>,
-    vulkan: State<VulkanState>,
     vm: LauncherViewModel,
     storagePermission: State<Boolean>,
+    launchGate: State<LaunchGateState>,
     onStoragePermission: () -> Unit,
     onOpenPage: (Destination) -> Unit,
     prepareInstall: () -> Unit,
+    onOpenTasks: () -> Unit,
 ) {
     val state by launcherState
     val storageAccess by storagePermission
@@ -66,11 +64,9 @@ internal fun EntryProviderScope<Destination>.homeEntries(
     entry<HomeRoute.Overview> {
         HomePage(
             catalog = catalog.value,
-            jre = jre.value,
-            vulkan = vulkan.value,
             state = state,
             storageAccess = storageAccess,
-            onAccounts = { onOpenPage(HomeRoute.Accounts) },
+            launchGate = launchGate.value,
             onLaunch = vm::launchGame,
             onRepair = vm::repairVersion,
             onStoragePermission = onStoragePermission,
@@ -80,9 +76,8 @@ internal fun EntryProviderScope<Destination>.homeEntries(
                 onOpenPage(VersionRoute.Install)
             },
             onVersions = { onOpenPage(VersionRoute.Overview) },
-            onJavaSettings = { onOpenPage(SettingsRoute.Java) },
-            onVulkanSettings = { onOpenPage(SettingsRoute.Vulkan) },
-            onNativeSettings = { onOpenPage(SettingsRoute.Natives) },
+            onOpenPage = onOpenPage,
+            onOpenTasks = onOpenTasks,
         )
     }
 

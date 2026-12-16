@@ -30,4 +30,6 @@ data class SettingsData(
 data class InstanceSettingsData(
     val game: InstanceGameSettingsData = InstanceGameSettingsData(),
     val autoCheckVanillaUpdates: Boolean = true,
+    val jreId: String? = null,
+    val vulkanId: String? = null,
 )
