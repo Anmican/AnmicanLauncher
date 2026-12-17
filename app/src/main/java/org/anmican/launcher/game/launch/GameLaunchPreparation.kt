@@ -14,7 +14,6 @@ import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.account.AccountType
 import org.anmican.launcher.components.jre.JreComponentManager
-import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.settings.GameSettings
 import org.anmican.launcher.settings.InstanceSettings
@@ -48,7 +47,7 @@ internal class GameLaunchPreparation(
         val customJvmArgs = JvmArguments.parseCustomArgs(overrides.customJvmArgs)
         val gameSettings = GameSettings.resolve(overrides, settings.game)
 
-        val natives = app.runtimeNativePackages().select(version)
+        val natives = app.nativeComponents.prepareForLaunch(instance.nativeRequirements)
         val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25, instanceSettings.jreId)
         val [driverId, driver] = vulkan.prepareForLaunch(
             checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { app.getString(R.string.unrecognized_version) },

@@ -83,9 +83,9 @@ sdl(
     sha256 = "803fe14168ce74c638b16a1188d845e893cc52f934795af4cd934861907c3907",
 )
 lwjglNatives(
-    tag = "3.4.3-android.4",
+    tag = "3.4.3-android.5",
     assetName = "lwjgl-3.4.3-android-arm64.zip",
-    sha256 = "4c6cdada05c1679501e0f85d27b1de0b066428992441c0ddd7316074a80e7c0f",
+    sha256 = "ecbba3653cec21218cca82ce4e9ff777af31ee20b8427f5cda6fcd6eeaca2313",
 )
 jnaNatives(
     tag = "5.19.1-android.1",

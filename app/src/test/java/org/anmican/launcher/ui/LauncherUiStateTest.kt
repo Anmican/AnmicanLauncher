@@ -12,6 +12,7 @@ import org.anmican.launcher.components.jre.JreState
 import org.anmican.launcher.components.jre.launchReadiness
 import org.anmican.launcher.components.jre.toPayload
 import org.anmican.launcher.components.natives.InstalledLibraryRecord
+import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.components.vulkan.VulkanDetails
@@ -85,7 +86,9 @@ class LauncherUiStateTest : StringResourceTest() {
             instanceId = "26.3",
             minJavaMajor = 25,
             minecraftVersion = MinecraftVersion(26, 3),
-            nativeRequirements = mapOf("org.lwjgl:lwjgl" to "3.3.3"),
+            nativeRequirements = VersionJson(
+                libraries = listOf(VersionJson.Library(name = "org.lwjgl:lwjgl:3.3.3:natives-linux")),
+            ).nativeRequirements,
         )
         val lwjgl = RuntimeNativePackages.InstalledLibrary(
             id = "a".repeat(64),

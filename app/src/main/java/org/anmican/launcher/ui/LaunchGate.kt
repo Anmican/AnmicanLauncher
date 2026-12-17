@@ -17,12 +17,13 @@ import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.version.InstanceLock
 import org.anmican.launcher.version.activeLock
 import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.launcher.version.metadata.NativeRequirements
 
 internal data class InstanceLaunchRequirements(
     val instanceId: String,
     val minJavaMajor: Int,
     val minecraftVersion: MinecraftVersion?,
-    val nativeRequirements: Map<String, String>,
+    val nativeRequirements: NativeRequirements,
     val preferredJreId: String? = null,
     val preferredVulkanId: String? = null,
 )

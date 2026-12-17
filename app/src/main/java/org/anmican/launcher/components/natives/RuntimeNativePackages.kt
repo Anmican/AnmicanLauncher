@@ -7,7 +7,6 @@
 package org.anmican.launcher.components.natives
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.os.Build
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -17,9 +16,6 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.zip.ZipFile
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.anmican.launcher.InvalidInput
@@ -31,53 +27,13 @@ import org.anmican.launcher.components.common.storage.ComponentStorage
 import org.anmican.launcher.components.common.storage.withStagingDirectory
 import org.anmican.launcher.download.HashAlgorithm
 import org.anmican.launcher.utils.writeAtomically
-import org.anmican.launcher.version.metadata.MavenLibrary
-import org.anmican.launcher.version.metadata.VersionJson
-import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.launcher.version.metadata.NativeRequirements
 
 internal fun Context.runtimeNativePackages() = RuntimeNativePackages(
     noBackupFilesDir.toPath().resolve("game-native-packages"), Build.VERSION.SDK_INT,
+    { RuntimeNativePackages.bundledArchiveNames(assets.list("natives")) },
+    { assets.open("natives/$it") },
 )
-
-/** Android implementations shipped by runtime packs. Paths and JVM property names are launcher-owned. */
-internal object RuntimeNativeLibraries {
-    private const val LWJGL = "org.lwjgl:"
-    const val JNA = "net.java.dev.jna:jna"
-    val lwjgl = mapOf(
-        "${LWJGL}lwjgl" to "liblwjgl.so",
-        "${LWJGL}lwjgl-opengl" to "liblwjgl_opengl.so",
-        "${LWJGL}lwjgl-stb" to "liblwjgl_stb.so",
-        "${LWJGL}lwjgl-vma" to "liblwjgl_vma.so",
-        "${LWJGL}lwjgl-freetype" to "libfreetype.so",
-        "${LWJGL}lwjgl-openal" to "libopenal.so",
-        "${LWJGL}lwjgl-shaderc" to "libshaderc.so",
-        "${LWJGL}lwjgl-spvc" to "libspirv-cross-c-shared.so",
-    )
-    val filenames = lwjgl + (JNA to "libjnidispatch.so")
-    val lwjglProperties = mapOf(
-        "${LWJGL}lwjgl-freetype" to "freetype",
-        "${LWJGL}lwjgl-openal" to "openal",
-        "${LWJGL}lwjgl-shaderc" to "shaderc",
-        "${LWJGL}lwjgl-spvc" to "spvc",
-    )
-
-    fun requirements(version: VersionJson): Map<String, String> {
-        val groups = version.resolveLibraries(VersionRuleContext.ANDROID_ARM64_GAME)
-        val coordinates = (groups.common + groups.linux).map { (_, library) ->
-            MavenLibrary.parse(checkNotNull(library.name))
-        }.filter { it.classifier == null && it.extension == "jar" }
-        return buildMap {
-            for (library in coordinates) {
-                val key = "${library.group}:${library.artifact}"
-                if (key !in filenames) continue
-                val previous = put(key, library.version)
-                check(previous == null || previous == library.version) {
-                    appString(R.string.library_version_conflict, key, previous, library.version)
-                }
-            }
-        }
-    }
-}
 
 internal class NativePackagesMissing(val requirements: List<String>) : IllegalStateException(
     appString(R.string.missing_native_libraries) +
@@ -114,14 +70,15 @@ internal data class NativePackageManifest(
             appString(R.string.incompatible_native_zip)
         }
         if (libraries.isEmpty()) throw InvalidInput(R.string.no_libraries_in_zip)
-        require(libraries.map { it.artifact }.distinct().size == libraries.size) {
+        require(libraries.distinctBy { it.artifact }.size == libraries.size &&
+            libraries.distinctBy { it.sha256 }.size == libraries.size &&
+            libraries.distinctBy { it.path }.size == libraries.size) {
             appString(R.string.duplicate_library_coordinates_in_zip)
         }
         for (library in libraries) {
             validateLibraryFields(
                 name = library.name,
                 artifact = library.artifact,
-                filename = RuntimeNativeLibraries.filenames[library.artifact],
                 expectedPath = library.path,
                 compatibleVersions = library.compatibleVersions,
                 size = library.size,
@@ -137,13 +94,14 @@ internal data class NativePackageManifest(
         const val ABI = "arm64-v8a"
         const val MIN_API = 21
         const val MAX_LIBRARY = 128L * 1024 * 1024
+        private val ARTIFACT = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,149}:[A-Za-z0-9][A-Za-z0-9_.-]{0,149}")
+        private val LIBRARY_PATH = Regex("$ABI/lib[A-Za-z0-9_+.-]{1,150}[.]so")
         val VERSION = Regex("[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}")
         val SHA256 = Regex("[a-f0-9]{64}")
 
         fun validateLibraryFields(
             name: String,
             artifact: String,
-            filename: String?,
             expectedPath: String,
             compatibleVersions: List<String>,
             size: Long,
@@ -153,8 +111,8 @@ internal data class NativePackageManifest(
         ) {
             if (name.isBlank() || name.length > 160)
                 throw InvalidInput(R.string.invalid_native_library_name)
-            val resolvedFilename = filename ?: throw InvalidInput(R.string.unsupported_native_library_coordinates, artifact)
-            if (expectedPath != "$ABI/$resolvedFilename")
+            if (!ARTIFACT.matches(artifact)) throw InvalidInput(R.string.unsupported_native_library_coordinates, artifact)
+            if (!LIBRARY_PATH.matches(expectedPath))
                 throw InvalidInput(R.string.library_path_does_not_match_coordinates, expectedPath)
             require(compatibleVersions.isNotEmpty() && compatibleVersions.all(VERSION::matches)) {
                 appString(R.string.invalid_compatibility_version_in_zip)
@@ -201,7 +159,6 @@ internal data class InstalledLibraryRecord(
         NativePackageManifest.validateLibraryFields(
             name = name,
             artifact = artifact,
-            filename = RuntimeNativeLibraries.filenames[artifact]?.takeIf { it == filename },
             expectedPath = "$abi/$filename",
             compatibleVersions = compatibleVersions,
             size = size,
@@ -212,7 +169,12 @@ internal data class InstalledLibraryRecord(
     }
 }
 
-internal class RuntimeNativePackages(private val root: Path, private val deviceApi: Int) {
+internal class RuntimeNativePackages(
+    private val root: Path,
+    private val deviceApi: Int,
+    private val archives: () -> List<String> = { emptyList() },
+    private val openArchive: (String) -> InputStream = { error(it) },
+) {
     data class InstalledLibrary(
         val id: String,
         val directory: Path,
@@ -239,24 +201,24 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         val all: List<InstalledLibrary> get() = libraries.values.distinctBy { it.id }
         val ids: List<String> get() = all.map { it.id }
         val directories: List<Path> get() = all.map { it.directory }.distinct()
-        val jna: InstalledLibrary? get() = libraries[RuntimeNativeLibraries.JNA]
+        val jna: InstalledLibrary? get() = libraries[NativeRequirements.JNA]
         val lwjglDirectories: List<Path>
-            get() = libraries.filterKeys { it in RuntimeNativeLibraries.lwjgl }.values.map { it.directory }
+            get() = libraries.filterKeys { it.startsWith("org.lwjgl:") }.values.map { it.directory }
                 .distinct()
 
         fun libraryPath(artifact: String): Path = libraries.getValue(artifact).file
     }
 
-    fun bundledArchives(assets: AssetManager): List<String> =
-        bundledArchiveNames(assets.list(ASSETS_DIR))
+    val bundledNames by lazy(archives)
 
-    fun installBundled(assets: AssetManager, fileName: String): ImportResult {
-        if (fileName !in bundledArchives(assets))
-            throw InvalidInput(R.string.bundled_library_missing, fileName)
-        return assets.open("$ASSETS_DIR/$fileName").use(::importArchive)
+    fun openBundled(name: String): InputStream {
+        require(name in bundledNames) { appString(R.string.cannot_open_zip) }
+        return openArchive(name)
     }
 
-    fun installed(): List<InstalledLibrary> {
+    fun installed(): List<InstalledLibrary> = synchronized(mutations) { records() }
+
+    private fun records(): List<InstalledLibrary> {
         if (!Files.isDirectory(root)) return emptyList()
         return Files.newDirectoryStream(root).use { paths ->
             paths.filter {
@@ -272,12 +234,8 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
         }
     }
 
-    fun importArchive(input: InputStream): ImportResult = runMutation {
-        try {
-            installArchive(input)
-        } finally {
-            revision.update { it + 1 }
-        }
+    fun importArchive(input: InputStream): ImportResult = synchronized(mutations) {
+        installArchive(input)
     }
 
     private fun installArchive(input: InputStream): ImportResult =
@@ -300,50 +258,18 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 decoded
             }
 
+            val existing = records()
             var nextTimestamp = maxOf(
                 System.currentTimeMillis(),
-                (installed().maxOfOrNull { it.installedAt } ?: 0L) + 1L,
+                (existing.maxOfOrNull { it.installedAt } ?: 0L) + 1L,
             )
             val imported = manifest.libraries.map { library ->
-                val filename = RuntimeNativeLibraries.filenames.getValue(library.artifact)
-                val storage = storage(library.sha256)
-                val staged = staging.resolve(library.sha256)
-                val record = InstalledLibraryRecord(
-                    schemaVersion = manifest.schemaVersion,
-                    abi = manifest.abi,
-                    minAndroidApi = manifest.minAndroidApi,
-                    name = library.name,
-                    artifact = library.artifact,
-                    filename = filename,
-                    compatibleVersions = library.compatibleVersions,
-                    size = library.size,
-                    sha256 = library.sha256,
-                    group = library.group,
-                    replaces = library.replaces,
-                    installedAt = nextTimestamp++,
-                )
-                val recordBytes = json.encodeToString(InstalledLibraryRecord.serializer(), record)
-                    .encodeToByteArray()
-                if (Files.isRegularFile(storage.path.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
-                    !Files.exists(storage.path.resolve(".importing"))
-                ) {
-                    storage.acquireUse().use {
-                        verifyBinary(storage.path.resolve(filename), library.sha256, library.size)
-                        storage.path.resolve(LIBRARY_RECORD).writeAtomically(recordBytes)
-                    }
-                } else {
-                    storage.createDirectory { home ->
-                        val destination = home.resolve(filename)
-                        Files.move(staged, destination)
-                        verifyBinary(destination, library.sha256, library.size)
-                        Files.write(home.resolve(LIBRARY_RECORD), recordBytes)
-                    }
-                }
-                read(library.sha256)
+                val record = libraryRecord(library, manifest.minAndroidApi, nextTimestamp++)
+                installLibrary(record, staging.resolve(library.sha256))
             }
 
             val importedIds = imported.mapTo(mutableSetOf()) { it.id }
-            val replacements = installed()
+            val replacements = existing
                 .filter { it.id !in importedIds }
                 .mapNotNull { candidate ->
                     val replacing =
@@ -358,27 +284,61 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
             ImportResult(imported, replacements)
         }
 
+    private fun libraryRecord(
+        library: NativePackageManifest.Library,
+        minAndroidApi: Int,
+        installedAt: Long,
+    ): InstalledLibraryRecord = InstalledLibraryRecord(
+        schemaVersion = NativePackageManifest.SCHEMA_VERSION,
+        abi = NativePackageManifest.ABI,
+        minAndroidApi = minAndroidApi,
+        name = library.name,
+        artifact = library.artifact,
+        filename = library.path.substringAfterLast('/'),
+        compatibleVersions = library.compatibleVersions,
+        size = library.size,
+        sha256 = library.sha256,
+        group = library.group,
+        replaces = library.replaces,
+        installedAt = installedAt,
+    )
+
+    private fun installLibrary(record: InstalledLibraryRecord, staged: Path): InstalledLibrary {
+        val filename = record.filename
+        val storage = storage(record.sha256)
+        val recordBytes = json.encodeToString(InstalledLibraryRecord.serializer(), record).encodeToByteArray()
+        if (Files.isRegularFile(storage.path.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
+            !Files.exists(storage.path.resolve(".importing"))
+        ) {
+            storage.acquireUse().use {
+                val existing = read(record.sha256).record
+                require(existing.artifact == record.artifact && existing.filename == filename) {
+                    appString(R.string.library_path_does_not_match_coordinates, filename)
+                }
+                verifyBinary(storage.path.resolve(filename), record.sha256, record.size)
+                storage.path.resolve(LIBRARY_RECORD).writeAtomically(recordBytes)
+            }
+        } else {
+            storage.createDirectory { home ->
+                val destination = home.resolve(filename)
+                Files.move(staged, destination)
+                verifyBinary(destination, record.sha256, record.size)
+                Files.write(home.resolve(LIBRARY_RECORD), recordBytes)
+            }
+        }
+        return read(record.sha256)
+    }
+
     fun remove(id: String) {
-        runMutation {
+        synchronized(mutations) {
             storage(id).remove()
-            revision.update { it + 1 }
         }
     }
 
-    fun select(version: VersionJson): Selection {
-        val candidates = installed()
-        val requirements = RuntimeNativeLibraries.requirements(version)
-        val resolved = linkedMapOf<String, InstalledLibrary>()
-        val missing = mutableListOf<String>()
-        for ((artifact, requiredVersion) in requirements) {
-            val match = candidates.firstOrNull {
-                it.record.artifact == artifact && requiredVersion in it.record.compatibleVersions
-            }
-            if (match != null) resolved[artifact] = match
-            else missing += "$artifact:$requiredVersion"
-        }
-        if (missing.isNotEmpty()) throw NativePackagesMissing(missing)
-        return Selection(resolved)
+    fun select(requirements: NativeRequirements, candidates: List<InstalledLibrary> = installed()): Selection {
+        val result = resolve(requirements, candidates)
+        if (result.missing.isNotEmpty()) throw NativePackagesMissing(result.missing)
+        return Selection(result.libraries)
     }
 
     /** Reopen exactly the libraries chosen by the launcher, in classpath order. */
@@ -450,27 +410,32 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
     }
 
     companion object {
-        private const val ASSETS_DIR = "natives"
         private const val MANIFEST = "manifest.json"
         private const val LIBRARY_RECORD = "library.json"
         const val MAX_ARCHIVE = 256L * 1024 * 1024
         private const val MAX_MANIFEST = 1024L * 1024
-        fun findMissing(
-            requirements: Map<String, String>,
-            installed: List<InstalledLibrary>,
-        ): List<String> = buildList {
-            for ((artifact, requiredVersion) in requirements) {
-                val matched = installed.any {
-                    it.record.artifact == artifact && requiredVersion in it.record.compatibleVersions
+        private data class Resolution(
+            val libraries: Map<String, InstalledLibrary>,
+            val missing: List<String>,
+        )
+
+        private fun resolve(requirements: NativeRequirements, installed: List<InstalledLibrary>): Resolution {
+            val libraries = linkedMapOf<String, InstalledLibrary>()
+            val missing = mutableListOf<String>()
+            for (dependency in requirements.all) {
+                val match = installed.firstOrNull {
+                    it.record.artifact == dependency.key && dependency.version in it.record.compatibleVersions
                 }
-                if (!matched) add("$artifact:$requiredVersion")
+                if (match == null) missing += "${dependency.key}:${dependency.version}"
+                else libraries[dependency.key] = match
             }
+            return Resolution(libraries, missing)
         }
 
         internal fun launchReadiness(
             busy: Boolean,
             installed: List<InstalledLibrary>?,
-            requirements: Map<String, String>?,
+            requirements: NativeRequirements?,
             loadingRequirements: Boolean = false,
             requirementsError: String? = null,
         ): ComponentReadiness = when {
@@ -483,7 +448,7 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
                 isError = true,
             )
             requirements != null -> {
-                val missing = findMissing(requirements, installed)
+                val missing = resolve(requirements, installed).missing
                 if (missing.isNotEmpty()) {
                     ComponentReadiness.Unavailable(
                         summary = appString(R.string.missing_native_libraries_count, missing.size),
@@ -498,28 +463,6 @@ internal class RuntimeNativePackages(private val root: Path, private val deviceA
 
         private val json = Json { ignoreUnknownKeys = true }
         private val mutations = Any()
-        private val busyLock = Any()
-        private var activeMutations = 0
-        private val mutableBusy = MutableStateFlow(false)
-        val busy = mutableBusy.asStateFlow()
-        private val revision = MutableStateFlow(0L)
-        val changes = revision.asStateFlow()
-
-        /** 串行化进程内的原生库写入/删除，并用计数维护 `busy` 状态供 `launchGate` 感知（避免排队切换时状态闪烁）。 */
-        private inline fun <T> runMutation(action: () -> T): T {
-            synchronized(busyLock) {
-                activeMutations++
-                mutableBusy.value = true
-            }
-            return try {
-                synchronized(mutations) { action() }
-            } finally {
-                synchronized(busyLock) {
-                    activeMutations--
-                    if (activeMutations == 0) mutableBusy.value = false
-                }
-            }
-        }
 
         internal fun bundledArchiveNames(entries: Array<String>?): List<String> =
             entries.orEmpty()

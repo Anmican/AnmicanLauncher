@@ -72,6 +72,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.components.jre.JreComponentManager
+import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.download.DownloadSource
@@ -109,13 +110,16 @@ internal fun SettingsPage(
     val vulkanState by remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
     val layoutManager = remember(app) { ControlLayoutManager.get(app) }
     val layoutState by layoutManager.state.collectAsState()
+    val nativeState by remember(app) { NativeComponentManager.get(app) }.state.collectAsState()
+    val natives = remember { NativePageActions() }
     val importJre = rememberJreImporter(vm, jreState.busy)
     val importVulkan = rememberVulkanImporter(vm)
     val importControlLayout = rememberControlLayoutImporter(layoutManager)
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (category == SettingsCategory.Java || category == SettingsCategory.Vulkan || category == SettingsCategory.Controls) {
+        if (category in listOf(SettingsCategory.Java, SettingsCategory.Vulkan, SettingsCategory.Controls, SettingsCategory.Natives)) {
             val busy = when (category) {
+                SettingsCategory.Natives -> nativeState.busy
                 SettingsCategory.Java -> jreState.busy
                 SettingsCategory.Vulkan -> vulkanState.busy
                 SettingsCategory.Controls -> layoutState.busy
@@ -128,6 +132,7 @@ internal fun SettingsPage(
                 else -> true
             }
             val onImport = when (category) {
+                SettingsCategory.Natives -> natives::importZip
                 SettingsCategory.Java -> importJre
                 SettingsCategory.Vulkan -> importVulkan
                 SettingsCategory.Controls -> importControlLayout
@@ -218,6 +223,7 @@ internal fun SettingsPage(
                             category,
                             vm,
                             layoutManager,
+                            natives,
                             storageAccess,
                             onStoragePermission,
                             calibrate
@@ -250,6 +256,7 @@ internal fun SettingsPage(
                             category,
                             vm,
                             layoutManager,
+                            natives,
                             storageAccess,
                             onStoragePermission,
                             calibrate
@@ -267,6 +274,7 @@ private fun SettingsCategoryBody(
     category: SettingsCategory,
     vm: LauncherViewModel,
     layoutManager: ControlLayoutManager,
+    natives: NativePageActions,
     storageAccess: Boolean,
     onStoragePermission: () -> Unit,
     calibrate: () -> Unit,
@@ -277,7 +285,7 @@ private fun SettingsCategoryBody(
             SettingsCategory.Controls -> ControlLayoutManagementPage(layoutManager)
             SettingsCategory.Java -> JreManagementPage(vm)
             SettingsCategory.Vulkan -> VulkanManagementPage(vm)
-            SettingsCategory.Natives -> NativePackagesPage()
+            SettingsCategory.Natives -> NativePackagesPage(natives)
             SettingsCategory.Settings -> DownloadSourceSettings()
             SettingsCategory.About -> DirectorySettings(storageAccess, onStoragePermission)
         }

@@ -95,20 +95,8 @@ internal object VersionFileResolver {
             appString(R.string.rule_profile_os_arch, context.label, context.osName, context.osArch) +
                     (context.osVersion?.let { ", version=$it" } ?: "") + ")")
         notes.forEach(onLog)
-        val substitutions = mutableSetOf<String>()
-        val linux = groups.linux.filterNot { entry ->
-            val name = checkNotNull(entry.library.name)
-            val classifier = name.substringBefore('@').split(':').getOrNull(3)
-            val useLauncherNative = classifier != null &&
-                    (classifier.startsWith(
-                        "natives-",
-                        ignoreCase = true
-                    ) || linuxNativeClassifier.matches(classifier))
-            if (useLauncherNative && substitutions.add(name)) onLog(appString(R.string.native_using_bundled_native_components, name))
-            useLauncherNative
-        }
         val files = linkedMapOf<Path, VersionJson.Library>()
-        for ((_, library) in (groups.common + linux).sortedBy { it.index }) {
+        for (library in groups.classpath) {
             files[relativePath("libraries/${library.artifactPath()}")] = library
         }
         return files
@@ -164,7 +152,6 @@ internal object VersionFileResolver {
     }
 
     private const val ASSET_OBJECTS_BASE = "https://resources.download.minecraft.net"
-    private val linuxNativeClassifier = Regex("linux(?:[-_].*)?", RegexOption.IGNORE_CASE)
 }
 
 internal data class VersionFile(

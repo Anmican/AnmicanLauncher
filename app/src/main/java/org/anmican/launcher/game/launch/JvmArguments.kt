@@ -10,7 +10,6 @@ import java.nio.file.Path
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.natives.RuntimeNativeLibraries
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
@@ -107,11 +106,6 @@ object JvmArguments {
         add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
         add("-Dorg.lwjgl.egl.libname=libEGL.so")
         add("-Dorg.lwjgl.system.allocator=system")
-        for ([artifact, property] in RuntimeNativeLibraries.lwjglProperties) {
-            if (artifact in selection.libraries) {
-                add("-Dorg.lwjgl.$property.libname=${selection.libraryPath(artifact)}")
-            }
-        }
         add("-Dorg.lwjgl.sdl.libname=$sdlInputPath")
         add("-Dorg.lwjgl.system.SharedLibraryExtractPath=$extractionDirectory")
     }

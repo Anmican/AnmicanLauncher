@@ -76,15 +76,44 @@ data class VersionJson(
     ): ResolvedLibraries {
         val common = mutableListOf<ResolvedLibrary>()
         val linux = mutableListOf<ResolvedLibrary>()
+        val lwjgl = linkedMapOf<String, MavenLibrary>()
+        var jna: MavenLibrary? = null
         libraries.orEmpty().forEachIndexed { index, library ->
             val name = library.name ?: return@forEachIndexed
-            when (RuleEngine.applicability(library.rules, context, notes)) {
-                RuleApplicability.COMMON -> common += ResolvedLibrary(index, library)
-                RuleApplicability.LINUX -> linux += ResolvedLibrary(index, library)
-                RuleApplicability.EXCLUDED -> notes?.add(appString(R.string.skip_excluded_by_profile_rules, name))
+            val rule = RuleEngine.applicability(library.rules, context, notes)
+            if (rule == RuleApplicability.EXCLUDED) {
+                notes?.add(appString(R.string.skip_excluded_by_profile_rules, name))
+                return@forEachIndexed
             }
+            val coordinate = MavenLibrary.parse(name)
+            val classifier = coordinate.classifier
+            if (classifier != null && context.osName == "linux" &&
+                (classifier.startsWith("natives-", ignoreCase = true) ||
+                    (rule == RuleApplicability.LINUX && linuxNativeClassifier.matches(classifier)))
+            ) {
+                // SDL is supplied by the launcher, jemalloc is replaced by the system allocator.
+                // Other desktop natives (including jtracy and Netty transports) stay off the classpath.
+                if (coordinate.group == "org.lwjgl" && classifier.startsWith("natives-linux") &&
+                    coordinate.artifact != "lwjgl-sdl" && coordinate.artifact != "lwjgl-jemalloc"
+                ) {
+                    val previous = lwjgl.put(coordinate.key, coordinate)
+                    coordinate.checkVersion(previous)
+                }
+                notes?.add(appString(R.string.native_skip_desktop_library, name))
+                return@forEachIndexed
+            }
+            if (coordinate.key == NativeRequirements.JNA && classifier == null && coordinate.extension == "jar") {
+                coordinate.checkVersion(jna)
+                jna = coordinate
+            }
+            val target = if (rule == RuleApplicability.LINUX) linux else common
+            target += ResolvedLibrary(index, library)
         }
-        return ResolvedLibraries(common, linux)
+        return ResolvedLibraries(common, linux, NativeRequirements(jna, lwjgl.values.toList()))
+    }
+
+    internal val nativeRequirements by lazy {
+        resolveLibraries(VersionRuleContext.ANDROID_ARM64_GAME).natives
     }
 
     /** Local JSON may be incomplete; it must pass this check before install or launch. */
@@ -234,6 +263,14 @@ internal data class MavenLibrary(
     val classifier: String?,
     val extension: String,
 ) {
+    val key get() = "$group:$artifact"
+
+    fun checkVersion(previous: MavenLibrary?) {
+        check(previous == null || previous.version == version) {
+            appString(R.string.library_version_conflict, key, previous?.version, version)
+        }
+    }
+
     val path: String
         get() {
             val suffix = classifier?.let { "-$it" }.orEmpty()
@@ -268,6 +305,8 @@ internal data class MavenLibrary(
     }
 }
 
+
+private val linuxNativeClassifier = Regex("linux(?:[-_].*)?", RegexOption.IGNORE_CASE)
 
 /** 保留统一的 kotlinx.serialization 配置，启用 ignoreUnknownKeys */
 val MinecraftJson = Json {

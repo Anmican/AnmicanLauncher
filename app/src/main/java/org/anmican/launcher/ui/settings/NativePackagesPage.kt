@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,24 +30,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.runtimeNativePackages
-import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.components.natives.NativeComponentManager
 
-private sealed interface NativeRemovalTarget {
+private sealed interface NativeDialog {
+    data class Notice(val text: String) : NativeDialog
+    data class Replacements(val items: List<RuntimeNativePackages.ReplacementSuggestion>) : NativeDialog
+}
+
+private sealed interface NativeRemovalTarget : NativeDialog {
     @get:Composable val title: String
     val ids: List<String>
 
@@ -62,180 +66,158 @@ private sealed interface NativeRemovalTarget {
     }
 }
 
+internal class NativePageActions {
+    var request by mutableStateOf<Request?>(null)
+    enum class Request { Zip }
+    fun importZip() { request = Request.Zip }
+}
+
 @Composable
-internal fun NativePackagesPage() {
+internal fun NativePackagesPage(actions: NativePageActions) {
     val context = LocalContext.current.applicationContext
-    val storage = remember(context) { context.runtimeNativePackages() }
-    val bundled = remember(context) { storage.bundledArchives(context.assets) }
-    val scope = rememberCoroutineScope()
-    var libraries by remember { mutableStateOf<List<RuntimeNativePackages.InstalledLibrary>?>(null) }
-    var removalTarget by remember { mutableStateOf<NativeRemovalTarget?>(null) }
-    var pendingReplacements by remember { mutableStateOf<List<RuntimeNativePackages.ReplacementSuggestion>>(emptyList()) }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    val manager = remember(context) { NativeComponentManager.get(context as android.app.Application) }
+    val state by manager.state.collectAsState()
+    var dialog by remember { mutableStateOf<NativeDialog?>(null) }
+    val dismiss = { dialog = null }
 
-    fun <T> perform(onSuccess: (T) -> Unit = {}, action: () -> T) {
-        if (busy) return
-        busy = true
-        message = null
-        scope.launch {
-            try {
-                onSuccess(withContext(Dispatchers.IO) { action() })
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                message = error.message ?: context.getString(R.string.native_library_operation_failed)
-            } finally {
-                busy = false
+    LaunchedEffect(manager) {
+        manager.events.collect { event ->
+            dialog = when (event) {
+                is NativeComponentManager.Event.Notice -> NativeDialog.Notice(event.text)
+                is NativeComponentManager.Event.Replacements -> NativeDialog.Replacements(event.items)
             }
-        }
-    }
-
-    fun performImport(importer: () -> RuntimeNativePackages.ImportResult) {
-        perform(onSuccess = { result ->
-            if (result.replacements.isNotEmpty()) {
-                pendingReplacements = result.replacements
-            }
-        }, action = importer)
-    }
-
-    LaunchedEffect(storage) {
-        RuntimeNativePackages.changes.collect {
-            libraries = withContext(Dispatchers.IO) { storage.installed() }
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) performImport {
+        if (uri != null) manager.importFromSettings {
             checkNotNull(context.contentResolver.openInputStream(uri)) { context.getString(R.string.cannot_open_zip) }
-                .use(storage::importArchive)
         }
     }
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    LaunchedEffect(actions.request) {
+        when (actions.request) {
+            NativePageActions.Request.Zip -> picker.launch(arrayOf(
+                "application/zip", "application/octet-stream", "application/x-zip-compressed",
+            ))
+            null -> return@LaunchedEffect
+        }
+        actions.request = null
+    }
+
+    val installed = state.records
+    ComponentManagementLayout(
+        busy = state.busy,
+        progress = state.progress,
+        message = state.initializationProblem,
     ) {
-        Text(stringResource(R.string.native_libraries), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.native_import_hint))
-        FilledTonalButton(
-            onClick = { picker.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) },
-            enabled = !busy,
-        ) { Text(if (busy) stringResource(R.string.working) else stringResource(R.string.import_zip)) }
-        bundled.forEach { fileName ->
-            OutlinedButton(
-                onClick = { performImport { storage.installBundled(context.assets, fileName) } },
-                enabled = !busy,
-            ) { Text(stringResource(R.string.import_bundled_libraries, fileName)) }
+        if (!state.initializing && state.initializationProblem == null && installed.isEmpty()) {
+            item { Text(stringResource(R.string.native_import_hint)) }
         }
-        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        val installed = libraries
-        if (installed == null) Text(stringResource(R.string.loading_libraries))
-        if (installed?.isEmpty() == true) Text(stringResource(R.string.no_libraries_imported))
-        if (installed != null && installed.isNotEmpty()) {
-            val grouped = linkedMapOf<NativePackageManifest.Group, MutableList<RuntimeNativePackages.InstalledLibrary>>()
-            val standalone = mutableListOf<RuntimeNativePackages.InstalledLibrary>()
-            for (library in installed) {
-                val group = library.record.group
-                if (group != null) grouped.getOrPut(group) { mutableListOf() } += library
-                else standalone += library
-            }
-
-            grouped.forEach { (group, members) ->
-                Panel {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val header = members.first().record
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("${group.name} ${group.version}", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    stringResource(R.string.android_api_components, header.abi, header.minAndroidApi, members.size),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            TextButton(
-                                onClick = { removalTarget = NativeRemovalTarget.Group(group, members) },
-                                enabled = !busy,
-                            ) { Text(stringResource(R.string.remove_group)) }
-                        }
-                        members.sortedBy { it.record.artifact }.forEach { library ->
-                            HorizontalDivider()
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(library.record.name, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        "${library.record.artifact}  (${library.record.compatibleVersions.joinToString(" / ")})",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                TextButton(
-                                    onClick = { removalTarget = NativeRemovalTarget.Single(library) },
-                                    enabled = !busy,
-                                ) { Text(stringResource(R.string.remove)) }
-                            }
-                        }
-                    }
-                }
-            }
-
-            standalone.forEach { library ->
-                Panel {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(library.record.name, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${library.record.abi} · Android API ${library.record.minAndroidApi}+",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "${library.record.artifact}  (${library.record.compatibleVersions.joinToString(" / ")})",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        TextButton(
-                            onClick = { removalTarget = NativeRemovalTarget.Single(library) },
-                            enabled = !busy,
-                        ) { Text(stringResource(R.string.remove)) }
-                    }
-                }
+        val groups = installed.groupBy { it.record.group ?: it.id }
+        items(groups.values.toList(), key = { it.first().id }) { members ->
+            NativeLibraryItem(members, state.busy) { dialog = it }
+        }
+        items(manager.bundledNames, key = { it }) { name ->
+            OutlinedButton(onClick = { manager.importBundled(name) }, enabled = !state.busy) {
+                Text(stringResource(R.string.import_bundled_native, name))
             }
         }
     }
 
-    removalTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { removalTarget = null },
-            title = { Text(target.title) },
+    when (val current = dialog) {
+        null -> Unit
+        is NativeDialog.Notice -> AlertDialog(
+            onDismissRequest = dismiss,
+            text = { Text(current.text, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.ok)) } },
+        )
+        is NativeRemovalTarget -> AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(current.title) },
             text = { Text(stringResource(R.string.library_removal_warning)) },
             confirmButton = {
                 TextButton(onClick = {
-                    val ids = target.ids
-                    removalTarget = null
-                    perform { ids.forEach(storage::remove) }
+                    dismiss()
+                    manager.removeFromSettings(current.ids)
                 }) { Text(stringResource(R.string.remove)) }
             },
-            dismissButton = { TextButton(onClick = { removalTarget = null }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         )
-    }
-
-    if (pendingReplacements.isNotEmpty()) {
-        NativeReplacementDialog(
-            pendingReplacements,
-            onDismiss = { pendingReplacements = emptyList() },
+        is NativeDialog.Replacements -> NativeReplacementDialog(
+            current.items,
+            onDismiss = dismiss,
             onRemove = {
-                val obsoleteIds = pendingReplacements.map { it.obsolete.id }
-                pendingReplacements = emptyList()
-                perform { obsoleteIds.forEach(storage::remove) }
+                dismiss()
+                manager.removeFromSettings(current.items.map { it.obsolete.id })
             },
         )
     }
+}
+
+@Composable
+private fun NativeLibraryItem(
+    members: List<RuntimeNativePackages.InstalledLibrary>,
+    busy: Boolean,
+    onRemove: (NativeRemovalTarget) -> Unit,
+) {
+    val record = members.first().record
+    val group = record.group
+    val title = group?.let { "${it.name} ${it.version}" } ?: record.name
+    val summary = if (group == null) record.filename else stringResource(R.string.native_components, members.size)
+    var details by remember { mutableStateOf(false) }
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(
+                        summary,
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            IconButton(enabled = !busy, onClick = {
+                onRemove(if (group == null) NativeRemovalTarget.Single(members.single())
+                    else NativeRemovalTarget.Group(group, members))
+            }) {
+                Icon(
+                    painterResource(R.drawable.ic_delete),
+                    stringResource(if (group == null) R.string.remove else R.string.remove_group),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+            IconButton(onClick = { details = true }) {
+                Icon(painterResource(R.drawable.ic_info), stringResource(R.string.details))
+            }
+        }
+    }
+    if (details) AlertDialog(
+        onDismissRequest = { details = false },
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                members.sortedBy { it.record.artifact }.forEachIndexed { index, library ->
+                    if (index > 0) HorizontalDivider()
+                    val item = library.record
+                    Text(item.artifact, style = MaterialTheme.typography.titleSmall)
+                    Text("${item.filename} · ${item.abi} · API ${item.minAndroidApi}+")
+                    Text(stringResource(R.string.native_compatible, item.compatibleVersions.joinToString(", ")))
+                    if (group != null) TextButton(enabled = !busy, onClick = {
+                        details = false
+                        onRemove(NativeRemovalTarget.Single(library))
+                    }) { Text(stringResource(R.string.remove)) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { details = false }) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable

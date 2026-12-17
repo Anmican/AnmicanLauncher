@@ -32,9 +32,6 @@ import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.common.operation.ComponentReadiness
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.jre.launchReadiness
-import org.anmican.launcher.components.natives.RuntimeNativeLibraries
-import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.components.vulkan.launchReadiness
 import org.anmican.launcher.game.GameActivity
@@ -70,7 +67,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val launchPreparation = GameLaunchPreparation(anmican, jre, vulkan)
     private val tasks = anmican.tasks
 
-    private val installedNatives = MutableStateFlow<List<RuntimeNativePackages.InstalledLibrary>?>(null)
     private val instanceRequirements = MutableStateFlow<InstanceRequirementsState>(InstanceRequirementsState.None)
 
     private val effectiveStorageAccess = combine(
@@ -83,10 +79,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val readinessInputs = combine(
         jre.state,
         vulkan.state,
-        RuntimeNativePackages.busy,
-        installedNatives,
+        anmican.nativeComponents.state,
         instanceRequirements,
-    ) { jreState, vulkanState, nativesBusy, natives, requirements ->
+    ) { jreState, vulkanState, natives, requirements ->
         val req = (requirements as? InstanceRequirementsState.Ready)?.requirements
         val jrePinnedMissing = jreState.loaded &&
             req?.preferredJreId != null &&
@@ -97,9 +92,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         ReadinessInputs(
             java = jreState.launchReadiness(req?.minJavaMajor, req?.preferredJreId),
             vulkan = vulkanState.launchReadiness(req?.minecraftVersion, req?.preferredVulkanId),
-            natives = RuntimeNativePackages.launchReadiness(
-                busy = nativesBusy,
-                installed = natives,
+            natives = natives.launchReadiness(
                 requirements = req?.nativeRequirements,
                 loadingRequirements = requirements is InstanceRequirementsState.Loading,
                 requirementsError = (requirements as? InstanceRequirementsState.Failed)?.message,
@@ -156,12 +149,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { observeInstalledVersions() }
-        viewModelScope.launch { observeInstalledNatives() }
         viewModelScope.launch { observeInstanceRequirements() }
         viewModelScope.launch {
             combine(Settings.data, defaultGameSidePadding) { settings, defaultPadding ->
                 settings to defaultPadding
-            }.collect { (settings, defaultPadding) ->
+            }.collect { [settings, defaultPadding] ->
                 mutableState.update {
                     it.copy(
                         settingsReady = true,
@@ -196,36 +188,28 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         installer.requestUpdateScan()
     }
 
-    private suspend fun observeInstalledNatives() {
-        RuntimeNativePackages.changes.collectLatest {
-            installedNatives.value = withContext(Dispatchers.IO) {
-                getApplication<Application>().runtimeNativePackages().installed()
-            }
-        }
-    }
-
     private suspend fun observeInstanceRequirements() {
         val directories = Settings.data.map { it.version.gameDirectory }.distinctUntilChanged()
         val selectedIds = state.map { it.launchVersionId }.distinctUntilChanged()
-        combine(selectedIds, effectiveStorageAccess, directories, operations.revision) { instanceId, storage, directory, _ ->
-            Triple(instanceId, storage, directory)
-        }.distinctUntilChanged().collectLatest { (instanceId, storage, directory) ->
+        combine(selectedIds, effectiveStorageAccess, directories, operations.revision) { id, storage, directory, _ ->
+            Triple(id, storage, directory)
+        }.collectLatest { (instanceId, storage, directory) ->
             if (instanceId == null || !storage) {
                 instanceRequirements.value = InstanceRequirementsState.None
                 return@collectLatest
             }
             instanceRequirements.value = InstanceRequirementsState.Loading(instanceId)
             try {
-                val (instance, version, localSettings) = withContext(Dispatchers.IO) {
+                val (base, localSettings) = withContext(Dispatchers.IO) {
                     val instance = GameDirectory.resolve(getApplication(), directory).manager().get(instanceId)
-                    Triple(instance, instance.requireVersion(), InstanceSettings.get(instance.directory))
+                    val version = instance.requireVersion()
+                    InstanceLaunchRequirements(
+                        instanceId = instanceId,
+                        minJavaMajor = version.javaVersion?.majorVersion ?: 25,
+                        minecraftVersion = MinecraftVersion.parse(version.minecraftVersion),
+                        nativeRequirements = instance.nativeRequirements,
+                    ) to InstanceSettings.get(instance.directory)
                 }
-                val base = InstanceLaunchRequirements(
-                    instanceId = instanceId,
-                    minJavaMajor = version.javaVersion?.majorVersion ?: 25,
-                    minecraftVersion = MinecraftVersion.parse(version.minecraftVersion),
-                    nativeRequirements = RuntimeNativeLibraries.requirements(version),
-                )
                 localSettings.data.map { it.jreId to it.vulkanId }.distinctUntilChanged().collect { (jreId, vulkanId) ->
                     instanceRequirements.value = InstanceRequirementsState.Ready(
                         base.copy(preferredJreId = jreId, preferredVulkanId = vulkanId)

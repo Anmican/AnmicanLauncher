@@ -121,12 +121,6 @@ internal fun ComponentRecordItem(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { dialog = RecordDialog.Test }, enabled = enabled) {
-                    Icon(painterResource(R.drawable.ic_probe), contentDescription = stringResource(R.string.check))
-                }
-                IconButton(onClick = { dialog = RecordDialog.Detail }) {
-                    Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
-                }
                 if (record.removable) {
                     IconButton(
                         onClick = {
@@ -147,6 +141,12 @@ internal fun ComponentRecordItem(
                             tint = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current,
                         )
                     }
+                }
+                IconButton(onClick = { dialog = RecordDialog.Test }, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_probe), contentDescription = stringResource(R.string.check))
+                }
+                IconButton(onClick = { dialog = RecordDialog.Detail }) {
+                    Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.details))
                 }
             }
         }

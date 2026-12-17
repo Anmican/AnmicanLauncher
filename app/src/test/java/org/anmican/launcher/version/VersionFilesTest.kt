@@ -3,6 +3,7 @@ package org.anmican.launcher.version
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.files.VersionFileKind
@@ -22,6 +23,29 @@ class VersionFilesTest : StringResourceTest() {
 
     private fun lib(name: String, path: String, rules: List<Rule>? = null) =
         VersionJson.Library(name = name, downloads = VersionJson.LibraryDownloads(artifact = artifact(path)), rules = rules)
+
+    @Test
+    fun vanillaNativesAreResolvedWithoutInstalledPackages() {
+        val vanilla = VersionJson.parse(checkNotNull(javaClass.getResource("/version/26.3.json")).readText())
+        val resolved = vanilla.resolveLibraries(profile)
+        val natives = resolved.natives
+        assertEquals("5.17.0", natives.jna?.version)
+        assertEquals(8, natives.lwjgl.size)
+        assertTrue(natives.lwjgl.all { it.group == "org.lwjgl" && it.classifier == "natives-linux" })
+        assertTrue(natives.lwjgl.none { it.artifact in setOf("lwjgl-sdl", "lwjgl-jemalloc") })
+        assertTrue(resolved.classpath.none { ":natives-" in it.name.orEmpty() })
+        assertTrue(resolved.classpath.any { it.name == "net.java.dev.jna:jna:5.17.0" })
+        assertTrue(resolved.classpath.any { it.name == "org.lwjgl:lwjgl-sdl:3.4.3" })
+    }
+
+    @Test
+    fun conflictingNativeVersionsFailBeforeLaunch() {
+        val version = VersionJson(libraries = listOf(
+            VersionJson.Library(name = "org.lwjgl:lwjgl-new:1:natives-linux"),
+            VersionJson.Library(name = "org.lwjgl:lwjgl-new:2:natives-linux"),
+        ))
+        assertFailsWith<IllegalStateException> { version.nativeRequirements }
+    }
 
     @Test
     fun `只保留规则命中的库，并把 natives 记为待替换`() {

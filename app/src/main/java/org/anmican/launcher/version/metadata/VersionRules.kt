@@ -110,7 +110,21 @@ internal object RuleEngine {
 internal data class ResolvedLibraries(
     val common: List<ResolvedLibrary>,
     val linux: List<ResolvedLibrary>,
-)
+    val natives: NativeRequirements,
+) {
+    val classpath get() = (common + linux).sortedBy { it.index }.map { it.library }
+}
+
+internal data class NativeRequirements(
+    val jna: MavenLibrary?,
+    val lwjgl: List<MavenLibrary>,
+) {
+    val all = lwjgl + listOfNotNull(jna)
+
+    companion object {
+        const val JNA = "net.java.dev.jna:jna"
+    }
+}
 
 internal data class ResolvedLibrary(val index: Int, val library: VersionJson.Library)
 

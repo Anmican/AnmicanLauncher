@@ -73,6 +73,7 @@ class GameInstance internal constructor(
     private data class Metadata(val raw: JsonObject, val version: VersionJson, val loader: ModLoader?, val profile: LoaderProfile? = null)
     private var loaded = runCatching { readMetadata() }
     internal val launchProfile get() = loaded.getOrThrow()?.profile
+    internal val nativeRequirements get() = (launchProfile?.vanilla ?: requireVersion()).nativeRequirements
     val rawJson: JsonObject? get() = loaded.getOrNull()?.raw
     val versionJson: VersionJson? get() = loaded.getOrNull()?.version
     val minecraftVersion: String? get() = versionJson?.minecraftVersion

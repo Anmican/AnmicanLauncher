@@ -1,6 +1,7 @@
 package org.anmican.launcher.game
 
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
@@ -9,14 +10,19 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.NativePackagesMissing
+import org.anmican.launcher.version.metadata.NativeRequirements
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.utils.FileLeaseBusyException
 import org.anmican.launcher.version.metadata.VersionJson
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -28,6 +34,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
             VersionJson.Library(name = "org.lwjgl:lwjgl:3.4.3-mojang"),
             VersionJson.Library(name = "org.lwjgl:lwjgl:3.4.3:natives-linux"),
             VersionJson.Library(name = "org.lwjgl:lwjgl-freetype:3.4.3-mojang-2.15.0"),
+            VersionJson.Library(name = "org.lwjgl:lwjgl-freetype:3.4.3-mojang-2.15.0:natives-linux"),
             VersionJson.Library(name = "net.java.dev.jna:jna:5.19.1-mojang"),
         ),
     )
@@ -43,7 +50,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
                 ),
             ).inputStream(),
         )
-        val missing = assertFailsWith<NativePackagesMissing> { storage.select(version) }
+        val missing = assertFailsWith<NativePackagesMissing> { storage.select(version.nativeRequirements) }
         assertEquals(listOf("net.java.dev.jna:jna:5.19.1-mojang"), missing.requirements)
 
         val jnaResult = storage.importArchive(
@@ -57,13 +64,13 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         val freetype = lwjglResult.imported[1]
         val jna = jnaResult.imported.single()
 
-        val selection = storage.select(version)
+        val selection = storage.select(version.nativeRequirements)
         assertEquals(listOf(lwjglCore.id, freetype.id, jna.id), selection.ids)
         val loaded = storage.loadSelected(selection.ids)
         assertEquals(selection, loaded)
         val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${freetype.directory}" in args)
-        assertTrue("-Dorg.lwjgl.freetype.libname=${freetype.file}" in args)
+        assertTrue(args.none { it.startsWith("-Dorg.lwjgl.freetype.libname=") })
         assertTrue("-Djna.boot.library.path=${jna.directory}" in args)
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.shaderc.libname") })
 
@@ -116,14 +123,14 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertEquals("FreeType 2.14.3 存在安全漏洞", suggestion.reason)
 
         storage.remove(oldFreetype.id)
-        val selection = storage.select(version)
+        val selection = storage.select(version.nativeRequirements)
         assertEquals(lwjglCore.file, selection.libraryPath("org.lwjgl:lwjgl"))
         assertEquals(newFreetype.file, selection.libraryPath("org.lwjgl:lwjgl-freetype"))
         val loaded = storage.loadSelected(selection.ids)
         assertEquals(selection, loaded)
         val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${newFreetype.directory}" in args)
-        assertTrue("-Dorg.lwjgl.freetype.libname=${newFreetype.file}" in args)
+        assertTrue(args.none { it.startsWith("-Dorg.lwjgl.freetype.libname=") })
         storage.acquireForLaunch(lwjglCore).close()
         storage.acquireForLaunch(newFreetype).close()
     }
@@ -158,7 +165,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
             storage.importArchive(
                 archive(
                     listOf(
-                        spec("Unknown", "com.example:bad", "libbad.so", listOf("1.0.0"), group = null, salt = 33),
+                        spec("Unknown", "com.example:bad:1", "libbad.so", listOf("1.0.0"), group = null, salt = 33),
                     ),
                 ).inputStream(),
             )
@@ -167,7 +174,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
             storage.importArchive(
                 archive(
                     listOf(
-                        spec("Wrong Path", "org.lwjgl:lwjgl", "libwrong.so", listOf("3.4.3"), group = null, salt = 34),
+                        spec("Wrong Path", "org.lwjgl:lwjgl", "../libwrong.so", listOf("3.4.3"), group = null, salt = 34),
                     ),
                 ).inputStream(),
             )
@@ -190,6 +197,87 @@ class RuntimeNativePackagesTest : StringResourceTest() {
             )
         }
         assertTrue(storage.installed().isEmpty())
+    }
+
+    @Test fun newLwjglModuleIsRequiredEvenBeforeItsManifestIsImported() {
+        val storage = RuntimeNativePackages(temporary.root.toPath(), 30)
+        val extra = spec("Extra", "org.lwjgl:lwjgl-extra", "libcustom.so", listOf("1"), null, salt = 40)
+        val game = VersionJson(libraries = listOf(
+            VersionJson.Library(name = "org.lwjgl:lwjgl-extra:1:natives-linux"),
+            VersionJson.Library(name = "org.lwjgl:lwjgl-vulkan:1"),
+            VersionJson.Library(name = "net.java.dev.jna:jna-platform:1"),
+        ))
+        assertEquals(listOf("org.lwjgl:lwjgl-extra:1"),
+            assertFailsWith<NativePackagesMissing> { storage.select(game.nativeRequirements) }.requirements)
+        storage.importArchive(archive(listOf(extra)).inputStream())
+        assertEquals("libcustom.so", storage.select(game.nativeRequirements).all.single().record.filename)
+        val other = VersionJson(libraries = listOf(VersionJson.Library(name = "org.lwjgl:lwjgl-extra:2:natives-linux")))
+        assertFailsWith<NativePackagesMissing> { storage.select(other.nativeRequirements) }
+    }
+
+    @Test fun bundledArchivesAreOnlyOpenedOnRequestAndCanBeRemoved() = runBlocking<Unit> {
+        val root = temporary.root.toPath()
+        val bundled = spec("Default", "org.lwjgl:lwjgl", "liblwjgl.so", listOf("3.4.3"), null, salt = 41)
+        var opens = 0
+        val storage = RuntimeNativePackages(root, 30, { listOf("core.zip") }) {
+            opens++
+            archive(listOf(bundled)).inputStream()
+        }
+        val manager = NativeComponentManager(storage, this)
+        assertTrue(manager.state.first { !it.busy }.records.isEmpty())
+        assertEquals(0, opens)
+        manager.importBundled("core.zip").join()
+        assertEquals(bundled.entry.sha256, manager.state.value.records.single().id)
+        manager.remove(listOf(bundled.entry.sha256))
+        assertTrue(storage.installed().isEmpty())
+        assertEquals(1, opens)
+        assertTrue(Files.notExists(root.resolve("bundled.json")))
+    }
+
+    @Test fun stagedBundlesCoverMinecraftAfterImport() = runBlocking<Unit> {
+        val directory = System.getenv("ANMICAN_TEST_NATIVE_ASSETS") ?: return@runBlocking assumeTrue(false)
+        val assets = Path.of(directory)
+        val names = RuntimeNativePackages.bundledArchiveNames(assets.toFile().list())
+        val storage = RuntimeNativePackages(temporary.root.toPath(), 30, { names }) {
+            Files.newInputStream(assets.resolve(it))
+        }
+        val game = VersionJson.parse(checkNotNull(javaClass.getResource("/version/26.3.json")).readText())
+        assertEquals(9, assertFailsWith<NativePackagesMissing> { storage.select(game.nativeRequirements) }.requirements.size)
+        for (name in names) storage.openBundled(name).use(storage::importArchive)
+        val selected = storage.select(game.nativeRequirements)
+        assertEquals(null, checkNotNull(selected.jna).record.group)
+        assertEquals(8, selected.lwjglDirectories.size)
+        assertEquals("libspirv-cross.so", selected.libraryPath("org.lwjgl:lwjgl-spvc").fileName.toString())
+        val args = JvmArguments.forAndroid(selected, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
+        assertTrue(args.none { arg -> listOf("freetype", "openal", "shaderc", "spvc").any {
+            arg.startsWith("-Dorg.lwjgl.$it.libname=")
+        } })
+        selected.all.forEach { storage.acquireForLaunch(it).close() }
+        assertEquals(selected.ids, storage.loadSelected(selected.ids).ids)
+    }
+
+    @Test fun nativeManagerSharesSnapshotAndRefreshesAfterMutations() = runBlocking<Unit> {
+        val root = temporary.root.toPath()
+        val storage = RuntimeNativePackages(root.resolve("installed"), 30)
+        val manager = NativeComponentManager(storage, this)
+        val game = VersionJson(libraries = listOf(VersionJson.Library(name = "net.java.dev.jna:jna:5.19.1")))
+        assertTrue(manager.state.first { !it.busy }.records.isEmpty())
+        val entry = spec("JNA", NativeRequirements.JNA, "libjnidispatch.so", listOf("5.19.1"), null, salt = 50)
+        manager.importArchive {
+            assertTrue(manager.state.value.busy)
+            archive(listOf(entry)).inputStream()
+        }
+        val snapshot = manager.state.value.records
+        repeat(3) {
+            assertTrue(snapshot === manager.state.first().records)
+            assertEquals(entry.entry.sha256, snapshot.single().id)
+            assertEquals(listOf(entry.entry.sha256), manager.prepareForLaunch(game.nativeRequirements).ids)
+        }
+        manager.remove(listOf(entry.entry.sha256))
+        assertTrue(manager.state.value.records.isEmpty())
+        assertFailsWith<NativePackagesMissing> { manager.prepareForLaunch(game.nativeRequirements) }
+        assertFailsWith<IllegalStateException> { manager.importArchive { error("failed") } }
+        assertTrue(!manager.state.value.busy)
     }
 
     @Test fun bundledArchiveNamesFilterAndSortZipEntries() {

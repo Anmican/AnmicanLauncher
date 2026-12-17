@@ -142,7 +142,6 @@
     <string name="invalid_library_retirement_reason">Invalid library retirement reason</string>
     <string name="installed_libraries_incompatible_with_this_device">Installed libraries incompatible with this device</string>
     <string name="library_record_id_mismatch_import_again">Library record ID mismatch. Import again.</string>
-    <string name="bundled_library_missing">Bundled library missing: %1$s</string>
     <string name="zip_missing">ZIP missing %1$s</string>
     <string name="size_differs_from_manifest">Size differs from manifest: %1$s</string>
     <string name="native_libraries_removed_or_import_incomplete">Native libraries removed or import incomplete. Restart the game.</string>
@@ -413,12 +412,9 @@
     <string name="remove_the_entire_group">Remove the entire %1$s %2$s group?</string>
     <string name="native_library_operation_failed">Native library operation failed</string>
     <string name="cannot_open_zip">Cannot open ZIP</string>
-    <string name="native_import_hint">Libraries are matched to instance versions at launch. Import a full ZIP or a single-component update for the same group. Libraries run in the game process. Only import trusted files.</string>
     <string name="working">Working…</string>
     <string name="import_zip">Import ZIP</string>
-    <string name="import_bundled_libraries">Import bundled libraries: %1$s</string>
     <string name="loading_libraries">Loading libraries…</string>
-    <string name="no_libraries_imported">No libraries imported</string>
     <string name="android_api_components">%1$s · Android API %2$s+ · %3$s components</string>
     <string name="remove_group">Remove group</string>
     <string name="library_removal_warning">Affected instances may fail to launch until you import a matching ZIP.</string>
@@ -576,7 +572,7 @@
     <string name="metadata_download_failed">Metadata download failed: %1$s</string>
     <string name="skipped_asset_index">[skip] assets/indexes/%1$s.json (asset downloads disabled)</string>
     <string name="rule_profile_os_arch">Rule profile: %1$s (os=%2$s, arch=%3$s</string>
-    <string name="native_using_bundled_native_components">[native] Using bundled native components: %1$s</string>
+    <string name="native_skip_desktop_library">[native] Skipping desktop native library %1$s</string>
     <string name="path_outside_game_directory">Path outside game directory: %1$s</string>
     <string name="asset_index_lacks_objects_field">Asset index lacks objects field</string>
     <string name="skipping_asset_with_no_valid_hash">Skipping asset %1$s with no valid hash</string>
@@ -768,4 +764,8 @@
     <string name="pinned_vulkan_missing">Selected Vulkan driver was removed</string>
     <string name="instance_auto_select_with_match">Automatic (Recommended) · %1$s</string>
     <string name="change_instance_settings">Instance settings</string>
+    <string name="native_components">%1$d components</string>
+    <string name="import_bundled_native">Import bundled %1$s</string>
+    <string name="native_compatible">Compatible with %1$s</string>
+    <string name="native_import_hint">Libraries are matched to instance versions at launch. Import a full ZIP or a single-component update for the same group. Libraries run in the game process. Only import trusted files.</string>
 </resources>

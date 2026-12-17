@@ -27,16 +27,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
 import org.anmican.launcher.components.ComponentImport
 import org.anmican.launcher.components.ComponentImportKind
 import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.runtimeNativePackages
+import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.ui.settings.NativeReplacementDialog
 import org.anmican.vulkan.KnownVulkanDrivers
 
@@ -102,10 +100,7 @@ internal class SharedComponentImport(
     fun removeObsolete(outcome: State.Outcome) {
         if (current.value !== outcome) return
         work(app.getString(R.string.removing_older_libraries)) {
-            withContext(Dispatchers.IO) {
-                val packages = app.runtimeNativePackages()
-                outcome.replacements.map { it.obsolete.id }.distinct().forEach(packages::remove)
-            }
+            NativeComponentManager.get(app).remove(outcome.replacements.map { it.obsolete.id })
             State.Outcome(app.getString(R.string.older_libraries_removed))
         }
     }

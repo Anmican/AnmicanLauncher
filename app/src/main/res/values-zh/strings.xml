@@ -141,7 +141,6 @@
     <string name="invalid_library_retirement_reason">原生库淘汰原因无效</string>
     <string name="installed_libraries_incompatible_with_this_device">已安装的原生库与当前设备不兼容</string>
     <string name="library_record_id_mismatch_import_again">原生库记录标识不匹配，请重新导入</string>
-    <string name="bundled_library_missing">未找到内置原生库：%1$s</string>
     <string name="zip_missing">ZIP 中缺少 %1$s</string>
     <string name="size_differs_from_manifest">%1$s 大小与清单不符</string>
     <string name="native_libraries_removed_or_import_incomplete">原生库组件已移除或尚未导入完成，请重新启动</string>
@@ -411,12 +410,9 @@
     <string name="remove_the_entire_group">移除整组 %1$s %2$s？</string>
     <string name="native_library_operation_failed">原生库组件操作失败</string>
     <string name="cannot_open_zip">无法打开 ZIP</string>
-    <string name="native_import_hint">启动时会按实例声明的库版本自动匹配。支持导入完整包或同组单组件热更新 ZIP；原生库会在游戏进程中运行，请只导入可信来源。</string>
     <string name="working">正在处理…</string>
     <string name="import_zip">导入 ZIP</string>
-    <string name="import_bundled_libraries">导入内置原生库：%1$s</string>
     <string name="loading_libraries">正在读取原生库…</string>
-    <string name="no_libraries_imported">尚未导入原生库组件</string>
     <string name="android_api_components">%1$s · Android API %2$s+ · %3$s 个组件</string>
     <string name="remove_group">移除整组</string>
     <string name="library_removal_warning">需要这些库的实例可能无法启动，直到重新导入匹配的 ZIP。</string>
@@ -573,7 +569,7 @@
     <string name="metadata_download_failed">元数据下载失败：%1$s</string>
     <string name="skipped_asset_index">[skip] assets/indexes/%1$s.json（未开启 assets 下载）</string>
     <string name="rule_profile_os_arch">规则画像：%1$s（os=%2$s, arch=%3$s</string>
-    <string name="native_using_bundled_native_components">[native] 使用启动器提供的原生组件：%1$s</string>
+    <string name="native_skip_desktop_library">[native] 跳过桌面原生库 %1$s</string>
     <string name="path_outside_game_directory">文件路径越出游戏目录：%1$s</string>
     <string name="asset_index_lacks_objects_field">asset index 里没有 objects 字段</string>
     <string name="skipping_asset_with_no_valid_hash">asset object %1$s 没有可用的 hash，已跳过</string>
@@ -764,4 +760,8 @@
     <string name="pinned_vulkan_missing">指定的 Vulkan 驱动不存在</string>
     <string name="instance_auto_select_with_match">自动选择（推荐）· %1$s</string>
     <string name="change_instance_settings">版本设置</string>
+    <string name="native_components">%1$d 个组件</string>
+    <string name="import_bundled_native">导入内置包 %1$s</string>
+    <string name="native_compatible">兼容 %1$s</string>
+    <string name="native_import_hint">启动时会按实例声明的库版本自动匹配。支持导入完整包或同组单组件热更新 ZIP；原生库会在游戏进程中运行，请只导入可信来源。</string>
 </resources>

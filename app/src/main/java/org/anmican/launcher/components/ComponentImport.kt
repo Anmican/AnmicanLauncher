@@ -20,6 +20,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
 import org.anmican.launcher.components.layout.ControlLayoutStorage
+import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
@@ -85,8 +86,8 @@ internal class ComponentImport(private val app: Application) {
                 awaitImport(drivers.importDriver(uri, approveDriver), R.string.vulkan_busy)
             }
 
-            ComponentImportKind.NATIVES -> withContext(Dispatchers.IO) {
-                Result.Natives(open(uri).use(app.runtimeNativePackages()::importArchive))
+            ComponentImportKind.NATIVES -> {
+                Result.Natives(NativeComponentManager.get(app).importArchive { open(uri) })
             }
         }
     }
