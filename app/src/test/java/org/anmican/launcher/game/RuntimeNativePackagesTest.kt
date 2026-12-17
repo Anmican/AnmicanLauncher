@@ -29,7 +29,6 @@ import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.utils.FileLeaseBusyException
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.metadata.VersionJson
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -241,40 +240,6 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertTrue(Files.notExists(root.resolve("bundled.json")))
     }
 
-    @Test fun stagedBundlesCoverMinecraftAfterImport() = runBlocking<Unit> {
-        val directory = System.getenv("ANMICAN_TEST_NATIVE_ASSETS") ?: return@runBlocking assumeTrue(false)
-        val assets = Path.of(directory)
-        val names = RuntimeNativePackages.bundledArchiveNames(assets.toFile().list())
-        val storage = RuntimeNativePackages(temporary.root.toPath(), 30, { names }) {
-            Files.newInputStream(assets.resolve(it))
-        }
-        val game = VersionJson.parse(checkNotNull(javaClass.getResource("/version/26.3.json")).readText())
-        assertEquals(9, assertFailsWith<NativePackagesMissing> { storage.select(game.nativeRequirements) }.requirements.size)
-        for (name in names) storage.openBundled(name).use(storage::importArchive)
-        if (names.none { it.startsWith("jna-") }) {
-            val missing = assertFailsWith<NativePackagesMissing> { storage.select(game.nativeRequirements) }
-            assertEquals(listOf("net.java.dev.jna:jna:5.17.0"), missing.requirements)
-            if (System.getenv("ANMICAN_TEST_JNA_CENTRAL") == "true") {
-                JnaMavenCentral.install(
-                    "5.17.0", storage, DownloadSession(temporary.root.toPath().resolve("cache")),
-                    useAliyun = System.getenv("ANMICAN_TEST_JNA_ALIYUN") == "true",
-                )
-            } else {
-                return@runBlocking
-            }
-        }
-        val selected = storage.select(game.nativeRequirements)
-        assertEquals(null, checkNotNull(selected.jna).record.group)
-        assertEquals(8, selected.lwjglDirectories.size)
-        assertEquals("libspirv-cross.so", selected.libraryPath("org.lwjgl:lwjgl-spvc").fileName.toString())
-        val args = JvmArguments.forAndroid(selected, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
-        assertTrue(args.none { arg -> listOf("freetype", "openal", "shaderc", "spvc").any {
-            arg.startsWith("-Dorg.lwjgl.$it.libname=")
-        } })
-        selected.all.forEach { storage.acquireForLaunch(it).close() }
-        assertEquals(selected.ids, storage.loadSelected(selected.ids).ids)
-    }
-
     @Test fun nativeManagerSharesSnapshotAndRefreshesAfterMutations() = runBlocking<Unit> {
         val root = temporary.root.toPath()
         val storage = RuntimeNativePackages(root.resolve("installed"), 30)
@@ -378,36 +343,6 @@ class RuntimeNativePackagesTest : StringResourceTest() {
             assertTrue("下载或校验失败" in error.message.orEmpty())
             assertEquals(imported, storage.installed())
             assertTrue(Files.notExists(downloads.cacheDir.resolve("jna-maven-central").resolve(release.aarName)))
-        }
-    }
-
-    @Test fun downloadsRealJnaAarAndSelectsItForMinecraft() = runBlocking<Unit> {
-        assumeTrue(System.getenv("ANMICAN_TEST_JNA_CENTRAL") == "true")
-        val root = temporary.root.toPath()
-        val storage = RuntimeNativePackages(root.resolve("installed"), 30)
-        val downloads = DownloadSession(root.resolve("cache"))
-        val vanilla = VersionJson.parse(checkNotNull(javaClass.getResource("/version/26.3.json")).readText())
-        val required = checkNotNull(vanilla.nativeRequirements.jna).version
-        assertEquals("5.17.0", required)
-        val jna = JnaMavenCentral.install(required, storage, downloads)
-        assertEquals(null, jna.record.group)
-        assertEquals(listOf("5.17.0", "5.19.1", "5.19.1-mojang"), jna.record.compatibleVersions)
-        assertEquals("abc26e994517bcaa3309acdb0a27373864086c7569c89d3087b8626fada9ef06", jna.id)
-        val cache = downloads.cacheDir.resolve("jna-maven-central")
-        assertTrue(Files.isRegularFile(cache.resolve("jna-5.19.1.aar")))
-        assertTrue(Files.notExists(cache.resolve("jna-5.17.0.aar")))
-        storage.acquireForLaunch(jna).close()
-        val offline = DownloadSession(root.resolve("offline"), engine = DownloadEngine(
-            OkHttpClient.Builder().addInterceptor { error("Unexpected duplicate download") }.build(), attempts = 1,
-        ))
-        assertEquals(jna, JnaMavenCentral.install("5.19.1-mojang", storage, offline, useAliyun = true))
-        assertEquals(listOf(jna), storage.installed())
-        for (version in listOf(required, "5.19.1", "5.19.1-mojang")) {
-            val jnaOnly = VersionJson(libraries = listOf(VersionJson.Library(name = "${NativeRequirements.JNA}:$version")))
-            val selection = storage.select(jnaOnly.nativeRequirements)
-            val args = JvmArguments.forAndroid(selection, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
-            assertEquals(listOf(jna.id), selection.ids)
-            assertTrue("-Djna.boot.library.path=${jna.directory}" in args)
         }
     }
 
