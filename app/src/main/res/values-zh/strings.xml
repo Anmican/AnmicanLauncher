@@ -127,7 +127,7 @@
     <string name="invalid_v12_control_layout_json">不是有效的 v12 控制布局 JSON</string>
     <string name="library_version_conflict">版本 JSON 对 %1$s 声明了多个版本：%2$s、%3$s</string>
     <string name="missing_native_libraries">缺少适配的 Android 原生库。\n</string>
-    <string name="native_library_import_hint">\n请到设置 → 游戏原生库，导入适配的 ZIP 后再启动。</string>
+    <string name="native_library_import_hint">\n请到设置 → 游戏原生库，下载所需的 JNA 或导入适配的 ZIP 后再启动。</string>
     <string name="incompatible_native_zip">原生库 ZIP 格式、ABI 或 Android API 不兼容</string>
     <string name="no_libraries_in_zip">原生库 ZIP 未包含任何库条目</string>
     <string name="duplicate_library_coordinates_in_zip">原生库 ZIP 对同一坐标声明了重复条目</string>
@@ -265,7 +265,7 @@
     <string name="select_a_working_java_runtime">请选择可用的 Java 运行时</string>
     <string name="select_a_verified_vulkan_driver">请选择通过检测的 Vulkan 驱动</string>
     <string name="ready_to_launch">环境就绪</string>
-    <string name="native_library_mismatch">这个实例需要以下版本的原生库。使用不匹配的库可能导致游戏崩溃，请先导入适配 ZIP。\n\n</string>
+    <string name="native_library_mismatch">这个实例需要以下版本的原生库。请在游戏原生库中下载所需的 JNA 或导入兼容的 ZIP。\n\n</string>
     <string name="manage_libraries">管理原生库</string>
     <string name="select_game_version">选择游戏版本</string>
     <string name="vanilla">原版</string>
@@ -415,7 +415,19 @@
     <string name="loading_libraries">正在读取原生库…</string>
     <string name="android_api_components">%1$s · Android API %2$s+ · %3$s 个组件</string>
     <string name="remove_group">移除整组</string>
-    <string name="library_removal_warning">需要这些库的实例可能无法启动，直到重新导入匹配的 ZIP。</string>
+    <string name="jna_use_aliyun">使用阿里云镜像</string>
+    <string name="jna_download_progress">正在下载并安装 JNA %1$s…</string>
+    <string name="jna_library_ready">JNA %1$s 原生库已就绪</string>
+    <string name="jna_unmapped_version">JNA %1$s 尚无经过验证的 Maven Central AAR，请导入兼容的 ZIP。</string>
+    <string name="jna_download_failed">JNA %1$s 下载或校验失败，请稍后重试。</string>
+    <string name="jna_missing_aar_entry">JNA AAR 中缺少 %1$s</string>
+    <string name="jna_bad_elf_size">JNA AAR 中的 ARM64 库大小无效</string>
+    <string name="jna_bad_elf_checksum">JNA AAR 中的 ARM64 库大小或 SHA-256 校验失败</string>
+    <string name="jna_invalid_coordinate">JNA 目录需要不带分类器的 JNA Maven 坐标，当前为 %1$s。</string>
+    <string name="jna_missing_own_version">JNA %1$s 的兼容列表未包含自身版本。</string>
+    <string name="jna_duplicate_version">JNA %1$s 匹配到多个 AAR。</string>
+    <string name="jna_catalog_missing">缺少内置 JNA 版本目录</string>
+    <string name="library_removal_warning">需要这些库的实例可能无法启动，直到重新下载所需的 JNA 或导入匹配的 ZIP。</string>
     <string name="remove_older_libraries">建议移除旧版原生库</string>
     <string name="superseded_libraries_hint">新导入的组件声明以下已安装库存在替代或已知风险，建议彻底移除以防误切回旧版本：</string>
     <string name="replacement">"  替换为：%1$s\n"</string>
@@ -763,5 +775,8 @@
     <string name="native_components">%1$d 个组件</string>
     <string name="import_bundled_native">导入内置包 %1$s</string>
     <string name="native_compatible">兼容 %1$s</string>
-    <string name="native_import_hint">启动时会按实例声明的库版本自动匹配。支持导入完整包或同组单组件热更新 ZIP；原生库会在游戏进程中运行，请只导入可信来源。</string>
+    <string name="download_jna">下载 JNA</string>
+    <string name="jna_installed">已安装</string>
+    <string name="jna_update_compatibility">更新兼容版本</string>
+    <string name="native_import_hint">可导入内置包、选择可信来源的 ZIP，或下载 JNA。</string>
 </resources>

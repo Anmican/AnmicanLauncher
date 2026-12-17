@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,13 +40,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
+import org.anmican.launcher.components.natives.JnaMavenCentral
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.components.natives.NativeComponentManager
 
 private sealed interface NativeDialog {
+    data object Download : NativeDialog
     data class Notice(val text: String) : NativeDialog
     data class Replacements(val items: List<RuntimeNativePackages.ReplacementSuggestion>) : NativeDialog
 }
@@ -68,8 +74,9 @@ private sealed interface NativeRemovalTarget : NativeDialog {
 
 internal class NativePageActions {
     var request by mutableStateOf<Request?>(null)
-    enum class Request { Zip }
+    enum class Request { Zip, Jna }
     fun importZip() { request = Request.Zip }
+    fun downloadJna() { request = Request.Jna }
 }
 
 @Composable
@@ -98,6 +105,7 @@ internal fun NativePackagesPage(actions: NativePageActions) {
             NativePageActions.Request.Zip -> picker.launch(arrayOf(
                 "application/zip", "application/octet-stream", "application/x-zip-compressed",
             ))
+            NativePageActions.Request.Jna -> dialog = NativeDialog.Download
             null -> return@LaunchedEffect
         }
         actions.request = null
@@ -129,6 +137,49 @@ internal fun NativePackagesPage(actions: NativePageActions) {
             onDismissRequest = dismiss,
             text = { Text(current.text, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.ok)) } },
+        )
+        NativeDialog.Download -> AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(R.string.download_jna)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var useAliyun by remember { mutableStateOf(false) }
+                    Text("Maven Central")
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(
+                            value = useAliyun,
+                            role = Role.Checkbox,
+                            onValueChange = { useAliyun = it },
+                        ).padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = useAliyun, onCheckedChange = null)
+                        Text(stringResource(R.string.jna_use_aliyun))
+                    }
+                    if (state.initializing) Text(stringResource(R.string.loading_libraries))
+                    else JnaMavenCentral.releases.forEach { release ->
+                        val present = installed.any { release.matches(it) &&
+                            it.record.compatibleVersions.containsAll(release.compatibleVersions) }
+                        Text("JNA ${release.version}", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.native_compatible, release.compatibleVersions.joinToString(", ")))
+                        FilledTonalButton(
+                            enabled = !present && !state.busy,
+                            onClick = {
+                                dismiss()
+                                manager.downloadJna(release.version, useAliyun)
+                            },
+                        ) {
+                            Text(stringResource(when {
+                                present -> R.string.jna_installed
+                                installed.any(release::matches) -> R.string.jna_update_compatibility
+                                else -> R.string.install
+                            }))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } },
         )
         is NativeRemovalTarget -> AlertDialog(
             onDismissRequest = dismiss,

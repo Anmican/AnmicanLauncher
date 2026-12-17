@@ -293,9 +293,9 @@ App 的 [game/vulkan_dispatch.cpp](src/main/cpp/hooks/vulkan_dispatch.cpp) 负�
 
 ## 游戏原生库
 
-在「设置 → 游戏原生库」导入 Minecraft Android Natives 构建的 ARM64 ZIP。26.3 和 26.4 可共用一份 LWJGL ZIP 和一份 JNA ZIP。游戏 Java JAR 仍按版本 JSON 下载。
+在「设置 → 游戏原生库」导入内置 LWJGL 包。默认 APK 不含 JNA，可点击「下载 JNA」从 Maven Central 安装，或导入兼容的 ARM64 ZIP。26.3 和 26.4 可共用一份 LWJGL ZIP 和一份 JNA ZIP。游戏 Java JAR 仍按版本 JSON 下载。
 
-启动时使用实例的有效 Maven 库坐标和完整版本字符串匹配 ZIP。ZIP 清单显式声明兼容版本，允许同一原生二进制服务多个 Java 发布版本。缺包时列出坐标并提供设置入口。游戏进程锁定并复核选中的包，按实体目录配置 LWJGL 和 JNA 的加载路径。
+启动时根据原版版本 JSON 中的 LWJGL 原生依赖和 JNA 坐标匹配兼容库。ZIP 清单显式声明兼容版本，允许同一原生二进制服务多个 Java 发布版本。缺包时列出坐标并提供设置入口。游戏进程锁定并复核选中的包，按实体目录配置 LWJGL 和 JNA 的加载路径。
 
 ZIP 格式见原生库构建仓库的文档。导入由 [RuntimeNativePackages](src/main/java/org/anmican/launcher/game/natives/RuntimeNativePackages.kt) 校验清单、ARM64 ELF 文件和 SHA-256，实体库保存在应用内部存储。应用只执行用户手动选择的组件，导入界面提示核对来源。
 

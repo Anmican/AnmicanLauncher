@@ -44,7 +44,7 @@ class AnmicanApplication : Application() {
     internal val instanceOperations = InstanceOperations()
     internal val versionInstaller by lazy { VersionInstallService(this, tasks, instanceOperations) }
     internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
-    internal val nativeComponents by lazy { NativeComponentManager(runtimeNativePackages(), scope) }
+    internal val nativeComponents by lazy { NativeComponentManager(runtimeNativePackages(), cacheDir.toPath(), scope) }
     internal val componentSettings by lazy { ComponentSettings(noBackupFilesDir) }
     override fun onCreate() {
         super.onCreate()

@@ -10,6 +10,7 @@ import org.gradle.api.Project
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskProvider
@@ -26,6 +27,9 @@ fun Project.jnaNatives(tag: String, assetName: String, sha256: String) =
 fun Project.bundleNativesEnabled(): Boolean =
     providers.gradleProperty("bundleNatives").map(String::toBooleanStrict).getOrElse(true)
 
+internal fun Project.bundleJnaEnabled(): Boolean =
+    providers.gradleProperty("bundleJna").map(String::toBooleanStrict).getOrElse(false)
+
 internal fun Project.registerBundledNatives() {
     githubComponent("lwjglNatives", "downloadLwjglNatives", "Anmican/AndroidLWJGL-build", "lwjgl")
     githubComponent("jnaNatives", "downloadJnaNatives", "Anmican/AndroidJna-dispatch", "jna")
@@ -33,11 +37,11 @@ internal fun Project.registerBundledNatives() {
 
 internal fun Project.stageBundledNatives(variantName: String): TaskProvider<StageBundledNativesTask> {
     val lwjgl = tasks.named("downloadLwjglNatives", DownloadGitHubTask::class.java)
-    val jna = tasks.named("downloadJnaNatives", DownloadGitHubTask::class.java)
+    val jna = if (bundleJnaEnabled()) tasks.named("downloadJnaNatives", DownloadGitHubTask::class.java) else null
     val suffix = variantName.replaceFirstChar(Char::uppercaseChar)
     return tasks.register("stage${suffix}BundledNatives", StageBundledNativesTask::class.java) {
         lwjglArchive.set(lwjgl.flatMap { it.archive })
-        jnaArchive.set(jna.flatMap { it.archive })
+        if (jna != null) jnaArchive.set(jna.flatMap { it.archive })
     }
 }
 
@@ -47,12 +51,13 @@ abstract class StageBundledNativesTask : PrepareDirectoryTask() {
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val lwjglArchive: RegularFileProperty
 
+    @get:Optional
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val jnaArchive: RegularFileProperty
 
     override fun produce(destination: File) {
-        listOf(lwjglArchive.get().asFile, jnaArchive.get().asFile).forEach { archive ->
+        listOfNotNull(lwjglArchive.get().asFile, jnaArchive.orNull?.asFile).forEach { archive ->
             val target = destination.resolve("natives/${archive.name}")
             target.parentFile.mkdirs()
             archive.copyTo(target)

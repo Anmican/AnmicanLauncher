@@ -284,6 +284,39 @@ internal class RuntimeNativePackages(
             ImportResult(imported, replacements)
         }
 
+    fun installMissingJna(
+        requiredVersion: String,
+        library: NativePackageManifest.Library,
+        minAndroidApi: Int,
+        staged: Path,
+    ): InstalledLibrary = synchronized(mutations) {
+        val candidates = installed()
+        require(library.artifact == NativeRequirements.JNA && requiredVersion in library.compatibleVersions)
+        val manifest = NativePackageManifest(
+            NativePackageManifest.SCHEMA_VERSION,
+            NativePackageManifest.ABI,
+            minAndroidApi,
+            listOf(library),
+        )
+        manifest.validate(deviceApi)
+        val existing = candidates.firstOrNull { it.id == library.sha256 }
+        val previous = existing?.record
+        if (existing != null && existing.record.artifact == library.artifact &&
+            existing.record.compatibleVersions.containsAll(library.compatibleVersions)
+        ) {
+            verifyBinary(existing.file, library.sha256, library.size)
+            return@synchronized existing
+        }
+        val timestamp = maxOf(System.currentTimeMillis(), (candidates.maxOfOrNull { it.installedAt } ?: 0L) + 1L)
+        val record = if (previous == null) {
+            libraryRecord(library, manifest.minAndroidApi, timestamp)
+        } else {
+            check(previous.artifact == library.artifact)
+            previous.copy(compatibleVersions = (previous.compatibleVersions + library.compatibleVersions).distinct())
+        }
+        installLibrary(record, staged)
+    }
+
     private fun libraryRecord(
         library: NativePackageManifest.Library,
         minAndroidApi: Int,

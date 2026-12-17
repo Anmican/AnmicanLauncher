@@ -150,6 +150,20 @@ internal fun SettingsPage(
                         Icon(painterResource(R.drawable.ic_import), stringResource(R.string.import_label))
                     }
                 }
+                if (category == SettingsCategory.Natives) {
+                    val label = stringResource(R.string.download_jna)
+                    if (roomy) {
+                        FilledTonalButton(onClick = natives::downloadJna, enabled = !busy) {
+                            Icon(painterResource(R.drawable.ic_download_mod), null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(label)
+                        }
+                    } else {
+                        FilledTonalIconButton(onClick = natives::downloadJna, enabled = !busy) {
+                            Icon(painterResource(R.drawable.ic_download_mod), label)
+                        }
+                    }
+                }
                 if (category == SettingsCategory.Controls) {
                     IconButton(onClick = layoutManager::refresh, enabled = !busy) {
                         Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_file_status))

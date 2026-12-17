@@ -128,7 +128,7 @@
     <string name="invalid_v12_control_layout_json">Invalid v12 control layout JSON</string>
     <string name="library_version_conflict">Version JSON lists conflicting versions of %1$s: %2$s and %3$s</string>
     <string name="missing_native_libraries">Missing compatible Android native libraries.\n</string>
-    <string name="native_library_import_hint">\nImport a compatible ZIP under Settings → Native libraries before launching.</string>
+    <string name="native_library_import_hint">\nDownload the required JNA library or import a compatible ZIP under Settings → Native libraries before launching.</string>
     <string name="incompatible_native_zip">Incompatible native ZIP format, ABI or Android API</string>
     <string name="no_libraries_in_zip">No libraries in ZIP</string>
     <string name="duplicate_library_coordinates_in_zip">Duplicate library coordinates in ZIP</string>
@@ -266,7 +266,7 @@
     <string name="select_a_working_java_runtime">Select a working Java runtime</string>
     <string name="select_a_verified_vulkan_driver">Select a verified Vulkan driver</string>
     <string name="ready_to_launch">Ready to launch</string>
-    <string name="native_library_mismatch">This instance needs the library versions below. Mismatched libraries may crash the game. Import a compatible ZIP first.\n\n</string>
+    <string name="native_library_mismatch">This instance needs the library versions below. Download the required JNA library or import a compatible ZIP under Native libraries.\n\n</string>
     <string name="manage_libraries">Manage libraries</string>
     <string name="select_game_version">Select game version</string>
     <string name="vanilla">Vanilla</string>
@@ -417,7 +417,19 @@
     <string name="loading_libraries">Loading libraries…</string>
     <string name="android_api_components">%1$s · Android API %2$s+ · %3$s components</string>
     <string name="remove_group">Remove group</string>
-    <string name="library_removal_warning">Affected instances may fail to launch until you import a matching ZIP.</string>
+    <string name="jna_use_aliyun">Use Alibaba Cloud mirror</string>
+    <string name="jna_download_progress">Downloading and installing JNA %1$s…</string>
+    <string name="jna_library_ready">The JNA %1$s native library is ready</string>
+    <string name="jna_unmapped_version">No verified Maven Central AAR for JNA %1$s. Import a compatible ZIP.</string>
+    <string name="jna_download_failed">Could not download or verify JNA %1$s. Please try again.</string>
+    <string name="jna_missing_aar_entry">The JNA AAR is missing %1$s</string>
+    <string name="jna_bad_elf_size">The ARM64 library in the JNA AAR has an invalid size</string>
+    <string name="jna_bad_elf_checksum">The size or SHA-256 of the ARM64 library in the JNA AAR did not match</string>
+    <string name="jna_invalid_coordinate">Expected a JNA Maven coordinate without a classifier. Received %1$s.</string>
+    <string name="jna_missing_own_version">The compatibility list for JNA %1$s must include its own version.</string>
+    <string name="jna_duplicate_version">Multiple AARs match JNA %1$s.</string>
+    <string name="jna_catalog_missing">The built-in JNA catalog is missing</string>
+    <string name="library_removal_warning">Affected instances may fail to launch until you download the required JNA library or import a compatible ZIP.</string>
     <string name="remove_older_libraries">Remove older libraries?</string>
     <string name="superseded_libraries_hint">The imported package flags these libraries as superseded or potentially unsafe. Remove them to avoid switching back accidentally.</string>
     <string name="replacement">"  Replacement: %1$s\n"</string>
@@ -767,5 +779,8 @@
     <string name="native_components">%1$d components</string>
     <string name="import_bundled_native">Import bundled %1$s</string>
     <string name="native_compatible">Compatible with %1$s</string>
-    <string name="native_import_hint">Libraries are matched to instance versions at launch. Import a full ZIP or a single-component update for the same group. Libraries run in the game process. Only import trusted files.</string>
+    <string name="download_jna">Download JNA</string>
+    <string name="jna_installed">Already installed</string>
+    <string name="jna_update_compatibility">Update compatibility</string>
+    <string name="native_import_hint">Import a bundled package, choose a trusted ZIP, or download JNA.</string>
 </resources>

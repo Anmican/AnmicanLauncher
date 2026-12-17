@@ -1,0 +1,36 @@
+name: Verify JNA Maven Central download
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/jna-maven-central.yml
+      - app/src/main/java/org/anmican/launcher/components/natives/**
+      - app/src/main/java/org/anmican/launcher/download/**
+      - app/src/main/java/org/anmican/launcher/version/files/DownloadSession.kt
+      - app/src/test/java/org/anmican/launcher/game/RuntimeNativePackagesTest.kt
+      - app/src/main/resources/org/anmican/launcher/components/natives/native-library-catalog.json
+      - app/src/test/resources/version/26.3.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ANMICAN_TEST_JNA_CENTRAL: 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Download and verify the official AAR through the launcher
+        run: >-
+          ./gradlew :app:testDebugUnitTest -PbundleJre=false -PbundleNatives=false
+          --tests org.anmican.launcher.game.RuntimeNativePackagesTest

@@ -1,0 +1,18 @@
+{
+  "jna": [
+    {
+      "filename": "libjnidispatch.so",
+      "maven": "net.java.dev.jna:jna:5.19.1",
+      "compatibleVersions": ["5.17.0", "5.19.1", "5.19.1-mojang"],
+      "aar": {
+        "size": 525093,
+        "sha256": "b57125cb7d16253f0d65a80f7d3a4c3664effa711b8bdbb7f87fb572ce1624ed"
+      },
+      "library": {
+        "size": 176520,
+        "sha256": "abc26e994517bcaa3309acdb0a27373864086c7569c89d3087b8626fada9ef06"
+      },
+      "minAndroidApi": 29
+    }
+  ]
+}

@@ -54,6 +54,11 @@ class NativesTest {
             ProjectBuilder.builder().withProjectDir(dir).build()
         }
 
+        assertFalse(projectWithProperty().bundleJnaEnabled())
+        assertTrue(projectWithProperty("bundleJna=true\n").bundleJnaEnabled())
+        assertThrows(IllegalArgumentException::class.java) {
+            projectWithProperty("bundleJna=yes\n").bundleJnaEnabled()
+        }
         assertTrue(projectWithProperty().bundleNativesEnabled())
         assertFalse(projectWithProperty("bundleNatives=false\n").bundleNativesEnabled())
         assertTrue(projectWithProperty("bundleNatives=true\n").bundleNativesEnabled())
@@ -81,5 +86,10 @@ class NativesTest {
         assertTrue(stagedJna.isFile)
         assertArrayEquals(lwjgl.readBytes(), stagedLwjgl.readBytes())
         assertArrayEquals(jna.readBytes(), stagedJna.readBytes())
+
+        stage.jnaArchive.unset()
+        stage.prepare()
+        assertTrue(stagedLwjgl.isFile)
+        assertFalse(stagedJna.exists())
     }
 }

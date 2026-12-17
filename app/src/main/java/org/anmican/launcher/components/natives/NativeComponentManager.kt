@@ -8,6 +8,7 @@ package org.anmican.launcher.components.natives
 
 import android.app.Application
 import java.io.InputStream
+import java.nio.file.Path
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.operation.ComponentReadiness
+import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.metadata.NativeRequirements
 
 internal data class NativeComponentState(
@@ -50,6 +52,7 @@ internal data class NativeComponentState(
 
 internal class NativeComponentManager(
     private val storage: RuntimeNativePackages,
+    private val cacheDir: Path,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     sealed interface Event {
@@ -116,6 +119,13 @@ internal class NativeComponentManager(
     fun importBundled(name: String) = importFromSettings { storage.openBundled(name) }
 
     fun removeFromSettings(ids: List<String>) = runOperation { remove(ids) }
+
+    fun downloadJna(version: String, useAliyun: Boolean) = runOperation {
+        mutate(appString(R.string.jna_download_progress, version)) {
+            JnaMavenCentral.install(version, storage, DownloadSession(cacheDir), useAliyun)
+        }
+        notifications.send(Event.Notice(appString(R.string.jna_library_ready, version)))
+    }
 
     private fun runOperation(action: suspend () -> Unit) = scope.launch {
         try {

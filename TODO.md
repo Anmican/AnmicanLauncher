@@ -1,12 +1,5 @@
 # TODO
 
-## JNA 原生库从 Maven Central 下载
-
-目前构建从 `AndroidJna-dispatch` 获取 JNA ZIP，用户可在「设置 → 游戏原生库」导入。启动器已经按实例的 `net.java.dev.jna:jna` 依赖版本和组件清单的 `compatibleVersions` 选择库，并设置 `jna.boot.library.path`。当前内置 ZIP 使用官方 5.19.1 Android AAR 中的 ARM64 二进制，清单声明兼容 `5.17.0`、`5.19.1` 和 `5.19.1-mojang`。[构建配置](build-logic/src/main/kotlin/Natives.kt) · [原生库匹配](app/src/main/java/org/anmican/launcher/components/natives/RuntimeNativePackages.kt) · [JVM 参数](app/src/main/java/org/anmican/launcher/game/launch/JvmArguments.kt)
-
-- [ ] 后续在「游戏原生库」提供 JNA 下载入口。按实例需要的 JNA 版本选取经过验证的上游 AAR，从 Maven Central 下载并校验摘要，提取 `jni/arm64-v8a/libjnidispatch.so`，复用现有 natives 安装、版本匹配和加载逻辑。以后新增 JNA 版本可直接走这个入口，省去发布 `AndroidJna-dispatch` ZIP 的步骤。[JNA 的 Android AAR 构建定义](https://github.com/java-native-access/jna/blob/5.19.1/build.xml#L3186-L3236)
-- [ ] 为 `5.19.1-mojang` 这类游戏侧版本保留显式、已验证的上游版本映射。验证 Minecraft 26.3 和使用不同 JNA 版本的实例能加载对应原生库，并覆盖下载失败、缺少映射和已有兼容 ZIP 的情况。
-
 ## Android JVM 堆大小
 
 - [ ] 研究更适合 Android 设备的堆大小计算方式。Minecraft 26.4 将默认堆参数从 `-Xms` 和 `-Xmx` 改为 `-XX:ErgoHeapSizeLimit=4G` 和 `-XX:MaxRAMPercentage=25`。目前启动器将两种格式统一为自己计算的 `-Xms` 和 `-Xmx`。后续在小内存设备上实测 JVM 识别的 RAM 基数，再比较固定堆上限和比例策略。[26.4 版本元数据](https://piston-meta.mojang.com/v1/packages/f28593f100192e4ff35c66734d29aad86fc7afd8/26.4.json)

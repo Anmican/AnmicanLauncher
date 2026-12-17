@@ -32,7 +32,7 @@ dist 系列任务将构建结果收集到`dist`。以下参数适用于三种构
 | `-PbundleJre=false -PbundleNatives=false` | `Anmican-noJRE-noNatives.apk` | 独立 JRE、Turnip                   |
 | `-PbundleVulkan=true`                     | `Anmican-withTurnip.apk`      | 无                                 |
 
-默认 APK 内置 JRE 和 LWJGL/JNA 原生库压缩包。后缀按 `noJRE`、`noNatives`、`withTurnip` 的顺序组合。
+默认 APK 内置 JRE 和 LWJGL。使用 `-PbundleJna=true` 可额外打包 JNA。`-PbundleNatives=false` 会同时关闭 LWJGL 和 JNA 打包。后缀按 `noJRE`、`noNatives`、`withTurnip` 的顺序组合。
 
 `bundleVulkan` 控制启动器是否内置
 Turnip，默认关闭。重复构建同一类型时会覆盖同名文件，其他已有产物会保留。独立驱动文件名为
@@ -99,7 +99,7 @@ APK 位于对应模块的 `build/outputs/apk/debug/`，同一构建类型的不�
 | 组件           | 任务链                                                                            | 消费方                                                                                               |
 |----------------|-----------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
 | JRE            | `downloadJre`                                                                     | `:lib-jre` 提供 `jreArchive`，默认由 `AppPlugin` 打入 `assets/jre/`，关闭内置时分发到 `dist/common/` |
-| LWJGL/JNA      | `downloadLwjglNatives`、`downloadJnaNatives` → `stage<Variant>BundledNatives`     | 默认由 `AppPlugin` 打入 `assets/natives/`，可用 `-PbundleNatives=false` 关闭内置                     |
+| LWJGL/JNA      | `downloadLwjglNatives`、`downloadJnaNatives` → `stage<Variant>BundledNatives`     | 默认仅打包 LWJGL，启用 `-PbundleJna=true` 后额外下载并打包 JNA                     |
 | SDL            | `downloadSdlNatives` → `stageSdlNatives`                                          | `:app` 的 SDL AAR、jniLibs 与许可 assets                                                             |
 | Turnip         | `downloadTurnip` → `stageTurnip`                                                  | `:lib-vulkan` 提供独立 `.so`，启动器按 `bundleVulkan` 内置或分发到 `dist/common/`                     |
 | adrenotools    | `downloadAdrenotoolsArchive` → `stageAdrenotools` → AGP externalNativeBuild       | `:lib-vulkan` 打包 hook SO                                                                           |

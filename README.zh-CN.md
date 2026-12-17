@@ -12,10 +12,11 @@
 
 如果你是第一次使用，建议直接看完整的 [玩家上手指南](docs/player-guide.md)。
 
-1. **选包安装**：普通玩家直接下载 `Anmican.apk`（已内置 OpenJDK 25 与 LWJGL / JNA）；骁龙设备若系统驱动异常，换用 `Anmican-withTurnip.apk`。
+1. **选包安装**：普通玩家直接下载 `Anmican.apk`（已内置 OpenJDK 25 与 LWJGL）；骁龙设备若系统驱动异常，换用 `Anmican-withTurnip.apk`。
 2. **安装版本**：在「版本库」安装 **MC ≥ 26.3** 正式版（支持原版 / Fabric / NeoForge，国内可在「设置 → 启动器设置」切 BMCLAPI）。
 3. **账号设置**：在「首页」添加离线或微软账号。
-4. **检测环境**：按首页主按钮提示，在「设置」中检测并选中可用的 **Java 运行时** 与 **Vulkan 驱动**，随后即可启动。
+4. **安装原生库**：在「设置 → 游戏原生库」导入内置 LWJGL 包，点击「下载 JNA」安装，或导入兼容的 JNA ZIP。
+5. **检测环境**：按首页主按钮提示，在「设置」中检测并选中可用的 **Java 运行时** 与 **Vulkan 驱动**，随后即可启动。
 
 启动器默认跟随系统语言，支持简体中文和英文。Android 13 及以上可在「设置 → 启动器设置 → 启动器语言」单独切换。同一页的「游戏语言」用于设置 Minecraft 的语言。
 
@@ -37,7 +38,7 @@
 
 ## 安装包
 
-默认安装包 `Anmican.apk` 内置 OpenJDK 25、原生库（LWJGL和JNA）。
+默认安装包 `Anmican.apk` 内置 OpenJDK 25 和 LWJGL，JNA 可从 Maven Central 下载。
 Turnip 默认单独分发。
 
 | 分类         | 包含内容                    | 用途                                   |
