@@ -11,7 +11,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -42,6 +42,7 @@ internal class SharedComponentImport(
     private val app: Application,
     private val scope: CoroutineScope,
     private val approveDriver: suspend (KnownVulkanDrivers.Identity) -> Boolean,
+    private val isGameActive: () -> Boolean = { false },
 ) {
     sealed interface State {
         data class Working(val message: String) : State
@@ -87,6 +88,10 @@ internal class SharedComponentImport(
 
     fun confirm(request: State.Confirm, kind: ComponentImportKind, name: String) {
         if (current.value !== request) return
+        if (kind != ComponentImportKind.LAYOUT && isGameActive()) {
+            current.value = State.Outcome(app.getString(R.string.game_running_import_blocked))
+            return
+        }
         work(app.getString(R.string.importing_component, app.getString(kind.labelRes))) {
             when (val result = importer.install(request.candidate, kind, name, approveDriver)) {
                 ComponentImport.Result.ReportedByManager -> null
@@ -114,7 +119,18 @@ internal class SharedComponentImport(
         if (uri == null) {
             current.value = null
         } else {
-            work(app.getString(R.string.identifying_shared_file)) { State.Confirm(importer.inspect(uri)) }
+            work(app.getString(R.string.identifying_shared_file)) {
+                val candidate = importer.inspect(uri)
+                if (isGameActive()) {
+                    if (ComponentImportKind.LAYOUT in candidate.kinds) {
+                        State.Confirm(candidate.copy(kinds = listOf(ComponentImportKind.LAYOUT)))
+                    } else {
+                        State.Outcome(app.getString(R.string.game_running_import_blocked))
+                    }
+                } else {
+                    State.Confirm(candidate)
+                }
+            }
         }
     }
 

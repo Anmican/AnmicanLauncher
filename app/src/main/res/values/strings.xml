@@ -783,4 +783,24 @@
     <string name="jna_installed">Already installed</string>
     <string name="jna_update_compatibility">Update compatibility</string>
     <string name="native_import_hint">Import a bundled package, choose a trusted ZIP, or download JNA.</string>
+    <string name="game_running">Game is running</string>
+    <string name="game_running_tap_to_return">Game is running · Tap background to return</string>
+    <string name="force_stop_game">Force stop game</string>
+    <string name="confirm_force_stop_game">Tap again to force stop</string>
+    <string name="game_running_import_blocked">Close the game before importing runtime components</string>
+    <string name="game_exited_abnormally">Game exited unexpectedly</string>
+    <string name="game_exit_code">Game exited with code %1$d</string>
+    <string name="game_exit_low_memory">Game process was terminated due to low memory</string>
+    <string name="game_exit_native_crash">Game crashed in native code</string>
+    <string name="game_exit_crash">Game process crashed</string>
+    <string name="game_exit_anr">Game stopped responding</string>
+    <string name="game_exit_signaled">Game process was terminated by signal</string>
+    <string name="game_exit_unexpected">Game process exited unexpectedly</string>
+    <string name="landscape_edit">Edit landscape</string>
+    <string name="landscape_import">Import image</string>
+    <string name="landscape_replace">Replace image</string>
+    <string name="landscape_restore">Restore default</string>
+    <string name="landscape_close">Exit editing</string>
+    <string name="landscape_save_failed">Could not save the landscape. Choose a readable image up to 128 MB or try again.</string>
+    <string name="landscape_image_unavailable">The imported image is unavailable. The default landscape is shown.</string>
 </resources>

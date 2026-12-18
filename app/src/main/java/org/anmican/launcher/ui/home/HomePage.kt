@@ -22,12 +22,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,12 +51,15 @@ import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.ui.Destination
+import org.anmican.launcher.ui.LaunchActionButton
 import org.anmican.launcher.ui.LaunchCheckStatus
-import org.anmican.launcher.ui.LaunchError
 import org.anmican.launcher.ui.LaunchFixAction
 import org.anmican.launcher.ui.LaunchGateState
 import org.anmican.launcher.ui.LauncherUiState
-import org.anmican.launcher.ui.settings.SettingsRoute
+import org.anmican.launcher.ui.LocalLaunchPresentation
+import org.anmican.launcher.ui.LocalSceneInteractive
+import org.anmican.launcher.ui.Skeleton
+import org.anmican.launcher.ui.landscape.LocalOpenLandscapeEditor
 import org.anmican.launcher.ui.theme.success
 
 @Composable
@@ -69,7 +69,6 @@ internal fun HomePage(
     storageAccess: Boolean,
     launchGate: LaunchGateState,
     onLaunch: () -> Unit,
-    onRepair: (String) -> Unit,
     onStoragePermission: () -> Unit,
     onSelectVersion: (String) -> Unit,
     onInstall: () -> Unit,
@@ -77,16 +76,13 @@ internal fun HomePage(
     onOpenPage: (Destination) -> Unit,
     onOpenTasks: () -> Unit,
 ) {
-    val id = state.launchVersionId
-    val version = state.installedVersions.firstOrNull { it.id == id }
-    val resourceError = state.launchError as? LaunchError.ResourceVerification
-    val repair = resourceError != null && id != null && id == resourceError.instanceId
+    val openLandscapeEditor = LocalOpenLandscapeEditor.current
+    val launch = LocalLaunchPresentation.current
+    val interactive = LocalSceneInteractive.current
+    val versions = state.installedVersions
+    val id = launch?.instance?.id ?: state.launchVersionId
+    val version = launch?.instance ?: versions.firstOrNull { it.id == id }
     var showReadiness by rememberSaveable { mutableStateOf(false) }
-    var showLaunchErrorDetails by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(state.launchError) {
-        if (state.launchError == null) showLaunchErrorDetails = false
-        if (state.launchError is LaunchError.NativePackages) showLaunchErrorDetails = true
-    }
 
     var picking by rememberSaveable { mutableStateOf(false) }
     val pick = { picking = true }
@@ -116,11 +112,12 @@ internal fun HomePage(
         val panelWidth = (maxWidth * .36f).coerceIn(260.dp, 360.dp)
         val wide = maxWidth >= panelWidth + 240.dp * scale.coerceAtLeast(1f)
         val gap = if (tight) 4.dp else 10.dp
-        val choices = remember(state.installedVersions) { swipeChoices(state.installedVersions) }
+        val choices = launch?.swipeVersions ?: remember(versions) { swipeChoices(versions) }
         val ids = remember(choices) { choices.map { it.id } }
         val selected = ids.indexOf(id)
-        val swipe =
-            selected >= 0 && choices.size > 1 && storageAccess && !state.busy && !state.scanningInstalled
+        val hasPager = (state.instanceSelectionReady || launch != null) &&
+            selected >= 0 && choices.size > 1 && (storageAccess || launch != null)
+        val swipe = hasPager && interactive && launch == null && !state.busy && !state.scanningInstalled
         val pager =
             key(ids) { rememberPagerState(initialPage = selected.coerceAtLeast(0)) { choices.size } }
         val select by rememberUpdatedState(onSelectVersion)
@@ -132,8 +129,16 @@ internal fun HomePage(
             }
         }
         val cover: @Composable (Modifier) -> Unit = { modifier ->
-            if (swipe) SwipeableInstanceCover(choices, pager, modifier, pick)
-            else InstanceCover(version, modifier, pick)
+            InstanceCover(
+                version = version,
+                modifier = modifier,
+                onClick = pick,
+                onEdit = openLandscapeEditor.takeUnless { state.busy },
+                instanceSelectionReady = state.instanceSelectionReady || launch != null,
+                choices = choices,
+                pager = pager.takeIf { hasPager },
+                swipeEnabled = swipe,
+            )
         }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (wide) cover(
@@ -160,81 +165,63 @@ internal fun HomePage(
                             .height(148.dp * scale.coerceAtLeast(1f))
                     )
                     AccountButton(catalog, Modifier.fillMaxWidth(), tight) { onOpenPage(HomeRoute.Accounts) }
-                    if (state.launchProgress != null) {
-                        Text(stringResource(state.launchProgress), style = type.bodySmall)
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    } else {
-                        val launchError = state.launchError
-                        val primary = launchGate.primaryBlocker
-                        val (statusText, isError, onStatusClick) = when {
-                            launchError != null -> Triple(
-                                launchError.summary,
-                                true,
-                                { showLaunchErrorDetails = true },
-                            )
-
-                            primary != null -> Triple(
-                                primary.status.summary,
-                                primary.status is LaunchCheckStatus.Blocked,
-                                { showReadiness = true },
-                            )
-
-                            else -> Triple(
-                                stringResource(R.string.ready_to_launch),
-                                false,
-                                { showReadiness = true },
-                            )
-                        }
-                        val tint = when {
-                            isError -> colors.error
-                            launchGate.canLaunch -> colors.success
-                            else -> colors.primary
-                        }
-                        TextButton(
-                            onClick = onStatusClick,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                painterResource(
-                                    if (isError) R.drawable.ic_warning
-                                    else if (launchGate.canLaunch) R.drawable.ic_check else R.drawable.ic_tune
-                                ),
-                                null, Modifier.size(18.dp), tint = tint
-                            )
-                            Text(
-                                statusText,
-                                Modifier
-                                    .padding(horizontal = 6.dp)
-                                    .weight(1f, fill = false),
-                                color = tint,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                painterResource(R.drawable.ic_next),
-                                null,
-                                Modifier.size(18.dp),
-                                tint = tint
-                            )
-                        }
+                    val primary = launchGate.primaryBlocker
+                    val [statusText, isError] = when {
+                        primary != null -> primary.status.summary to (primary.status is LaunchCheckStatus.Blocked)
+                        else -> stringResource(R.string.ready_to_launch) to false
+                    }
+                    val tint = when {
+                        isError -> colors.error
+                        launchGate.canLaunch -> colors.success
+                        else -> colors.primary
+                    }
+                    TextButton(
+                        onClick = { showReadiness = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            painterResource(
+                                if (isError) R.drawable.ic_warning
+                                else if (launchGate.canLaunch) R.drawable.ic_check else R.drawable.ic_tune
+                            ),
+                            null, Modifier.size(18.dp), tint = tint
+                        )
+                        Text(
+                            statusText,
+                            Modifier
+                                .padding(horizontal = 6.dp)
+                                .weight(1f, fill = false),
+                            color = tint,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            painterResource(R.drawable.ic_next),
+                            null,
+                            Modifier.size(18.dp),
+                            tint = tint
+                        )
                     }
                 }
                 val buttonModifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = if (tight) 48.dp else 60.dp)
                 val blockers = launchGate.blockers
-                when {
-                    launchGate.canLaunch && repair -> Button(
-                        onClick = { onRepair(checkNotNull(id)) },
-                        shape = MaterialTheme.shapes.large,
-                        modifier = buttonModifier,
-                    ) {
-                        Text(stringResource(R.string.repair_version), style = type.titleMedium)
-                    }
-
-                    launchGate.canLaunch -> Button(
-                        onClick = { if (!pager.isScrollInProgress) onLaunch() },
-                        shape = MaterialTheme.shapes.large,
+                val pagePending = hasPager && isPagerLaunchPending(
+                    pager.isScrollInProgress, pager.settledPage, selected, id, launchGate.targetInstanceId,
+                )
+                val canLaunch = interactive && launch == null && !state.busy &&
+                    launchGate.canLaunch && id == launchGate.targetInstanceId && !pagePending
+                if (launchGate.canLaunch || pagePending || launch != null) {
+                    LaunchActionButton(
+                        onClick = {
+                            if (canLaunch && (!hasPager || !isPagerLaunchPending(
+                                    pager.isScrollInProgress, pager.settledPage, selected, id, launchGate.targetInstanceId,
+                                ))
+                            ) onLaunch()
+                        },
+                        enabled = canLaunch,
+                        curtain = false,
                         modifier = buttonModifier,
                     ) {
                         Icon(
@@ -244,35 +231,33 @@ internal fun HomePage(
                         )
                         Text(stringResource(R.string.launch), style = type.titleMedium)
                     }
-
-                    else -> {
-                        val primary = launchGate.primaryBlocker
-                        val label = when {
-                            primary == null -> stringResource(R.string.preparing)
-                            blockers.size > 1 -> stringResource(
-                                R.string.launch_blocker_more_count,
-                                primary.status.summary,
-                                blockers.size,
-                            )
-                            else -> primary.status.summary
-                        }
-                        FilledTonalButton(
-                            onClick = { showReadiness = true },
-                            enabled = launchGate.items.isNotEmpty(),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.surfaceContainerHighest,
-                                contentColor = colors.onSurfaceVariant,
-                            ),
-                            shape = MaterialTheme.shapes.large,
-                            modifier = buttonModifier,
-                        ) {
-                            Text(
-                                text = label,
-                                style = type.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                } else {
+                    val primary = launchGate.primaryBlocker
+                    val label = when {
+                        primary == null -> stringResource(R.string.preparing)
+                        blockers.size > 1 -> stringResource(
+                            R.string.launch_blocker_more_count,
+                            primary.status.summary,
+                            blockers.size,
+                        )
+                        else -> primary.status.summary
+                    }
+                    FilledTonalButton(
+                        onClick = { showReadiness = true },
+                        enabled = launchGate.items.isNotEmpty(),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.surfaceContainerHighest,
+                            contentColor = colors.onSurfaceVariant,
+                        ),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = buttonModifier,
+                    ) {
+                        Text(
+                            text = label,
+                            style = type.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -286,44 +271,15 @@ internal fun HomePage(
             onDismiss = { showReadiness = false },
         )
     }
-
-    if (showLaunchErrorDetails) {
-        when (val launchError = state.launchError) {
-            is LaunchError.ResourceVerification -> ResourceErrorDialog(
-                error = launchError,
-                canRepair = id != null && id == launchError.instanceId && !state.busy,
-                onDismiss = { showLaunchErrorDetails = false },
-                onRepair = {
-                    showLaunchErrorDetails = false
-                    onRepair(launchError.instanceId)
-                },
-            )
-
-            is LaunchError.General -> GeneralLaunchErrorDialog(
-                error = launchError,
-                onDismiss = { showLaunchErrorDetails = false },
-            )
-
-            is LaunchError.NativePackages -> AlertDialog(
-                onDismissRequest = { showLaunchErrorDetails = false },
-                title = { Text(launchError.summary) },
-                text = {
-                    Text(
-                        stringResource(R.string.native_library_mismatch) +
-                            launchError.requirements.joinToString("\n"),
-                    )
-                },
-                confirmButton = { TextButton(onClick = {
-                    showLaunchErrorDetails = false
-                    onOpenPage(SettingsRoute.Natives)
-                }) { Text(stringResource(R.string.manage_libraries)) } },
-                dismissButton = { TextButton(onClick = { showLaunchErrorDetails = false }) { Text(stringResource(R.string.close)) } },
-            )
-
-            null -> Unit
-        }
-    }
 }
+
+internal fun isPagerLaunchPending(
+    scrolling: Boolean,
+    settledPage: Int,
+    selectedPage: Int,
+    selectedId: String?,
+    gateId: String?,
+): Boolean = scrolling || settledPage != selectedPage || selectedId != gateId
 
 @Composable
 internal fun AccountButton(
@@ -351,15 +307,19 @@ internal fun AccountButton(
         ) {
             if (account != null) PlayerAvatar(account, 28.dp)
             Column(Modifier.weight(1f)) {
-                Text(
-                    account?.name ?: if (catalog == null) stringResource(R.string.loading_accounts) else stringResource(R.string.select_account),
-                    style = type.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-                if (account != null) Text(
-                    account.type.label,
-                    style = type.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
+                if (catalog == null) {
+                    Skeleton(Modifier.fillMaxWidth(.55f).height(14.dp))
+                } else {
+                    Text(
+                        account?.name ?: stringResource(R.string.select_account),
+                        style = type.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    if (account != null) Text(
+                        account.type.label,
+                        style = type.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
             }
             Icon(painterResource(R.drawable.ic_next), null)
         }

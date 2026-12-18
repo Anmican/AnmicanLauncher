@@ -779,4 +779,24 @@
     <string name="jna_installed">已安装</string>
     <string name="jna_update_compatibility">更新兼容版本</string>
     <string name="native_import_hint">可导入内置包、选择可信来源的 ZIP，或下载 JNA。</string>
+    <string name="game_running">游戏运行中</string>
+    <string name="game_running_tap_to_return">游戏运行中 · 点击画面返回游戏</string>
+    <string name="force_stop_game">强制结束游戏</string>
+    <string name="confirm_force_stop_game">再次点击确认结束</string>
+    <string name="game_running_import_blocked">游戏运行中，请先关闭游戏后再导入运行环境组件</string>
+    <string name="game_exited_abnormally">游戏异常退出</string>
+    <string name="game_exit_code">游戏异常退出（退出码 %1$d）</string>
+    <string name="game_exit_low_memory">系统内存不足，游戏进程已被终止</string>
+    <string name="game_exit_native_crash">游戏发生原生层崩溃</string>
+    <string name="game_exit_crash">游戏进程崩溃</string>
+    <string name="game_exit_anr">游戏无响应已被系统终止</string>
+    <string name="game_exit_signaled">游戏进程异常终止</string>
+    <string name="game_exit_unexpected">游戏进程意外退出</string>
+    <string name="landscape_edit">编辑风景图</string>
+    <string name="landscape_import">导入图片</string>
+    <string name="landscape_replace">更换图片</string>
+    <string name="landscape_restore">恢复默认</string>
+    <string name="landscape_close">退出编辑</string>
+    <string name="landscape_save_failed">无法保存风景图。请选择可读取且不超过 128 MB 的图片，或重试。</string>
+    <string name="landscape_image_unavailable">导入的图片不可用，已显示默认风景图。</string>
 </resources>

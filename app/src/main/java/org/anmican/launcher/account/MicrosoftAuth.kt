@@ -9,12 +9,19 @@ package org.anmican.launcher.account
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
@@ -27,14 +34,19 @@ internal const val MICROSOFT_OAUTH = "https://login.microsoftonline.com/consumer
 internal const val MICROSOFT_SCOPE = "XboxLive.SignIn offline_access"
 
 internal class MicrosoftTokens(val accessToken: String, val refreshToken: String?)
-internal class MinecraftSession(val account: LauncherAccount, val accessToken: String, val xuid: String)
+internal class MinecraftSession(
+    val account: LauncherAccount,
+    val accessToken: String,
+    val xuid: String,
+    val refreshAfter: TimeMark?,
+)
 
-internal class MicrosoftAuth {
-    private val http = OkHttpClient.Builder()
+internal class MicrosoftAuth(
+    private val http: Call.Factory = OkHttpClient.Builder()
         .followRedirects(false)
         .callTimeout(20, TimeUnit.SECONDS)
-        .build()
-
+        .build(),
+) {
     suspend fun exchange(code: String, verifier: String, redirect: String): MicrosoftTokens = microsoftToken(
         "grant_type" to "authorization_code", "code" to code,
         "code_verifier" to verifier, "redirect_uri" to redirect,
@@ -77,6 +89,7 @@ internal class MicrosoftAuth {
         val hash = claims.required("uhs", "Xbox")
         if (hash != xbox.xboxClaims()?.text("uhs")) throw InvalidState(R.string.xbox_identity_mismatch)
         val xstsToken = xsts.required("Token", "Xbox")
+        val loginStarted = TimeSource.Monotonic.markNow()
         val login = request(appString(R.string.minecraft_sign_in), post(
             "$MINECRAFT/launcher/login",
             JSONObject().put("xtoken", "XBL3.0 x=$hash;$xstsToken").put("platform", "PC_LAUNCHER"),
@@ -104,6 +117,9 @@ internal class MicrosoftAuth {
                 }),
             token,
             claims.text("xid") ?: xbox.xboxClaims()?.text("xid") ?: "0",
+            login.optLong("expires_in").takeIf { it > 0 }?.let {
+                loginStarted + (it - minOf(60, it / 10)).seconds
+            },
         )
     }
 
@@ -116,18 +132,32 @@ internal class MicrosoftAuth {
         label: String,
         request: Request.Builder,
         describeError: (Int, JSONObject?) -> String? = { _, _ -> null },
-    ): JSONObject = withContext(Dispatchers.IO) {
-        try {
-            http.newCall(request.header("Accept", "application/json").build()).execute().use { response ->
-                val status = response.code
-                val body = response.body.string()
-                val fields = runCatching { JSONObject(body) }.getOrNull()
-                check(response.isSuccessful) { describeError(status, fields) ?: appString(R.string.failed_http, label, status) }
-                fields ?: throw InvalidState(R.string.unreadable_response_from, label)
+    ): JSONObject = suspendCancellableCoroutine { continuation ->
+        val call = http.newCall(request.header("Accept", "application/json").build())
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(InvalidState(R.string.network_error, label))
             }
-        } catch (_: IOException) {
-            throw InvalidState(R.string.network_error, label)
-        }
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = runCatching {
+                    response.use {
+                        val body = it.body.string()
+                        val fields = runCatching { JSONObject(body) }.getOrNull()
+                        check(it.isSuccessful) {
+                            describeError(it.code, fields) ?: appString(R.string.failed_http, label, it.code)
+                        }
+                        fields ?: throw InvalidState(R.string.unreadable_response_from, label)
+                    }
+                }
+                val error = result.exceptionOrNull()
+                if (error == null) continuation.resume(result.getOrThrow())
+                else continuation.resumeWithException(
+                    if (error is IOException) InvalidState(R.string.network_error, label) else error
+                )
+            }
+        })
     }
 
     private fun JSONObject.xboxClaims() = optJSONObject("DisplayClaims")?.optJSONArray("xui")?.optJSONObject(0)

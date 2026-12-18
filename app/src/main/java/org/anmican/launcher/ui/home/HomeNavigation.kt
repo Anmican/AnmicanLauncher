@@ -68,7 +68,6 @@ internal fun EntryProviderScope<Destination>.homeEntries(
             storageAccess = storageAccess,
             launchGate = launchGate.value,
             onLaunch = vm::launchGame,
-            onRepair = vm::repairVersion,
             onStoragePermission = onStoragePermission,
             onSelectVersion = vm::selectInstalled,
             onInstall = {

@@ -6,10 +6,10 @@
 
 package org.anmican.launcher.ui
 
-import androidx.annotation.StringRes
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.natives.NativePackagesMissing
+import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.files.ResourceVerificationException
 import org.anmican.launcher.version.files.ResourceVerificationIssue
@@ -50,15 +50,16 @@ data class LauncherUiState(
     val selectedInstanceId: String? = null,
     val versionDirectory: InstanceDirectorySnapshot = InstanceDirectorySnapshot(),
     val scanningInstalled: Boolean = false,
-    @StringRes val launchProgress: Int? = null,
-    val launchError: LaunchError? = null,
+    val runState: LauncherRunState = LauncherRunState.Idle,
     val gameSidePaddingPx: Int = 0,
     val defaultGameSidePaddingPx: Int = 0,
     val settingsReady: Boolean = false,
     val message: String? = null,
+    val installedVersionsReady: Boolean = false,
 ) {
     val installedVersions get() = versionDirectory.versions
-    val busy: Boolean get() = !settingsReady || launchProgress != null
+    val instanceSelectionReady get() = settingsReady && installedVersionsReady
+    val busy: Boolean get() = !settingsReady || runState !is LauncherRunState.Idle
     val launchVersionId: String? get() = installedVersions.firstOrNull { it.id == selectedInstanceId && it.launchable }?.id
 }
 

@@ -23,6 +23,7 @@ import org.anmican.launcher.components.vulkan.VulkanState
 import org.anmican.launcher.components.vulkan.collectedVulkan
 import org.anmican.launcher.components.vulkan.launchReadiness
 import org.anmican.launcher.components.vulkan.toPayload
+import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.jre.JvmProbeResult
 import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.tasks.TaskSnapshot
@@ -48,6 +49,7 @@ class LauncherUiStateTest : StringResourceTest() {
         probe = ProbeRecord("device", JvmProbeResult("25").toPayload()))
     private val readyState = LauncherUiState(
         settingsReady = true,
+        installedVersionsReady = true,
         selectedInstanceId = "26.3",
         versionDirectory = InstanceDirectorySnapshot(listOf(InstalledInstance("26.3", "26.3", java.nio.file.Path.of("26.3")))),
         gameSidePaddingPx = 0,
@@ -56,6 +58,15 @@ class LauncherUiStateTest : StringResourceTest() {
         catalog = JreSettingsData(listOf(jre)))
     private val readyVulkan = VulkanState(loaded = true, initializing = false, environment = "device",
         catalog = VulkanSettingsData(listOf(driver)))
+
+    @Test fun initialInstanceSelectionWaitsForSettingsAndTheFirstScan() {
+        val initial = LauncherUiState()
+        assertFalse(initial.instanceSelectionReady)
+        assertFalse(initial.copy(settingsReady = true).instanceSelectionReady)
+        assertFalse(initial.copy(installedVersionsReady = true).instanceSelectionReady)
+        assertTrue(initial.copy(settingsReady = true, installedVersionsReady = true).instanceSelectionReady)
+        assertTrue(readyState.copy(scanningInstalled = true).instanceSelectionReady)
+    }
 
     private fun gate(
         ui: LauncherUiState = readyState,
@@ -304,11 +315,19 @@ class LauncherUiStateTest : StringResourceTest() {
             vulkanInitializing.primaryBlocker?.status?.summary,
         )
 
-        val launching = readyState.copy(launchProgress = R.string.checking_environment)
+        val launching = readyState.copy(
+            runState = LauncherRunState.Preparing("26.3", R.string.checking_environment),
+        )
         val launchingGate = gate(ui = launching)
         assertFalse(launchingGate.canLaunch)
         assertEquals(appString(R.string.launching), launchingGate.primaryBlocker?.status?.summary)
         assertTrue(launching.busy)
+
+        val running = readyState.copy(runState = LauncherRunState.Running("26.3"))
+        val runningGate = gate(ui = running)
+        assertFalse(runningGate.canLaunch)
+        assertEquals(appString(R.string.game_running), runningGate.primaryBlocker?.status?.summary)
+        assertTrue(running.busy)
 
         // Deleted manual pin routes its fix button directly to instance launch settings.
         val missingPinnedJreGate = evaluateLaunchGate(

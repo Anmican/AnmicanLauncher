@@ -147,6 +147,21 @@ class InstanceSettingsTest : StringResourceTest() {
         assertTrue(InstanceSerializer.readFrom("{}".byteInputStream()).autoCheckVanillaUpdates)
     }
 
+    @Test fun landscapeReferenceIsOptionalAndPreservesOtherInstanceSettings() = runBlocking {
+        val legacy = """{"autoCheckVanillaUpdates":false,"jreId":"java21"}"""
+        val before = InstanceSerializer.readFrom(legacy.byteInputStream())
+        assertNull(before.landscapeImageId)
+
+        val customized = before.copy(landscapeImageId = "530ee751-d8b1-4d49-954d-2b82f51aa60b")
+        val output = java.io.ByteArrayOutputStream()
+        InstanceSerializer.writeTo(customized, output)
+        val reopened = InstanceSerializer.readFrom(output.toByteArray().inputStream())
+        assertEquals(customized, reopened)
+        output.reset()
+        InstanceSerializer.writeTo(reopened.copy(landscapeImageId = null), output)
+        assertEquals(legacy, output.toString("UTF-8"))
+    }
+
     @Test fun emptyAndInvalidConfigurations() = runBlocking {
         val output = java.io.ByteArrayOutputStream()
         InstanceSerializer.writeTo(InstanceSettingsData(), output)

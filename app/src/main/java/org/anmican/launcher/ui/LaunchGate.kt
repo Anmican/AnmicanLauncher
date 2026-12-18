@@ -10,6 +10,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.operation.ComponentReadiness
+import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
 import org.anmican.launcher.ui.home.HomeRoute
@@ -89,14 +90,25 @@ internal fun evaluateLaunchGate(
     vulkanDestination: Destination = SettingsRoute.Vulkan,
     javaFixLabel: String = appString(R.string.set_up_java),
     vulkanFixLabel: String = appString(R.string.check_driver),
+    requirementsMatchSelection: Boolean = true,
 ): LaunchGateState {
     val items = mutableListOf<LaunchCheckItem>()
 
-    if (ui.launchProgress != null) {
-        items += LaunchCheckItem(
+    when (val run = ui.runState) {
+        is LauncherRunState.Preparing -> items += LaunchCheckItem(
             title = appString(R.string.launch_check_launcher),
-            status = LaunchCheckStatus.Busy(appString(R.string.launching), appString(ui.launchProgress)),
+            status = LaunchCheckStatus.Busy(appString(R.string.launching), appString(run.progressRes)),
         )
+
+        is LauncherRunState.Running -> items += LaunchCheckItem(
+            title = appString(R.string.launch_check_launcher),
+            status = LaunchCheckStatus.Busy(appString(R.string.game_running)),
+        )
+
+        LauncherRunState.Idle,
+        is LauncherRunState.LaunchFailed,
+        is LauncherRunState.ExitedAbnormally,
+        -> Unit
     }
 
     if (!ui.settingsReady) {
@@ -123,6 +135,11 @@ internal fun evaluateLaunchGate(
         ui.scanningInstalled -> items += LaunchCheckItem(
             title = appString(R.string.launch_check_instance),
             status = LaunchCheckStatus.Busy(appString(R.string.scanning_versions)),
+        )
+
+        targetId != null && !requirementsMatchSelection -> items += LaunchCheckItem(
+            title = appString(R.string.launch_check_instance),
+            status = LaunchCheckStatus.Busy(appString(R.string.checking_environment)),
         )
 
         targetId == null -> if (ui.settingsReady && storageAccess) {
@@ -203,7 +220,7 @@ internal fun evaluateLaunchGate(
     )
 
     return LaunchGateState(
-        targetInstanceId = targetId,
+        targetInstanceId = targetId.takeIf { requirementsMatchSelection },
         items = items,
     )
 }

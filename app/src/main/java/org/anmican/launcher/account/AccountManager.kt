@@ -37,6 +37,8 @@ internal object AccountManager {
     private val lock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var signIn: Job? = null
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val sessions = MinecraftSessionPreparations(sessionScope, ::refresh)
 
     enum class Operation { Idle, Saving, SigningIn, Verifying }
     private val status = MutableStateFlow(Operation.Idle)
@@ -78,10 +80,14 @@ internal object AccountManager {
         update { it.saveOffline(id, name) }
     }
 
-    suspend fun remove(id: String) = edit {
-        // Commit the removal and cleanup marker together before touching credentials.
-        update { it.remove(id) }
-        cleanCredentials(id)
+    suspend fun remove(id: String) {
+        sessions.invalidate(id)
+        edit {
+            sessions.invalidate(id)
+            // Commit the removal and cleanup marker together before touching credentials.
+            update { it.remove(id) }
+            cleanCredentials(id)
+        }
     }
 
     private suspend fun retryPendingDeletes() = lock.withLock {
@@ -127,6 +133,7 @@ internal object AccountManager {
             }
             microsoftCredentials.write(id, refresh)
             update { it.saveMicrosoft(session.account) }
+            sessions.remember(session)
         }
     }
 
@@ -134,7 +141,7 @@ internal object AccountManager {
         if (status.value == Operation.SigningIn || status.value == Operation.Verifying) signIn?.cancel()
     }
 
-    suspend fun refresh(account: LauncherAccount) = lock.withLock {
+    private suspend fun refresh(account: LauncherAccount) = lock.withLock {
         if (Settings.data.first().account.entries.none { it.id == account.id })
             throw InvalidState(R.string.account_removed)
         val refresh = checkNotNull(microsoftCredentials.read(account.id)) {

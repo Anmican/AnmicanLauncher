@@ -15,14 +15,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.anmican.launcher.R
-import org.anmican.launcher.appString
 import org.anmican.launcher.components.ComponentSettings
 import org.anmican.launcher.components.jre.JreStorage
 import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.download.AndroidDownloadNetworkMonitor
 import org.anmican.launcher.download.DownloadEngine
+import org.anmican.launcher.game.AndroidGameProcessProbe
+import org.anmican.launcher.game.FileGameSessionOutcomeStore
+import org.anmican.launcher.game.LauncherRunController
+import org.anmican.launcher.game.gameSessionOutcomeFile
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskRegistry
@@ -39,13 +41,19 @@ class AnmicanApplication : Application() {
             DownloadEngine.shared.fetchBytes(VersionManifest.URL)
         }
     }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val networkMonitor by lazy { AndroidDownloadNetworkMonitor(this) }
     internal val instanceOperations = InstanceOperations()
     internal val versionInstaller by lazy { VersionInstallService(this, tasks, instanceOperations) }
     internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
-    internal val nativeComponents by lazy { NativeComponentManager(runtimeNativePackages(), cacheDir.toPath(), scope) }
+    internal val nativeComponents by lazy { NativeComponentManager(runtimeNativePackages(), cacheDir.toPath(), backgroundScope) }
     internal val componentSettings by lazy { ComponentSettings(noBackupFilesDir) }
+    internal val gameRun by lazy {
+        LauncherRunController(
+            AndroidGameProcessProbe(this),
+            FileGameSessionOutcomeStore(gameSessionOutcomeFile(this)),
+        )
+    }
     override fun onCreate() {
         super.onCreate()
         resolveString = { id, args -> resources.getString(id, *args) }
@@ -62,7 +70,7 @@ class AnmicanApplication : Application() {
             }
             DownloadEngine.shared.configureNetworkMonitor(networkMonitor)
             versionInstaller
-            scope.launch {
+            backgroundScope.launch {
                 manifestStore.loadCache()
                 try {
                     manifestStore.refresh()

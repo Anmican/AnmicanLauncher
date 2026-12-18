@@ -1,16 +1,76 @@
 package org.anmican.launcher.version
 
+import java.nio.file.Path
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.tasks.TaskId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InstanceOperationTest : StringResourceTest() {
+    @Test fun launchReservationReusesVerificationAndCancellingWaitDoesNotCancelIt() = runBlocking {
+        val operations = InstanceOperations()
+        val instance = InstalledInstance("demo", "1.21", Path.of("versions", "demo"))
+        val finish = CompletableDeferred<Unit>()
+        val waiting = CompletableDeferred<Unit>()
+        val shared = checkNotNull(operations.verifyResources(instance, this) { finish.await() })
+        val launch = launch {
+            operations.withLock(instance.id, labelRes = R.string.instance_lock_preparing, forLaunch = true) {
+                val task = operations.verifyResources(instance, this) { error("coalescing failed") }
+                assertSame(shared, task)
+                assertFalse(operations.tryAcquire("DEMO", labelRes = R.string.instance_lock_deleting))
+                waiting.complete(Unit)
+                shared.await()
+            }
+        }
+        waiting.await()
+        launch.cancelAndJoin()
+        assertFalse(operations.isBusy(instance.id))
+        assertFalse(shared.isCancelled)
+        finish.complete(Unit)
+        assertTrue(shared.await().isSuccess)
+        assertSame(shared, operations.verifyResources(instance, this) { error("reran verification") })
+    }
+
+    @Test fun modificationInvalidatesEvenIfItFinishesBeforeTheOldVerifier() = runBlocking {
+        val operations = InstanceOperations()
+        val instance = InstalledInstance("demo", "1.21", Path.of("versions", "demo"))
+        val started = CompletableDeferred<Unit>()
+        val finishOld = CompletableDeferred<Unit>()
+        val old = checkNotNull(operations.verifyResources(instance, this) {
+            withContext(NonCancellable) {
+                started.complete(Unit)
+                finishOld.await()
+            }
+        })
+        started.await()
+        try {
+            assertTrue(operations.tryAcquire("DEMO", labelRes = R.string.instance_lock_renaming))
+            assertNull(operations.verifyResources(instance, this) { error("ran during modification") })
+            operations.release("DEMO")
+            val fresh = checkNotNull(operations.verifyResources(instance, this) {})
+            assertNotSame(old, fresh)
+            assertTrue(fresh.await().isSuccess)
+            finishOld.complete(Unit)
+            old.join()
+            assertTrue(old.isCancelled)
+            assertSame(fresh, operations.verifyResources(instance, this) { error("lost current generation") })
+        } finally {
+            finishOld.complete(Unit)
+        }
+    }
+
     @Test fun instanceOperationsTrackCaseInsensitiveLocksAndRevision() = runBlocking {
         val operations = InstanceOperations()
         val installTask = TaskId(1L)

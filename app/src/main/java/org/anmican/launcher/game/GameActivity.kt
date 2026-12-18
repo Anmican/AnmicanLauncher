@@ -52,16 +52,32 @@ class GameActivity : SDLActivity() {
     private var gameBackCallback: OnBackInvokedCallback? = null
     private var activeBackPath: ActiveBackPath = ActiveBackPath.CALLBACK
     private var resumed = false
+    private var aborted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        session = GameSession(this, launchRequest().gameSettings)
+        val request = IntentCompat.getParcelableExtra(intent, EXTRA_REQUEST, GameRequest::class.java)
+        if (intent.action == ACTION_RESUME || savedInstanceState != null || request == null) {
+            aborted = true
+            super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
+        session = GameSession(this, request.gameSettings, request.sessionId)
         super.onCreate(savedInstanceState)
 
         // 配置窗口
         applyImmersiveWindow()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_RESUME && !aborted) {
+            applyImmersiveWindow()
+        }
+    }
+
     override fun setContentView(view: View) {
+        if (aborted) return
         if (view !== mLayout) {
             super.setContentView(view)
             return
@@ -99,6 +115,7 @@ class GameActivity : SDLActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (aborted) return
         resumed = true
         applyImmersiveWindow()
         overlay?.startOverlayStatePolling()
@@ -155,6 +172,7 @@ class GameActivity : SDLActivity() {
         ) { getString(R.string.missing_game_launch_request) }
 
     override fun loadLibraries() {
+        if (aborted) return
         session.prepareLaunch(launchRequest())
         nativeSetenv("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight")
         nativeSetenv("SDL_ENABLE_SCREEN_KEYBOARD", if (session.gameSettings.autoShowKeyboard) "1" else "0")
@@ -175,6 +193,14 @@ class GameActivity : SDLActivity() {
     }
 
     override fun onDestroy() {
+        if (aborted) {
+            try {
+                super.onDestroy()
+            } finally {
+                Process.killProcess(Process.myPid())
+            }
+            return
+        }
         overlay?.pause()
         overlayScope.cancel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -268,6 +294,7 @@ class GameActivity : SDLActivity() {
     companion object {
         private const val TEXT_INPUT_CHANGED = 0xA101
         private const val EXTRA_REQUEST = "org.anmican.launcher.GAME_REQUEST"
+        private const val ACTION_RESUME = "org.anmican.launcher.action.RESUME_GAME"
         private val GAMEPAD_DETECTION_AXES = intArrayOf(
             MotionEvent.AXIS_X,
             MotionEvent.AXIS_Y,
@@ -283,6 +310,13 @@ class GameActivity : SDLActivity() {
             val intent = Intent(context, GameActivity::class.java)
                 .putExtra(EXTRA_REQUEST, request)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+
+        internal fun resumeRunning(context: Context) {
+            val intent = Intent(context, GameActivity::class.java)
+                .setAction(ACTION_RESUME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             context.startActivity(intent)
         }
     }

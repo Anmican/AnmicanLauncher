@@ -32,4 +32,5 @@ data class InstanceSettingsData(
     val autoCheckVanillaUpdates: Boolean = true,
     val jreId: String? = null,
     val vulkanId: String? = null,
+    val landscapeImageId: String? = null,
 )

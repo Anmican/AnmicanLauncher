@@ -13,15 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,13 +30,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.ui.LaunchCheckItem
 import org.anmican.launcher.ui.LaunchCheckStatus
-import org.anmican.launcher.ui.LaunchError
 import org.anmican.launcher.ui.LaunchFixAction
 import org.anmican.launcher.ui.theme.success
 import org.anmican.launcher.version.files.ResourceCategory
@@ -179,131 +173,4 @@ private fun LaunchReadinessCard(
             }
         }
     }
-}
-
-@Composable
-internal fun ResourceErrorDialog(
-    error: LaunchError.ResourceVerification,
-    canRepair: Boolean,
-    onDismiss: () -> Unit,
-    onRepair: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth(.92f)
-                .padding(vertical = 8.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = colors.surfaceContainerLow,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_warning),
-                        null,
-                        Modifier.size(20.dp),
-                        tint = colors.error,
-                    )
-                    Text(
-                        error.summary,
-                        style = type.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    formatResourceIssueSummary(error.issues),
-                    style = type.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-                LazyColumn(
-                    Modifier.weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    itemsIndexed(
-                        error.issues,
-                        key = { index, issue -> "$index:${issue.path}" }) { _, issue ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.surface,
-                        ) {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    issue.displayName,
-                                    style = type.bodyMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "${stringResource(issue.category.labelRes)} · ${issue.reason}",
-                                    style = type.bodySmall,
-                                    color = colors.error,
-                                )
-                                val pathText = issue.path.toString().replace('\\', '/')
-                                if (pathText != issue.displayName) {
-                                    SelectionContainer {
-                                        Text(
-                                            pathText,
-                                            style = type.bodySmall,
-                                            color = colors.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-                    if (canRepair) {
-                        FilledTonalButton(onClick = onRepair) { Text(stringResource(R.string.repair_version)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun GeneralLaunchErrorDialog(
-    error: LaunchError.General,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-            .widthIn(max = 480.dp)
-            .fillMaxWidth(.92f),
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.launch_failed)) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
-        text = {
-            SelectionContainer {
-                Text(
-                    error.detail,
-                    Modifier.verticalScroll(rememberScrollState()),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        },
-    )
 }

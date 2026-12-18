@@ -11,14 +11,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
-import org.anmican.launcher.account.AccountManager
-import org.anmican.launcher.account.AccountType
+import org.anmican.launcher.account.LauncherAccount
+import org.anmican.launcher.account.MinecraftSession
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.settings.GameSettings
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.version.GameDirectory
+import org.anmican.launcher.version.InstalledInstance
 import org.anmican.launcher.version.files.ResourceVerificationException
 import org.anmican.launcher.version.files.ResourceVerificationIssue
 import org.anmican.launcher.version.files.VersionResources
@@ -32,15 +33,18 @@ internal class GameLaunchPreparation(
     private val vulkan: VulkanComponentManager,
 ) {
     suspend fun prepare(
-        instanceId: String,
-        onProgress: (Int) -> Unit,
+        selected: InstalledInstance,
+        account: LauncherAccount,
+        onlineSession: MinecraftSession?,
+        sessionId: String,
     ): GameRequest = withContext(Dispatchers.IO) {
         val settings = Settings.data.first()
-        val account = checkNotNull(settings.account.selected) { app.getString(R.string.select_a_valid_game_account_first) }
+        check(settings.account.entries.any { it.id == account.id }) { app.getString(R.string.account_removed) }
         val root = GameDirectory.resolve(app, settings.version.gameDirectory)
         root.prepare()
 
-        val instance = root.manager().get(instanceId)
+        val instance = root.manager().get(selected.id)
+        check(instance.directory == selected.directory) { app.getString(R.string.reopen_instance_management) }
         val version = instance.requireVersion()
         val instanceSettings = InstanceSettings.get(instance.directory).data.first()
         val overrides = instanceSettings.game
@@ -54,7 +58,27 @@ internal class GameLaunchPreparation(
             instanceSettings.vulkanId,
         )
 
-        onProgress(R.string.verifying_game_files)
+        val player = onlineSession?.account ?: account
+        GameRequest(
+            instanceId = selected.id,
+            gameRoot = root.root.toString(),
+            versionsRoot = root.versions.toString(),
+            playerName = player.name,
+            playerUuid = player.id,
+            onlineSession = onlineSession?.let { OnlineGameSession(it.accessToken, it.xuid) },
+            components = RuntimeComponents(
+                jreId, driverId, (driver as? VulkanDriver.Custom)?.path, natives.ids,
+            ),
+            gameSettings = gameSettings,
+            customJvmArgs = customJvmArgs,
+            sessionId = sessionId,
+        )
+    }
+
+    suspend fun verifyResources(selected: InstalledInstance) = withContext(Dispatchers.IO) {
+        val root = GameDirectory.resolve(app, Settings.data.first().version.gameDirectory)
+        val instance = root.manager().get(selected.id)
+        check(instance.directory == selected.directory) { app.getString(R.string.reopen_instance_management) }
         val files = instance.files()
         val issues = mutableListOf<ResourceVerificationIssue>()
         try {
@@ -68,23 +92,5 @@ internal class GameLaunchPreparation(
             issues += error.issues
         }
         if (issues.isNotEmpty()) throw ResourceVerificationException(issues)
-        val onlineSession = if (account.type == AccountType.MICROSOFT) {
-            onProgress(R.string.verifying_microsoft_session)
-            AccountManager.refresh(account)
-        } else null
-        val player = onlineSession?.account ?: account
-        GameRequest(
-            instanceId = instanceId,
-            gameRoot = root.root.toString(),
-            versionsRoot = root.versions.toString(),
-            playerName = player.name,
-            playerUuid = player.id,
-            onlineSession = onlineSession?.let { OnlineGameSession(it.accessToken, it.xuid) },
-            components = RuntimeComponents(
-                jreId, driverId, (driver as? VulkanDriver.Custom)?.path, natives.ids,
-            ),
-            gameSettings = gameSettings,
-            customJvmArgs = customJvmArgs,
-        )
     }
 }

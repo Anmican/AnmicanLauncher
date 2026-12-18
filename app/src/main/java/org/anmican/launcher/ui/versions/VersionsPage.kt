@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -23,7 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -47,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,6 +64,7 @@ import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.ui.Skeleton
 import org.anmican.launcher.ui.UiSection
 import org.anmican.launcher.ui.home.subtitle
 import org.anmican.launcher.version.GameInstance
@@ -108,15 +112,22 @@ internal fun VersionsPage(
             IconButton(onClick = vm::refreshInstalledVersions, enabled = enabled) {
                 Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_local_versions))
             }
-            if (roomy) Text(
-                stringResource(R.string.version_count, state.installedVersions.size),
-                maxLines = 1,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (roomy) {
+                if (state.installedVersionsReady) {
+                    Text(
+                        stringResource(R.string.version_count, state.installedVersions.size),
+                        maxLines = 1,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Skeleton(Modifier.width(56.dp).height(12.dp))
+                }
+            }
         }
-        if (state.scanningInstalled) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if (state.installedVersions.isEmpty()) {
+        if (state.installedVersionsReady && state.scanningInstalled) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else if (state.installedVersionsReady && state.installedVersions.isEmpty()) {
             UiSection(stringResource(R.string.no_game_versions_yet), stringResource(R.string.first_install_hint)) {
                 Text(
                     stringResource(R.string.version_isolation_hint),
@@ -129,16 +140,22 @@ internal fun VersionsPage(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            val columns = versionColumns(
-                maxWidth.value,
-                androidx.compose.ui.platform.LocalDensity.current.fontScale
-            )
+            val fontScale = LocalDensity.current.fontScale
+            val columns = versionColumns(maxWidth.value, fontScale)
             LazyVerticalGrid(
                 GridCells.Fixed(columns), Modifier.selectableGroup(),
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (!state.installedVersionsReady) {
+                    items(columns) {
+                        Skeleton(
+                            Modifier.fillMaxWidth().height(68.dp + 20.dp * fontScale),
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                    }
+                }
                 items(state.installedVersions, key = { it.id }) { version ->
                     val selected = state.launchVersionId == version.id
                     val colors = MaterialTheme.colorScheme

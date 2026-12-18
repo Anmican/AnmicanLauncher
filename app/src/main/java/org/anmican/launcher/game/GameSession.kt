@@ -7,6 +7,7 @@
 package org.anmican.launcher.game
 
 import android.content.Context
+import android.os.Process
 import android.util.Log
 import java.nio.file.Files
 import java.nio.file.Path
@@ -37,9 +38,12 @@ import org.anmican.vulkan.VulkanDriver
 internal class GameSession(
     private val context: Context,
     val gameSettings: GameSettingsData,
+    private val sessionId: String,
 ) {
 
     private val leases = mutableListOf<AutoCloseable>()
+    private val outcomeStore by lazy { FileGameSessionOutcomeStore(gameSessionOutcomeFile(context)) }
+    private val outcomeLock = Any()
     private lateinit var version: VersionJson
     private lateinit var instance: GameInstance
     private lateinit var jre: JreImage
@@ -65,6 +69,10 @@ internal class GameSession(
             nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
         } catch (error: Throwable) {
             close()
+            recordOutcome(
+                GameExitKind.LAUNCH_ERROR,
+                detail = error.message?.takeIf { it.isNotBlank() } ?: error.toString(),
+            )
             throw error
         }
     }
@@ -74,6 +82,10 @@ internal class GameSession(
             runGame(buildPlan())
         } catch (error: Exception) {
             Log.e(TAG, context.getString(R.string.launch_failed), error)
+            recordOutcome(
+                GameExitKind.LAUNCH_ERROR,
+                detail = error.message?.takeIf { it.isNotBlank() } ?: error.toString(),
+            )
         }
     }
 
@@ -88,6 +100,11 @@ internal class GameSession(
         } catch (error: Exception) {
             Log.e(TAG, context.getString(R.string.driver_binding_failed, driverName), error)
             Log.e(TAG, context.getString(R.string.jvm_startup_failed))
+            val detail = buildString {
+                append(context.getString(R.string.driver_binding_failed, driverName))
+                error.message?.takeIf { it.isNotBlank() }?.let { append('\n').append(it) }
+            }
+            recordOutcome(GameExitKind.LAUNCH_ERROR, detail = detail)
             return
         }
         Log.i(TAG, context.getString(R.string.vulkan_loaded_driver, driverName))
@@ -107,8 +124,13 @@ internal class GameSession(
             argv = arguments,
             linkerNamespace = nativeRuntime.linkerNamespace.handle,
         ))
-        if (exitCode == 0) Log.i(TAG, context.getString(R.string.game_normal_exit))
-        else Log.e(TAG, context.getString(R.string.game_abnormal_exit, exitCode))
+        if (exitCode == 0) {
+            Log.i(TAG, context.getString(R.string.game_normal_exit))
+            recordOutcome(GameExitKind.NORMAL, exitCode = 0)
+        } else {
+            Log.e(TAG, context.getString(R.string.game_abnormal_exit, exitCode))
+            recordOutcome(GameExitKind.NON_ZERO_EXIT, exitCode = exitCode)
+        }
     }
 
     fun buildLaunchPlan(request: GameRequest, windowSize: WindowSize): LaunchPlan {
@@ -139,6 +161,19 @@ internal class GameSession(
     fun close() {
         leases.asReversed().forEach { it.close() }
         leases.clear()
+    }
+
+    private fun recordOutcome(kind: GameExitKind, exitCode: Int? = null, detail: String? = null) = synchronized(outcomeLock) {
+        if (sessionId.isEmpty()) return@synchronized
+        outcomeStore.write(
+            GameSessionOutcome(
+                sessionId = sessionId,
+                pid = Process.myPid(),
+                kind = kind,
+                exitCode = exitCode,
+                detail = detail,
+            )
+        )
     }
 
     private companion object {

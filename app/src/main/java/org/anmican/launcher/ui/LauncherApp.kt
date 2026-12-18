@@ -76,6 +76,7 @@ fun LauncherApp(
     onCalibrateGamePadding: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as Application
+    val interactive = LocalSceneInteractive.current
     val jre = remember(app) { JreComponentManager.get(app) }.state.collectAsState()
     val vulkan = remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
     val launcherState = vm.state.collectAsState()
@@ -90,7 +91,7 @@ fun LauncherApp(
     val launchGate = vm.launchGate.collectAsState()
     val installationVm: VersionInstallViewModel = viewModel()
     val installation by installationVm.state.collectAsState()
-    TaskModalHost(tasks, taskRegistry)
+    if (interactive) TaskModalHost(tasks, taskRegistry)
 
     val backStack = rememberLauncherBackStack()
     var showTasks by rememberSaveable { mutableStateOf(false) }
@@ -106,7 +107,7 @@ fun LauncherApp(
     }
     val destination = backStack.last()
     val interceptBack = showTasks
-    BackHandler(enabled = interceptBack, onBack = handleBack)
+    BackHandler(enabled = interactive && interceptBack, onBack = handleBack)
 
     val focusManager = LocalFocusManager.current
     LaunchedEffect(destination, showTasks) { focusManager.clearFocus(force = true) }
@@ -154,7 +155,7 @@ fun LauncherApp(
         ) {
             LauncherNavDisplay(
                 backStack = backStack,
-                pageBackEnabled = !interceptBack,
+                pageBackEnabled = interactive && !interceptBack,
                 onBack = handleBack,
                 modifier = Modifier.fillMaxSize(),
                 entryProvider = entryProvider {
@@ -198,10 +199,11 @@ fun LauncherApp(
     val message = launcherMessage ?: jreProblem ?: driverProblem
     LaunchedEffect(
         message,
+        interactive,
         launcherMessage != null,
         launcherMessage == null && jreProblem != null
     ) {
-        if (message != null) {
+        if (interactive && message != null) {
             snackbar.showSnackbar(message, withDismissAction = true)
             when {
                 launcherMessage != null -> vm.dismissMessage(message)

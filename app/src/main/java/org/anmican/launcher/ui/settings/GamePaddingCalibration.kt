@@ -6,6 +6,8 @@
 
 package org.anmican.launcher.ui.settings
 
+import org.anmican.launcher.ui.LocalSceneInteractive
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +61,7 @@ fun GamePaddingCalibration(
 ) {
     val labels = androidx.compose.ui.platform.LocalResources.current
     var padding by rememberSaveable(value) { mutableIntStateOf(value) }
-    BackHandler(onBack = onClose)
+    BackHandler(enabled = LocalSceneInteractive.current, onBack = onClose)
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current

@@ -21,6 +21,7 @@ internal data class GameRequest(
     val onlineSession: OnlineGameSession? = null,
     val versionsRoot: String = "$gameRoot/versions",
     val customJvmArgs: List<String> = emptyList(),
+    val sessionId: String = "",
 ) : Parcelable
 
 @Parcelize
