@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AnmicanLauncher.Game" parent="@style/Theme.AnmicanLauncher.Game.Base">
+    <style name="Theme.AnmicanLauncher.Game" parent="@style/Theme.AnmicanLauncher.GameBase">
         <item name="android:windowSplashScreenBackground">@color/game_launch_background</item>
     </style>
 </resources>
