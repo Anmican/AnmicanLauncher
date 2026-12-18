@@ -29,13 +29,9 @@ internal class JreStorage(private val root: Path) {
 
     fun checkForLaunch(id: String, minimumJavaVersion: Int) {
         val image = image(id)
-        acquireUse(image).use {
-            check(!Files.exists(image.home.resolve(".importing"))) { appString(R.string.jre_import_incomplete) }
-            image.requireLaunchable(minimumJavaVersion)
-        }
+        check(!Files.exists(image.home.resolve(".importing"))) { appString(R.string.jre_import_incomplete) }
+        image.requireLaunchable(minimumJavaVersion)
     }
-
-    fun acquireUse(image: JreImage) = ComponentStorage(image.home).acquireUse()
 
     fun remove(id: String) = ComponentStorage(image(id).home).remove()
 

@@ -24,14 +24,9 @@ import org.anmican.launcher.linkernsbypass.LinkerNamespace
 
 /** Called only in the disposable component probe process. */
 internal object JreComponentProbe {
-    private var lease: AutoCloseable? = null
-
     fun run(context: Context, id: String): JvmProbeResult {
-        check(lease == null)
         val storage = (context.applicationContext as AnmicanApplication).jreStorage
         val jre = storage.image(id)
-        // A disposable probe process can still have JRE libraries loaded after the result.
-        lease = storage.acquireUse(jre)
         if (Files.exists(jre.home.resolve(".importing")))
             throw InvalidState(R.string.jre_import_incomplete)
         val apkLibraryDir =

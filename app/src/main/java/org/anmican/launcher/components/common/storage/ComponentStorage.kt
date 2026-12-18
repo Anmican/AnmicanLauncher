@@ -12,20 +12,10 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.utils.FileLease
 
 /** One independently removable component, stored as a file or directory. */
 internal class ComponentStorage(val path: Path) {
-    private val lockFile = path.resolveSibling(".${path.fileName}.lock")
-
-    fun acquireUse(): FileLease = acquire(true, appString(R.string.component_in_use))
-    private fun acquire(shared: Boolean, busyMessage: String): FileLease =
-        FileLease.acquire(lockFile, shared, busyMessage)
-
-    private fun <T> exclusive(busyMessage: String, action: () -> T): T =
-        acquire(false, busyMessage).use { action() }
-
-    fun createDirectory(populate: (Path) -> Unit) = exclusive(appString(R.string.component_in_use)) {
+    fun createDirectory(populate: (Path) -> Unit) {
         if (Files.isDirectory(path, NOFOLLOW_LINKS) && Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)) {
             deleteTree(path)
         }
@@ -46,9 +36,9 @@ internal class ComponentStorage(val path: Path) {
         }
     }
 
-    fun <T> createFile(write: (OutputStream) -> T): T = exclusive(appString(R.string.component_in_use)) {
+    fun <T> createFile(write: (OutputStream) -> T): T {
         check(!Files.exists(path, NOFOLLOW_LINKS)) { appString(R.string.name_already_in_use) }
-        withStagingDirectory(path.parent) { staging ->
+        return withStagingDirectory(path.parent) { staging ->
             val file = staging.resolve(path.fileName)
             val result = Files.newOutputStream(file).use(write)
             Files.move(file, path)
@@ -56,9 +46,8 @@ internal class ComponentStorage(val path: Path) {
         }
     }
 
-    fun remove() = exclusive(appString(R.string.component_busy)) {
+    fun remove() {
         deleteTree(path)
-        Unit
     }
 }
 

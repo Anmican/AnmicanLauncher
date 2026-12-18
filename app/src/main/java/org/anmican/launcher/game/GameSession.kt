@@ -15,7 +15,6 @@ import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.components.natives.runtimeNativePackages
-import org.anmican.launcher.components.vulkan.VulkanDriverStorage
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
@@ -41,7 +40,6 @@ internal class GameSession(
     private val sessionId: String,
 ) {
 
-    private val leases = mutableListOf<AutoCloseable>()
     private val outcomeStore by lazy { FileGameSessionOutcomeStore(gameSessionOutcomeFile(context)) }
     private val outcomeLock = Any()
     private lateinit var version: VersionJson
@@ -61,14 +59,11 @@ internal class GameSession(
             val components = request.components
             val packages = context.runtimeNativePackages()
             natives = packages.loadSelected(components.nativePackageIds)
-            natives.all.forEach { leases += packages.acquireForLaunch(it) }
+            natives.all.forEach(packages::verifyForLaunch)
             jre = app.jreStorage.image(components.jreId)
-            leases += app.jreStorage.acquireUse(jre)
-            VulkanDriverStorage(context.noBackupFilesDir).acquireUse(components.driverId)?.let { leases += it }
             vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
             nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
         } catch (error: Throwable) {
-            close()
             recordOutcome(
                 GameExitKind.LAUNCH_ERROR,
                 detail = error.message?.takeIf { it.isNotBlank() } ?: error.toString(),
@@ -157,11 +152,6 @@ internal class GameSession(
     fun readActionKeyBindings(): GameOptions.ActionKeyBindings =
         if (::instance.isInitialized) GameOptions.readActionKeyBindings(instance.directory)
         else GameOptions.ActionKeyBindings()
-
-    fun close() {
-        leases.asReversed().forEach { it.close() }
-        leases.clear()
-    }
 
     private fun recordOutcome(kind: GameExitKind, exitCode: Int? = null, detail: String? = null) = synchronized(outcomeLock) {
         if (sessionId.isEmpty()) return@synchronized

@@ -52,9 +52,7 @@ internal class VulkanComponentManager private constructor(
 
     suspend fun prepareForLaunch(version: MinecraftVersion, preferredId: String? = null): Pair<String, VulkanDriver> {
         val record = store.read().requireForLaunch(environment, version, preferredId)
-        return record.id to storage.acquireUse(record.id).use {
-            storage.resolveDriver(record.details.source, app, record.id, record.sha256)
-        }
+        return record.id to storage.resolveDriver(record.details.source, app, record.id, record.sha256)
     }
 
     fun rename(id: String, name: String) = controller.run(app.getString(R.string.renaming)) {
@@ -88,20 +86,18 @@ internal class VulkanComponentManager private constructor(
         }
 
     fun testDriver(id: String) = controller.run(app.getString(R.string.checking), probeId = id) {
-        storage.acquireUse(id).use {
-            val checked = snapshot(store.record(id))
-            operations.check(checked, environment) {
-                ComponentProbeClient.run(
-                    app,
-                    VulkanProbeRequest(checked.id, checked.details.source, checked.sha256)
-                )
-            }
+        val checked = snapshot(store.record(id))
+        operations.check(checked, environment) {
+            ComponentProbeClient.run(
+                app,
+                VulkanProbeRequest(checked.id, checked.details.source, checked.sha256)
+            )
         }
         app.getString(R.string.done)
     }
 
     private fun snapshot(record: VulkanRecord) = record.readFiles {
-        storage.acquireUse(record.id).use { inspect(record) }
+        inspect(record)
     }
 
     private fun inspect(record: VulkanRecord): VulkanRecord {

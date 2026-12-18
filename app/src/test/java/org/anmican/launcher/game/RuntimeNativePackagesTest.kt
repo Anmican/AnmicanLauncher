@@ -26,7 +26,6 @@ import org.anmican.launcher.version.metadata.NativeRequirements
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.game.launch.JvmArguments
-import org.anmican.launcher.utils.FileLeaseBusyException
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.metadata.VersionJson
 import org.junit.Rule
@@ -80,9 +79,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertTrue("-Djna.boot.library.path=${jna.directory}" in args)
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.shaderc.libname") })
 
-        storage.acquireForLaunch(jna).use {
-            assertFailsWith<FileLeaseBusyException> { storage.remove(jna.id) }
-        }
+        storage.verifyForLaunch(jna)
         storage.remove(jna.id)
         assertFailsWith<IllegalStateException> { storage.loadSelected(selection.ids) }
     }
@@ -137,8 +134,8 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${newFreetype.directory}" in args)
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.freetype.libname=") })
-        storage.acquireForLaunch(lwjglCore).close()
-        storage.acquireForLaunch(newFreetype).close()
+        storage.verifyForLaunch(lwjglCore)
+        storage.verifyForLaunch(newFreetype)
     }
 
     @Test fun reimportingSameBinaryRefreshesMetadataInPlace() {

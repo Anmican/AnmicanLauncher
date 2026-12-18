@@ -50,11 +50,9 @@ internal class JreComponentManager private constructor(
     }
 
     fun test(id: String) = controller.run(app.getString(R.string.checking), probeId = id) {
-        storage.acquireUse(storage.image(id)).use {
-            val checked = snapshot(store.record(id))
-            operations.check(checked, environment) {
-                ComponentProbeClient.run(app, JreProbeRequest(checked.id))
-            }
+        val checked = snapshot(store.record(id))
+        operations.check(checked, environment) {
+            ComponentProbeClient.run(app, JreProbeRequest(checked.id))
         }
         app.getString(R.string.done)
     }
@@ -93,19 +91,17 @@ internal class JreComponentManager private constructor(
 
     private fun snapshot(record: JreRecord): JreRecord = record.readFiles {
         val image = storage.image(record.id)
-        storage.acquireUse(image).use {
-            val home = image.home
-            check(Files.isDirectory(home) && !Files.exists(home.resolve(".importing"))) { app.getString(R.string.jre_files_missing_or_import_incomplete) }
-            val report = image.requireValid()
-            val size = Files.walk(home).use { paths ->
-                paths.filter { Files.isRegularFile(it) }.mapToLong { Files.size(it) }.sum()
-            }
-            record.copy(
-                sha256 = treeDigest(home),
-                details = JreDetails(report.info?.javaVersion, report.info?.majorVersion),
-                sizeBytes = size,
-            )
+        val home = image.home
+        check(Files.isDirectory(home) && !Files.exists(home.resolve(".importing"))) { app.getString(R.string.jre_files_missing_or_import_incomplete) }
+        val report = image.requireValid()
+        val size = Files.walk(home).use { paths ->
+            paths.filter { Files.isRegularFile(it) }.mapToLong { Files.size(it) }.sum()
         }
+        record.copy(
+            sha256 = treeDigest(home),
+            details = JreDetails(report.info?.javaVersion, report.info?.majorVersion),
+            sizeBytes = size,
+        )
     }
 
     private fun treeDigest(root: Path): String {

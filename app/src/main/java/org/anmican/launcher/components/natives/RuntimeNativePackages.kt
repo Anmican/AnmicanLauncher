@@ -343,14 +343,12 @@ internal class RuntimeNativePackages(
         if (Files.isRegularFile(storage.path.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
             !Files.exists(storage.path.resolve(".importing"))
         ) {
-            storage.acquireUse().use {
-                val existing = read(record.sha256).record
-                require(existing.artifact == record.artifact && existing.filename == filename) {
-                    appString(R.string.library_path_does_not_match_coordinates, filename)
-                }
-                verifyBinary(storage.path.resolve(filename), record.sha256, record.size)
-                storage.path.resolve(LIBRARY_RECORD).writeAtomically(recordBytes)
+            val existing = read(record.sha256).record
+            require(existing.artifact == record.artifact && existing.filename == filename) {
+                appString(R.string.library_path_does_not_match_coordinates, filename)
             }
+            verifyBinary(storage.path.resolve(filename), record.sha256, record.size)
+            storage.path.resolve(LIBRARY_RECORD).writeAtomically(recordBytes)
         } else {
             storage.createDirectory { home ->
                 val destination = home.resolve(filename)
@@ -381,15 +379,8 @@ internal class RuntimeNativePackages(
         return Selection(libraries)
     }
 
-    fun acquireForLaunch(library: InstalledLibrary): AutoCloseable {
-        val lease = storage(library.id).acquireUse()
-        try {
-            verifyBinary(library.file, library.record.sha256, library.record.size)
-            return lease
-        } catch (error: Throwable) {
-            runCatching { lease.close() }.exceptionOrNull()?.let(error::addSuppressed)
-            throw error
-        }
+    fun verifyForLaunch(library: InstalledLibrary) {
+        verifyBinary(library.file, library.record.sha256, library.record.size)
     }
 
     private fun read(id: String): InstalledLibrary {

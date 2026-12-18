@@ -19,10 +19,8 @@ import org.anmican.launcher.components.common.ComponentRecord
 import org.anmican.launcher.components.common.FileState
 import org.anmican.launcher.components.common.ProbeRecord
 import org.anmican.launcher.components.common.storage.ComponentStore
-import org.anmican.launcher.utils.FileLeaseBusyException
 
 internal class ComponentOperations<D : ComponentDetails>(private val store: ComponentStore<D>) {
-    // Caller holds the domain-specific lease through inspection and probing.
     suspend fun check(
         checked: ComponentRecord<D>,
         environment: String,
@@ -103,12 +101,7 @@ internal class ComponentOperations<D : ComponentDetails>(private val store: Comp
     suspend fun delete(record: ComponentRecord<D>, removeFiles: () -> Unit) {
         check(record.removable)
         store.replace(record.copy(operation = ComponentOperation.DELETING))
-        try {
-            removeFiles()
-            store.remove(record.id)
-        } catch (error: FileLeaseBusyException) {
-            withContext(NonCancellable) { store.replace(record) }
-            throw error
-        }
+        removeFiles()
+        store.remove(record.id)
     }
 }

@@ -19,7 +19,7 @@ import org.anmican.launcher.components.common.storage.ComponentStorage
 import org.anmican.vulkan.DriverBinary
 import org.anmican.vulkan.VulkanDriver
 
-/** Driver files and cross-process lifetime protection, independent of application settings. */
+/** Driver files independent of application settings. */
 internal class VulkanDriverStorage(privateRoot: File) {
     data class Imported(val name: String, val sha256: String)
 
@@ -86,11 +86,6 @@ internal class VulkanDriverStorage(privateRoot: File) {
 
     fun importStream(input: InputStream, id: String): String =
         storage(id).createFile { output -> DriverBinary.validateAndCopy(input, output) }
-
-    fun acquireUse(id: String): AutoCloseable? = when (id) {
-        "vulkan:system", "vulkan:bundled" -> null
-        else -> storage(id).acquireUse()
-    }
 
     fun remove(id: String) = storage(id).remove()
 }

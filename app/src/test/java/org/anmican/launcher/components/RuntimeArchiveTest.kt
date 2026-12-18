@@ -83,7 +83,7 @@ class RuntimeArchiveTest : StringResourceTest() {
             }
             assertTrue(JreStorage(root).importArchive(stream, "java25").inspect().ok)
             assertEquals(25, testJreImage(home).readRelease()!!.majorVersion)
-            assertEquals(setOf("java25", ".java25.lock"), Files.list(root).use { it.map { it.fileName.toString() }.toList().toSet() })
+            assertEquals(setOf("java25"), Files.list(root).use { it.map { it.fileName.toString() }.toList().toSet() })
         }
     }
 
@@ -152,19 +152,6 @@ class RuntimeArchiveTest : StringResourceTest() {
             assertFails { JreStorage(home.parent).importArchive(ByteArrayInputStream(bytes), "bad") }
             assertFalse(Files.exists(home))
         }
-    }
-    @Test fun locksProtectOnlyTheJreThatIsInUse() {
-        val root = root(); val a = root.resolve("a")
-        val storage = JreStorage(root)
-        val image = storage.importArchive(ByteArrayInputStream(archive(files())), "a")
-        storage.acquireUse(image).use {
-            assertFailsWith<IllegalStateException> { storage.remove("a") }
-            storage.importArchive(ByteArrayInputStream(archive(files(21))), "b")
-            storage.remove("b")
-            assertTrue(Files.isDirectory(a))
-        }
-        storage.remove("a")
-        assertFalse(Files.exists(a))
     }
     @Test fun rejectsIncompleteJresAndInvalidIds() {
         val root = root(); Files.createDirectory(root.resolve(".java.staging-aborted"))

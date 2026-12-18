@@ -67,7 +67,6 @@
     <string name="cannot_start_check_process">Cannot start check process</string>
     <string name="check_timed_out_90_seconds">Check timed out (90 seconds)</string>
     <string name="check_still_running">Check process still running. Restart the launcher and try again.</string>
-    <string name="component_busy">Component busy. Wait for the check or installation to finish or exit the game before deleting it.</string>
     <string name="name_already_in_use">Name already in use</string>
     <string name="check_this_component_first">Check this component first</string>
     <string name="invalid_component_name">Enter a name of 1–160 characters</string>
@@ -714,7 +713,6 @@
     <string name="unsupported_driver">The selected driver does not meet the Vulkan requirements for Minecraft %1$s</string>
     <string name="missing_loader_prefix">"\nMissing from loader: "</string>
     <string name="jre" translatable="false">JRE</string>
-    <string name="component_in_use">This component is busy. Try again later.</string>
     <string name="duplicate_native_coordinates">Multiple native libraries were selected for the same artifact.</string>
     <string name="download_network">Download network</string>
     <string name="warn_on_metered_network">Warn before downloading on metered networks</string>

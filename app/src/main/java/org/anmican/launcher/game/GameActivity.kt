@@ -210,7 +210,6 @@ class GameActivity : SDLActivity() {
         try {
             super.onDestroy()
         } finally {
-            session.close()
             if (::gameSurface.isInitialized) gameSurface.releaseGameLayer()
             // HotSpot and the driver hook cannot be restarted reliably in the same process.
             Process.killProcess(Process.myPid())

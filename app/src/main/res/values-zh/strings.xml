@@ -66,7 +66,6 @@
     <string name="cannot_start_check_process">无法启动检测进程</string>
     <string name="check_timed_out_90_seconds">检测超时（90 秒）</string>
     <string name="check_still_running">检测进程未能退出，请重启启动器后重试</string>
-    <string name="component_busy">此组件正在使用、检测或安装中，请完成操作或退出游戏后再删除。</string>
     <string name="name_already_in_use">名称已存在</string>
     <string name="check_this_component_first">请先检测此组件</string>
     <string name="invalid_component_name">名称不能为空或超过 160 字</string>
@@ -710,7 +709,6 @@
     <string name="device_read_failure">读取设备能力失败（%1$s）</string>
     <string name="unsupported_driver">所选驱动不满足 Minecraft %1$s 的 Vulkan 要求</string>
     <string name="missing_loader_prefix">\nLoader 缺少：</string>
-    <string name="component_in_use">此组件正在使用中，请稍后重试。</string>
     <string name="duplicate_native_coordinates">原生库选择包含重复坐标</string>
     <string name="download_network">下载网络</string>
     <string name="warn_on_metered_network">使用计费网络下载前提醒</string>
