@@ -29,7 +29,7 @@ class LauncherRunControllerTest : StringResourceTest() {
             if (this.pid == pid) this.pid = null
         }
 
-        override fun historicalExit(pid: Int?, launchedAfterEpochMs: Long?): ProcessExitClassification? =
+        override fun historicalExit(pid: Int?, launchedAfterEpochMs: Long?, sessionId: String?): ProcessExitClassification? =
             historical
     }
 
@@ -42,11 +42,8 @@ class LauncherRunControllerTest : StringResourceTest() {
 
         override fun consume(sessionId: String?, pid: Int?): GameSessionOutcome? {
             val current = outcome ?: return null
-            val matches = when {
-                sessionId != null -> current.sessionId == sessionId
-                pid != null -> current.pid == pid
-                else -> false
-            }
+            val matches = (sessionId != null || pid != null) &&
+                (sessionId == null || current.sessionId == sessionId) && (pid == null || current.pid == pid)
             if (!matches) return null
             outcome = null
             return current
@@ -322,6 +319,37 @@ class LauncherRunControllerTest : StringResourceTest() {
         assertEquals(LauncherRunState.Running(instanceId = null), controller.syncWithGameProcess())
         outcomes.write(GameSessionOutcome("recovered", 7777, GameExitKind.NORMAL, exitCode = 0))
         probe.pid = null
+        assertEquals(LauncherRunState.Idle, controller.syncWithGameProcess())
+    }
+
+    @Test
+    fun reportsJavaCrashFromSessionEvenIfPidWasNeverObserved() {
+        val probe = FakeProbe()
+        val outcomes = FakeOutcomeStore()
+        val controller = LauncherRunController(
+            probe, outcomes, clock = { 0L }, sessionIdFactory = { "fast-crash" },
+        )
+        controller.beginLaunch("26.4", R.string.opening_game)
+        controller.markGameStarted()
+        controller.onLauncherBackgrounded()
+        outcomes.write(GameSessionOutcome("fast-crash", 711, GameExitKind.JAVA_CRASH, detail = "java.lang.AssertionError"))
+
+        assertEquals(
+            LauncherRunState.ExitedAbnormally("26.4", appString(R.string.game_exit_crash), "PID 711\njava.lang.AssertionError"),
+            controller.syncWithGameProcess(),
+        )
+    }
+
+    @Test
+    fun ignoresOlderCrashWithReusedPidAfterLauncherRecreation() {
+        val probe = FakeProbe().apply { pid = 711 }
+        val outcomes = FakeOutcomeStore()
+        val controller = LauncherRunController(probe, outcomes, clock = { 0L }, wallClock = { 200L })
+        controller.syncWithGameProcess()
+        outcomes.write(GameSessionOutcome("old", 711, GameExitKind.JAVA_CRASH, recordedAtEpochMs = 100L))
+        probe.pid = null
+        probe.historical = ProcessExitClassification.Normal
+
         assertEquals(LauncherRunState.Idle, controller.syncWithGameProcess())
     }
 

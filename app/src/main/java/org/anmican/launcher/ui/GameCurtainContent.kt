@@ -25,7 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +57,7 @@ internal fun GameCurtainContent(
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
     onBackgroundClick: (() -> Unit)? = null,
+    onActionBounds: ((Rect) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val margins = with(density) {
@@ -111,9 +115,12 @@ internal fun GameCurtainContent(
                         trackColor = Color.White.copy(alpha = .28f),
                     )
                 }
+                val actionSize = Modifier.widthIn(min = 160.dp, max = 260.dp).heightIn(min = 56.dp)
                 LaunchActionButton(
                     onClick = onAction, enabled = actionEnabled, curtain = true,
-                    modifier = Modifier.widthIn(min = 160.dp, max = 260.dp).heightIn(min = 56.dp),
+                    modifier = if (onActionBounds == null) actionSize else actionSize.onGloballyPositioned {
+                        onActionBounds(it.boundsInWindow(clipBounds = false))
+                    },
                 ) {
                     Text(
                         actionLabel, style = MaterialTheme.typography.titleMedium,

@@ -43,12 +43,35 @@ internal class GameSession(
     private val outcomeStore by lazy { FileGameSessionOutcomeStore(gameSessionOutcomeFile(context)) }
     private val outcomeLock = Any()
     private var cancelledByUser = false
+    private var fatalRecorded = false
+    private var accessToken: String? = null
     private lateinit var version: VersionJson
     private lateinit var instance: GameInstance
     private lateinit var jre: JreImage
     private lateinit var vulkanDriver: VulkanDriver
     private lateinit var nativeRuntime: GameNativeRuntime
     private lateinit var natives: RuntimeNativePackages.Selection
+
+    fun installCrashHandler(token: String?) {
+        if (sessionId.isEmpty()) return
+        accessToken = token
+        val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                synchronized(outcomeLock) {
+                    if (!cancelledByUser && !fatalRecorded) {
+                        fatalRecorded = true
+                        writeOutcome(GameExitKind.JAVA_CRASH, detail = describeGameException(error, accessToken))
+                    }
+                }
+            } catch (_: Throwable) {
+                // Crash reporting must leave Android's handler in control even under memory pressure.
+            } finally {
+                previous.uncaughtException(thread, error)
+            }
+        }
+        publishGameSession(context, sessionId)
+    }
 
     /** SDL loads its libraries on the Activity thread before creating the surface. */
     fun prepareLaunch(request: GameRequest) {
@@ -72,7 +95,7 @@ internal class GameSession(
         } catch (error: Throwable) {
             recordOutcome(
                 GameExitKind.LAUNCH_ERROR,
-                detail = error.message?.takeIf { it.isNotBlank() } ?: error.toString(),
+                detail = describeGameException(error, accessToken),
             )
             throw error
         }
@@ -82,11 +105,9 @@ internal class GameSession(
         try {
             runGame(buildPlan())
         } catch (error: Exception) {
-            Log.e(TAG, context.getString(R.string.launch_failed), error)
-            recordOutcome(
-                GameExitKind.LAUNCH_ERROR,
-                detail = error.message?.takeIf { it.isNotBlank() } ?: error.toString(),
-            )
+            val detail = describeGameException(error, accessToken)
+            Log.e(TAG, "${context.getString(R.string.launch_failed)}\n$detail")
+            recordOutcome(GameExitKind.LAUNCH_ERROR, detail = detail)
         }
     }
 
@@ -99,12 +120,11 @@ internal class GameSession(
         try {
             nativeRuntime.installVulkanDriver(context, vulkanDriver)
         } catch (error: Exception) {
-            Log.e(TAG, context.getString(R.string.driver_binding_failed, driverName), error)
-            Log.e(TAG, context.getString(R.string.jvm_startup_failed))
             val detail = buildString {
-                append(context.getString(R.string.driver_binding_failed, driverName))
-                error.message?.takeIf { it.isNotBlank() }?.let { append('\n').append(it) }
+                append(redactExitDetail(context.getString(R.string.driver_binding_failed, driverName), accessToken))
+                append('\n').append(describeGameException(error, accessToken))
             }
+            Log.e(TAG, "${context.getString(R.string.jvm_startup_failed)}\n$detail")
             recordOutcome(GameExitKind.LAUNCH_ERROR, detail = detail)
             return
         }
@@ -162,8 +182,12 @@ internal class GameSession(
     fun cancelStartup() = recordOutcome(GameExitKind.USER_CANCELLED)
 
     private fun recordOutcome(kind: GameExitKind, exitCode: Int? = null, detail: String? = null) = synchronized(outcomeLock) {
-        if (sessionId.isEmpty() || cancelledByUser) return@synchronized
+        if (sessionId.isEmpty() || cancelledByUser || fatalRecorded) return@synchronized
         if (kind == GameExitKind.USER_CANCELLED) cancelledByUser = true
+        writeOutcome(kind, exitCode, detail?.let { redactExitDetail(it, accessToken) })
+    }
+
+    private fun writeOutcome(kind: GameExitKind, exitCode: Int? = null, detail: String? = null) {
         outcomeStore.write(
             GameSessionOutcome(
                 sessionId = sessionId,
@@ -171,6 +195,7 @@ internal class GameSession(
                 kind = kind,
                 exitCode = exitCode,
                 detail = detail,
+                recordedAtEpochMs = System.currentTimeMillis(),
             )
         )
     }

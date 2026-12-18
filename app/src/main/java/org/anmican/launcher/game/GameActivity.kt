@@ -6,7 +6,7 @@
 
 package org.anmican.launcher.game
 
-import android.app.ActivityOptions
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -24,7 +24,6 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import android.window.SplashScreen
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
@@ -76,6 +75,7 @@ class GameActivity : SDLActivity() {
         launchSessionId = request.sessionId
         startupTrace(launchSessionId, "GameActivity.onCreate")
         session = GameSession(this, request.gameSettings, launchSessionId)
+        session.installCrashHandler(request.onlineSession?.accessToken)
         request.curtain?.let { appearance ->
             val colors = if (appearance.darkTheme) DarkColorScheme else LightColorScheme
             window.setBackgroundDrawable(ColorDrawable(colors.background.toArgb()))
@@ -90,6 +90,7 @@ class GameActivity : SDLActivity() {
             )
         }
         super.onCreate(savedInstanceState)
+        startupTrace(launchSessionId, "GameActivity.onCreate SDL complete")
 
         // 配置窗口
         if (Build.VERSION.SDK_INT >= 34) {
@@ -125,6 +126,7 @@ class GameActivity : SDLActivity() {
         host.addView(content, FrameLayout.LayoutParams(-1, -1))
         launchCurtain?.attach(host)
         super.setContentView(host)
+        startupTrace(launchSessionId, "GameActivity content attached")
         if (curtainBlocksInput && Build.VERSION.SDK_INT >= 33) {
             val callback = OnBackInvokedCallback { cancelCurtainedLaunch() }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
@@ -172,6 +174,7 @@ class GameActivity : SDLActivity() {
         super.onResume()
         if (aborted) return
         resumed = true
+        if (curtainBlocksInput) startupTrace(launchSessionId, "GameActivity.onResume")
         applyImmersiveWindow()
         if (curtainBlocksInput && ::gameSurface.isInitialized) gameSurface.setStartupInputBlocked(true)
         launchCurtain?.onResume()
@@ -185,6 +188,7 @@ class GameActivity : SDLActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (curtainBlocksInput) startupTrace(launchSessionId, "GameActivity window focus=$hasFocus")
         if (hasFocus) {
             applyImmersiveWindow()
         } else {
@@ -253,8 +257,10 @@ class GameActivity : SDLActivity() {
             awaitInitialInsets = session.gameSettings.sidePadding is SidePadding.Auto && !isInMultiWindowMode,
         ).also { surface ->
             gameSurface = surface
-            if (curtainBlocksInput) surface.setStartupInputBlocked(true)
-            surface.onFirstRenderSurfaceRequest = { launchCurtain?.onRenderSurfaceRequested(it) }
+            if (curtainBlocksInput) {
+                surface.setStartupInputBlocked(true)
+                surface.onFirstRenderSurfaceRequest = { launchCurtain?.onRenderSurfaceRequested(it) }
+            }
         }
 
     override fun main() = session.run {
@@ -423,16 +429,12 @@ class GameActivity : SDLActivity() {
             MotionEvent.AXIS_RTRIGGER,
         )
 
-        internal fun start(context: Context, request: GameRequest) {
-            val intent = Intent(context, GameActivity::class.java)
+        internal fun start(activity: Activity, request: GameRequest) {
+            val intent = Intent(activity, GameActivity::class.java)
                 .putExtra(EXTRA_REQUEST, request)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-            val options = if (Build.VERSION.SDK_INT >= 33) {
-                ActivityOptions.makeBasic().setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR)
-                    .toBundle()
-            } else null
             startupTrace(request.sessionId, "launcher startActivity")
-            context.startActivity(intent, options)
+            activity.startActivity(intent)
         }
 
         internal fun resumeRunning(context: Context) {

@@ -9,9 +9,11 @@ package org.anmican.launcher.game
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import androidx.annotation.StringRes
+import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,7 +57,7 @@ internal sealed interface ProcessExitClassification {
 internal interface GameProcessProbe {
     fun gameProcessPid(): Int?
     fun killProcess(pid: Int)
-    fun historicalExit(pid: Int?, launchedAfterEpochMs: Long?): ProcessExitClassification?
+    fun historicalExit(pid: Int?, launchedAfterEpochMs: Long?, sessionId: String?): ProcessExitClassification?
 }
 
 internal class AndroidGameProcessProbe(private val context: Context) : GameProcessProbe {
@@ -72,21 +74,31 @@ internal class AndroidGameProcessProbe(private val context: Context) : GameProce
         Process.killProcess(pid)
     }
 
-    override fun historicalExit(pid: Int?, launchedAfterEpochMs: Long?): ProcessExitClassification? {
+    override fun historicalExit(pid: Int?, launchedAfterEpochMs: Long?, sessionId: String?): ProcessExitClassification? {
+        if (pid == null && launchedAfterEpochMs == null) return null
         val manager = context.getSystemService(ActivityManager::class.java) ?: return null
-        val reasons = manager.getHistoricalProcessExitReasons(context.packageName, pid ?: 0, 10)
-            .filter { it.processName == gameProcessName }
-        val info = when {
-            pid != null -> reasons.firstOrNull { it.pid == pid }
-            launchedAfterEpochMs != null -> reasons.firstOrNull { it.timestamp >= launchedAfterEpochMs - 2_000L }
-            else -> null
-        } ?: return null
+        val reasons = try {
+            manager.getHistoricalProcessExitReasons(context.packageName, pid ?: 0, 10)
+        } catch (_: RuntimeException) {
+            return null
+        }.filter {
+            it.processName == gameProcessName && (pid == null || it.pid == pid) &&
+                (launchedAfterEpochMs == null || it.timestamp >= launchedAfterEpochMs)
+        }
+        val marker = sessionId?.let { GAME_SESSION_MARKER + it }
+        val info = if (marker == null) reasons.firstOrNull() else {
+            reasons.firstOrNull { it.processStateSummary?.decodeToString() == marker }
+                ?: reasons.firstOrNull {
+                    it.processStateSummary?.decodeToString()?.startsWith(GAME_SESSION_MARKER) != true
+                }
+        }
+        info ?: return null
 
         return when (info.reason) {
             ApplicationExitInfo.REASON_USER_REQUESTED -> ProcessExitClassification.UserRequested
             ApplicationExitInfo.REASON_LOW_MEMORY -> ProcessExitClassification.Abnormal(
                 context.getString(R.string.game_exit_low_memory),
-                info.description,
+                formatExitDetail(info),
             )
             ApplicationExitInfo.REASON_CRASH_NATIVE -> ProcessExitClassification.Abnormal(
                 context.getString(R.string.game_exit_native_crash),
@@ -94,11 +106,11 @@ internal class AndroidGameProcessProbe(private val context: Context) : GameProce
             )
             ApplicationExitInfo.REASON_CRASH -> ProcessExitClassification.Abnormal(
                 context.getString(R.string.game_exit_crash),
-                info.description,
+                formatExitDetail(info),
             )
             ApplicationExitInfo.REASON_ANR -> ProcessExitClassification.Abnormal(
                 context.getString(R.string.game_exit_anr),
-                info.description,
+                formatExitDetail(info),
             )
             ApplicationExitInfo.REASON_SIGNALED -> ProcessExitClassification.Abnormal(
                 context.getString(R.string.game_exit_signaled),
@@ -109,26 +121,56 @@ internal class AndroidGameProcessProbe(private val context: Context) : GameProce
             } else {
                 ProcessExitClassification.Abnormal(
                     context.getString(R.string.game_exit_code, info.status),
-                    info.description,
+                    formatExitDetail(info),
                 )
             }
             else -> ProcessExitClassification.Abnormal(
                 context.getString(R.string.game_exit_unexpected),
-                info.description,
+                formatExitDetail(info),
             )
         }
     }
 
-    private fun formatExitDetail(info: ApplicationExitInfo): String? {
-        val parts = buildList {
-            info.description?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
-            if (info.reason == ApplicationExitInfo.REASON_SIGNALED ||
-                info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
-            ) {
-                if (info.status != 0) add("status=${info.status}")
-            }
+    private fun formatExitDetail(info: ApplicationExitInfo): String = buildString {
+        append("PID ").append(info.pid)
+        if (info.status != 0 && (info.reason == ApplicationExitInfo.REASON_SIGNALED ||
+                info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE)
+        ) {
+            append(" · status=").append(info.status)
         }
-        return parts.takeIf { it.isNotEmpty() }?.joinToString("\n")
+        info.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            append('\n').append(redactExitDetail(it).take(2048))
+        }
+        traceDetail(info)?.let { append("\n\n").append(it) }
+    }
+
+    private fun traceDetail(info: ApplicationExitInfo): String? = try {
+        when (info.reason) {
+            ApplicationExitInfo.REASON_ANR -> info.traceInputStream?.use { trace ->
+                // Keep just the main thread's Java frames. The ANR dump can contain other processes.
+                trace.readDiagnosticPrefix(32 * 1024).decodeToString().lineSequence()
+                    .dropWhile { !it.startsWith("----- pid ${info.pid} ") }
+                    .drop(1)
+                    .takeWhile { !it.startsWith("-----") }
+                    .dropWhile { !it.startsWith("\"main\" ") }
+                    .drop(1)
+                    .takeWhile { it.isNotBlank() && !it.startsWith('"') }
+                    .map { it.trimStart() }
+                    .filter { it.startsWith("at ") }
+                    .take(48)
+                    .joinToString("\n") { redactExitDetail(it).take(256) }
+                    .takeIf { it.isNotBlank() }
+                    ?.let { context.getString(R.string.game_exit_anr_main_thread) + "\n" + it }
+            }
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> if (Build.VERSION.SDK_INT >= 31) {
+                info.traceInputStream?.use { context.getString(R.string.game_exit_native_tombstone_available) }
+            } else null
+            else -> null
+        }
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        null
     }
 }
 
@@ -195,13 +237,13 @@ internal class LauncherRunController(
         }
     }
 
-    fun markGameStarted() {
+    fun markGameStarted(startedAtEpochMs: Long = wallClock()) {
         val livePid = probe.gameProcessPid()
         synchronized(lock) {
             val current = mutableState.value
             if (current is LauncherRunState.Preparing) {
                 handedOffAtMs = clock()
-                launchedAtEpochMs = wallClock()
+                launchedAtEpochMs = startedAtEpochMs
                 observedPid = livePid
                 leftForegroundAfterHandoff = false
                 mutableState.value = LauncherRunState.Running(
@@ -280,7 +322,7 @@ internal class LauncherRunController(
     fun forceStopGame() = synchronized(syncLock) {
         val pid = probe.gameProcessPid()
         if (pid != null) probe.killProcess(pid)
-        val (sessionId, trackedPid) = synchronized(lock) {
+        val [sessionId, trackedPid] = synchronized(lock) {
             val snapshot = activeSessionId to (observedPid ?: pid)
             resetTrackingLocked()
             mutableState.value = LauncherRunState.Idle
@@ -314,7 +356,11 @@ internal class LauncherRunController(
         // Check the session outcome file before ApplicationExitInfo because GameActivity.onDestroy()
         // always finishes with Process.killProcess(myPid()), which Android records as REASON_SIGNALED.
         val outcome = outcomes.consume(sessionId, pid)
-        if (outcome != null) {
+        val recordedAt = outcome?.recordedAtEpochMs
+        // After launcher recreation, only a PID is known until Android publishes that process's exit.
+        val stale = sessionId == null && recordedAt != null &&
+            launchedAfterEpochMs != null && recordedAt < launchedAfterEpochMs
+        if (outcome != null && !stale) {
             return when (outcome.kind) {
                 GameExitKind.NORMAL, GameExitKind.USER_CANCELLED -> LauncherRunState.Idle
                 GameExitKind.NON_ZERO_EXIT -> LauncherRunState.ExitedAbnormally(
@@ -327,9 +373,14 @@ internal class LauncherRunController(
                     summary = appString(R.string.launch_failed),
                     detail = outcome.detail,
                 )
+                GameExitKind.JAVA_CRASH -> LauncherRunState.ExitedAbnormally(
+                    instanceId = instanceId,
+                    summary = appString(R.string.game_exit_crash),
+                    detail = "PID ${outcome.pid}\n${outcome.detail.orEmpty()}",
+                )
             }
         }
-        return when (val historical = probe.historicalExit(pid, launchedAfterEpochMs)) {
+        return when (val historical = probe.historicalExit(pid, launchedAfterEpochMs, sessionId)) {
             ProcessExitClassification.Normal,
             ProcessExitClassification.UserRequested,
             -> LauncherRunState.Idle
@@ -352,7 +403,7 @@ internal class LauncherRunController(
         activeSessionId = null
         observedPid = pid
         handedOffAtMs = null
-        launchedAtEpochMs = null
+        launchedAtEpochMs = wallClock()
         leftForegroundAfterHandoff = false
         mutableState.value = LauncherRunState.Running(instanceId = null)
     }

@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -67,14 +68,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import java.nio.file.Path
+import kotlin.coroutines.resume
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.game.launch.GameCurtainAppearance
+import org.anmican.launcher.game.startupTrace
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.LandscapeImage
 import org.anmican.launcher.ui.landscape.LandscapeEditor
@@ -86,6 +90,7 @@ import org.anmican.launcher.ui.settings.GamePaddingCalibration
 import org.anmican.launcher.ui.theme.AnmicanLauncherTheme
 import org.anmican.launcher.utils.SidePadding
 import org.anmican.launcher.utils.pixelsFor
+import kotlin.time.Duration.Companion.milliseconds
 
 private sealed interface LauncherScene {
     data object Launcher : LauncherScene
@@ -98,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private val gameRun get() = (application as AnmicanApplication).gameRun
     private var storageAccess by mutableStateOf(false)
     private var launcherInsets by mutableStateOf<android.view.WindowInsets?>(null)
+    private var curtainActionBounds: Rect? = null
 
     override fun onResume() {
         super.onResume()
@@ -112,11 +118,11 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         launcherVm.clearCurtainReady(this)
-        gameRun.onLauncherBackgrounded()
     }
 
     override fun onStop() {
         super.onStop()
+        gameRun.onLauncherBackgrounded()
         if (!isChangingConfigurations && gameRun.state.value is LauncherRunState.Preparing) {
             launcherVm.cancelLaunch()
         }
@@ -244,14 +250,15 @@ class MainActivity : ComponentActivity() {
                                 launcherVm.refreshInstalledVersions()
                                 break
                             }
-                            delay(500)
+                            delay(500.milliseconds)
                         }
                     }
                 }
                 Surface(Modifier.fillMaxSize()) {
                     SharedTransitionLayout(Modifier.fillMaxSize()) {
                         val sharedScope = this
-                        val opening = launcherState.runState is LauncherRunState.Preparing
+                        val opening = (launcherState.runState as? LauncherRunState.Preparing)
+                            ?.progressRes == R.string.opening_game
                         LaunchedEffect(scene, opening, presentedLaunch?.sessionId) {
                             val launch = presentedLaunch ?: return@LaunchedEffect
                             if (scene != LauncherScene.LaunchCurtain || !opening) return@LaunchedEffect
@@ -262,8 +269,12 @@ class MainActivity : ComponentActivity() {
                                             !sceneTransition.isRunning && !sharedScope.isTransitionActive &&
                                             !curtainImage.loading
                                     }.first { it }
-                                    withFrameNanos { }
+                                    awaitCurtainFrame()
                                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                        val decor = window.decorView
+                                        startupTrace(launch.sessionId, "launcher curtain ready size=${decor.width}x${decor.height} " +
+                                            "cutout=${launcherInsets?.displayCutout?.boundingRects} " +
+                                            "actionBoundsPx=$curtainActionBounds")
                                         launcherVm.reportCurtainReady(
                                             launch.sessionId, this@MainActivity,
                                             GameCurtainAppearance(
@@ -358,6 +369,7 @@ class MainActivity : ComponentActivity() {
                                                     onCancelLaunch = launcherVm::cancelLaunch,
                                                     onResumeGame = launcherVm::resumeRunningGame,
                                                     onForceStopGame = launcherVm::forceStopRunningGame,
+                                                    onActionBounds = { curtainActionBounds = it },
                                                 )
                                             }
                                             GameRunResultDialog(
@@ -451,6 +463,23 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receiveSharedImport(intent)
+    }
+
+    private suspend fun awaitCurtainFrame() {
+        val decor = window.decorView
+        if (!decor.isHardwareAccelerated) {
+            withFrameNanos { }
+            return
+        }
+        suspendCancellableCoroutine { continuation ->
+            val observer = decor.viewTreeObserver
+            val committed = Runnable { continuation.resume(Unit) }
+            observer.registerFrameCommitCallback(committed)
+            continuation.invokeOnCancellation {
+                decor.post { if (observer.isAlive) observer.unregisterFrameCommitCallback(committed) }
+            }
+            decor.invalidate()
+        }
     }
 
     private fun receiveSharedImport(intent: Intent) {

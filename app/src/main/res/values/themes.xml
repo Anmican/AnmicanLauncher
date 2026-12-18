@@ -12,6 +12,7 @@
     <color name="game_launch_background">#E9EEF6</color>
 
     <style name="Theme.AnmicanLauncher.Game.Base" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowDisablePreview">true</item>
         <item name="android:windowBackground">@color/game_launch_background</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

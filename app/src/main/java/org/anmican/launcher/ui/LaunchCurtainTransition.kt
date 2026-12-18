@@ -132,10 +132,13 @@ internal fun LaunchActionButton(
     val foreground = if (morphing) transition.buttonContentColor.value else if (curtain) colors.onError else colors.onPrimary
     val radius = if (morphing) transition.buttonRadius.value
         else if (curtain) CurtainLaunchButtonRadius else HomeLaunchButtonRadius
+    // After the morph, measure the curtain button exactly as GameActivity does.
+    val shareBounds = !curtain || morphing || transition?.sharedTransitionScope?.isTransitionActive == true
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.launcherSharedElement(KEY_LAUNCH_ACTION, zIndexInOverlay = 2f),
+        modifier = Modifier.launcherSharedElement(KEY_LAUNCH_ACTION, enabled = shareBounds, zIndexInOverlay = 2f)
+            .then(modifier),
         shape = RoundedCornerShape(radius),
         colors = ButtonDefaults.buttonColors(
             containerColor = background,

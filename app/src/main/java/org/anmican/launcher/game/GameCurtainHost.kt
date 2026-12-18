@@ -12,7 +12,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
-import android.view.View
+import android.view.ViewTreeObserver
+import android.view.WindowInsets
 import android.widget.FrameLayout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -23,10 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -35,6 +38,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +53,7 @@ import org.anmican.launcher.ui.LAUNCH_TRANSITION_MS
 import org.anmican.launcher.ui.LaunchEasing
 import org.anmican.launcher.ui.theme.AnmicanLauncherTheme
 import org.libsdl.app.AnmicanSurface
+import androidx.core.graphics.createBitmap
 
 internal class GameCurtainHost(
     private val context: Context,
@@ -72,7 +77,8 @@ internal class GameCurtainHost(
     private var image by mutableStateOf<LandscapeImage>(
         appearance.imageId?.let { LandscapeImage.Decoding(it) } ?: LandscapeImage.Generated
     )
-    private var insets by mutableStateOf<android.view.WindowInsets?>(null)
+    private var insets by mutableStateOf<WindowInsets?>(null)
+    private var actionBounds: Rect? = null
     private var waitingLong by mutableStateOf(false)
     private var firstUiFrame = false
     private var requestedSurface = false
@@ -80,10 +86,15 @@ internal class GameCurtainHost(
     private var readyGeneration: Long? = null
     private var windowContentRoot: FrameLayout? = null
     private var view: ComposeView? = null
+    private var firstPreDraw: OneShotPreDrawListener? = null
+    private var frameObserver: ViewTreeObserver? = null
     private var sampleBitmap: Bitmap? = null
     private val pixels = IntArray(SAMPLE_WIDTH * SAMPLE_HEIGHT)
     private val sample = Runnable { copyFrame() }
     private val waiting = Runnable { waitingLong = true }
+    private val revealComplete = Runnable { finishReveal() }
+    private val frameSubmitted = Runnable { markFirstUiFrame() }
+    private val frameCommitted = Runnable { handler.post(frameSubmitted) }
     val blocksInput get() = phase != Phase.Hidden
 
     init {
@@ -94,6 +105,7 @@ internal class GameCurtainHost(
         appearance.imageId?.let { id ->
             scope.launch {
                 image = LandscapeImages.loadCurtainImage(context, id)
+                startupTrace(sessionId, "curtain landscape resolved custom=${image is LandscapeImage.Custom}")
                 revealIfReady()
                 scheduleCopy()
             }
@@ -105,20 +117,21 @@ internal class GameCurtainHost(
         // Compose creates the window Recomposer from the content root, before composing the child.
         host.setViewTreeLifecycleOwner(this)
         host.setViewTreeSavedStateRegistryOwner(this)
+        // Observe insets at the content root, as MainActivity does.
+        host.setOnApplyWindowInsetsListener { _, applied ->
+            insets = applied
+            applied
+        }
         windowContentRoot = host
         val curtain = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setOnApplyWindowInsetsListener { _, applied ->
-                insets = applied
-                applied
-            }
             setContent {
                 AnmicanLauncherTheme(darkTheme = appearance.darkTheme) {
                     val slide = remember { Animatable(0f) }
                     LaunchedEffect(phase) {
                         if (phase == Phase.Revealing) {
                             slide.animateTo(1f, tween(LAUNCH_TRANSITION_MS, easing = LaunchEasing))
-                            handler.post { finishReveal() }
+                            handler.post(revealComplete)
                         } else {
                             slide.snapTo(0f)
                         }
@@ -131,14 +144,16 @@ internal class GameCurtainHost(
                         showProgress = true, actionLabel = stringResource(R.string.cancel),
                         actionEnabled = phase == Phase.Covered, onAction = onExit,
                         modifier = Modifier.fillMaxSize().graphicsLayer { translationY = size.height * slide.value },
+                        onActionBounds = { actionBounds = it },
                     )
                 }
             }
-            doOnPreDraw {
-                if (isHardwareAccelerated) viewTreeObserver.registerFrameCommitCallback {
-                    handler.post { markFirstUiFrame() }
+            firstPreDraw = doOnPreDraw {
+                firstPreDraw = null
+                if (isHardwareAccelerated) {
+                    frameObserver = viewTreeObserver.also { it.registerFrameCommitCallback(frameCommitted) }
                 } else {
-                    post { markFirstUiFrame() }
+                    handler.post(frameSubmitted)
                 }
             }
         }
@@ -159,6 +174,7 @@ internal class GameCurtainHost(
         frameGate.pause()
         handler.removeCallbacks(sample)
         handler.removeCallbacks(waiting)
+        handler.removeCallbacks(revealComplete)
         readyGeneration = null
         if (phase == Phase.Revealing) phase = Phase.Covered
         registry.currentState = Lifecycle.State.STARTED
@@ -174,9 +190,12 @@ internal class GameCurtainHost(
     }
 
     private fun markFirstUiFrame() {
-        if (!blocksInput) return
+        frameObserver = null
+        if (!blocksInput || firstUiFrame) return
         firstUiFrame = true
-        startupTrace(sessionId, "curtain UI first frame submitted")
+        startupTrace(sessionId, "curtain UI first frame submitted size=${view?.width}x${view?.height} " +
+            "cutout=${insets?.displayCutout?.boundingRects} landscapeLoading=${image.loading} " +
+            "actionBoundsPx=$actionBounds")
         revealIfReady()
     }
 
@@ -195,18 +214,19 @@ internal class GameCurtainHost(
             return
         }
         val copy = frameGate.begin(source.generation) ?: return
-        val bitmap = sampleBitmap ?: Bitmap.createBitmap(
-            SAMPLE_WIDTH, SAMPLE_HEIGHT, Bitmap.Config.ARGB_8888,
-        ).also { sampleBitmap = it }
+        val bitmap = sampleBitmap ?: createBitmap(SAMPLE_WIDTH, SAMPLE_HEIGHT).also { sampleBitmap = it }
         try {
-            PixelCopy.request(source.surface, bitmap, { result -> completeCopy(copy, bitmap, result) }, handler)
+            val owner = WeakReference(this)
+            PixelCopy.request(source.surface, bitmap, { result ->
+                owner.get()?.completeCopy(copy, bitmap, result) ?: bitmap.recycle()
+            }, handler)
         } catch (_: IllegalArgumentException) {
             completeCopy(copy, bitmap, PixelCopy.ERROR_SOURCE_INVALID)
         }
     }
 
     private fun completeCopy(copy: CurtainFrameGate.Copy, bitmap: Bitmap, result: Int) {
-        val current = renderSurface()?.renderBuffer()?.generation
+        val current = if (blocksInput) renderSurface()?.renderBuffer()?.generation else null
         val readable = frameGate.complete(copy, sessionId, current, readable = result == PixelCopy.SUCCESS)
         if (phase == Phase.Hidden) {
             releaseSample()
@@ -264,16 +284,25 @@ internal class GameCurtainHost(
         // Keep an already posted PixelCopy completion so it can release its bitmap.
         handler.removeCallbacks(sample)
         handler.removeCallbacks(waiting)
+        handler.removeCallbacks(revealComplete)
+        firstPreDraw?.removeListener()
+        firstPreDraw = null
+        frameObserver?.takeIf { it.isAlive }?.unregisterFrameCommitCallback(frameCommitted)
+        frameObserver = null
+        handler.removeCallbacks(frameSubmitted)
         view?.let {
             it.disposeComposition()
             (it.parent as? FrameLayout)?.removeView(it)
         }
         view = null
-        image = LandscapeImage.Generated
-        releaseSample()
         scope.cancel()
+        // Dropping the painter and decoded image references lets in-flight rendering finish safely.
+        image = LandscapeImage.Generated
+        insets = null
+        releaseSample()
         registry.currentState = Lifecycle.State.DESTROYED
         windowContentRoot?.let {
+            it.setOnApplyWindowInsetsListener(null)
             it.setViewTreeLifecycleOwner(null)
             it.setViewTreeSavedStateRegistryOwner(null)
         }

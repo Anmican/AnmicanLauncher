@@ -9,9 +9,10 @@ package org.anmican.launcher.game
 import android.content.Context
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.anmican.launcher.utils.writeAtomically
 
 @Serializable
 internal enum class GameExitKind {
@@ -19,6 +20,7 @@ internal enum class GameExitKind {
     USER_CANCELLED,
     NON_ZERO_EXIT,
     LAUNCH_ERROR,
+    JAVA_CRASH,
 }
 
 @Serializable
@@ -28,6 +30,7 @@ internal data class GameSessionOutcome(
     val kind: GameExitKind,
     val exitCode: Int? = null,
     val detail: String? = null,
+    val recordedAtEpochMs: Long? = null,
 )
 
 internal interface GameSessionOutcomeStore {
@@ -38,11 +41,15 @@ internal interface GameSessionOutcomeStore {
 
 internal class FileGameSessionOutcomeStore(private val file: Path) : GameSessionOutcomeStore {
     private val json = Json { ignoreUnknownKeys = true }
+    private val staged = file.resolveSibling("${file.fileName}.pending")
 
     override fun write(outcome: GameSessionOutcome) {
         try {
-            val bytes = json.encodeToString(GameSessionOutcome.serializer(), outcome).encodeToByteArray()
-            file.writeAtomically(bytes)
+            val bounded = outcome.copy(detail = outcome.detail?.take(MAX_EXIT_DETAIL_CHARS))
+            val bytes = json.encodeToString(GameSessionOutcome.serializer(), bounded).encodeToByteArray()
+            // Only the game process writes, under the session's outcome lock. Reuse one temp name.
+            Files.write(staged, bytes)
+            Files.move(staged, file, ATOMIC_MOVE, REPLACE_EXISTING)
         } catch (_: Exception) {
         }
     }
@@ -70,14 +77,19 @@ internal class FileGameSessionOutcomeStore(private val file: Path) : GameSession
 
     private fun readLocked(): GameSessionOutcome? {
         if (!Files.isRegularFile(file)) return null
-        val text = Files.readAllBytes(file).decodeToString()
+        val bytes = Files.newInputStream(file).use { it.readDiagnosticPrefix(MAX_RECORD_BYTES + 1) }
+        if (bytes.size > MAX_RECORD_BYTES) return null
+        val text = bytes.decodeToString()
         return json.decodeFromString(GameSessionOutcome.serializer(), text)
     }
 
-    private fun matches(outcome: GameSessionOutcome, sessionId: String?, pid: Int?): Boolean = when {
-        sessionId != null -> outcome.sessionId == sessionId
-        pid != null -> outcome.pid == pid
-        else -> false
+    private fun matches(outcome: GameSessionOutcome, sessionId: String?, pid: Int?): Boolean =
+        (sessionId != null || pid != null) &&
+            (sessionId == null || outcome.sessionId == sessionId) && (pid == null || outcome.pid == pid)
+
+    private companion object {
+        // Also covers JSON's six-byte escape for a single control character.
+        const val MAX_RECORD_BYTES = MAX_EXIT_DETAIL_CHARS * 6 + 1024
     }
 }
 

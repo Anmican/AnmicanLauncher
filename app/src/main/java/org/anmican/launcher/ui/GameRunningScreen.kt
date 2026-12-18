@@ -6,11 +6,14 @@
 
 package org.anmican.launcher.ui
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.view.WindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,7 @@ import org.anmican.launcher.settings.LandscapeImage
 import org.anmican.launcher.ui.home.formatResourceIssueSummary
 import org.anmican.launcher.ui.landscape.rememberLandscapeImage
 import org.anmican.launcher.version.InstalledInstance
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 internal fun GameRunningScreen(
@@ -55,6 +60,7 @@ internal fun GameRunningScreen(
     onCancelLaunch: () -> Unit,
     onResumeGame: () -> Unit,
     onForceStopGame: () -> Unit,
+    onActionBounds: ((Rect) -> Unit)? = null,
 ) {
     val interactive = LocalSceneInteractive.current
 
@@ -66,7 +72,7 @@ internal fun GameRunningScreen(
     }
     LaunchedEffect(confirmingStop, state) {
         if (confirmingStop && state is LauncherRunState.Running && state.handedOff) {
-            delay(3_000L)
+            delay(3_000L.milliseconds)
             confirmingStop = false
         }
     }
@@ -89,7 +95,11 @@ internal fun GameRunningScreen(
     val buttonText = when (state) {
         is LauncherRunState.Preparing -> stringResource(R.string.cancel)
         is LauncherRunState.Running -> stringResource(
-            if (state.handedOff && confirmingStop) R.string.confirm_force_stop_game else R.string.force_stop_game
+            when {
+                !state.handedOff -> R.string.cancel
+                confirmingStop -> R.string.confirm_force_stop_game
+                else -> R.string.force_stop_game
+            }
         )
         else -> stringResource(R.string.close)
     }
@@ -105,7 +115,8 @@ internal fun GameRunningScreen(
         status = progress ?: if (canTapToResume) stringResource(R.string.game_running_tap_to_return) else null,
         showProgress = progress != null,
         actionLabel = buttonText,
-        actionEnabled = interactive && (state is LauncherRunState.Preparing || canTapToResume),
+        actionEnabled = interactive && (state is LauncherRunState.Preparing || canTapToResume ||
+            state is LauncherRunState.Running && !state.handedOff),
         onAction = {
             when (state) {
                 is LauncherRunState.Preparing -> onCancelLaunch()
@@ -124,6 +135,7 @@ internal fun GameRunningScreen(
             confirmingStop = false
             onResumeGame()
         }) else null,
+        onActionBounds = onActionBounds,
     )
 }
 
@@ -138,7 +150,7 @@ internal fun GameRunResultDialog(
             val colors = MaterialTheme.colorScheme
             val type = MaterialTheme.typography
             when (val error = state.error) {
-                is LaunchError.ResourceVerification -> AlertDialog(
+                is LaunchError.ResourceVerification -> SceneAlertDialog(
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                     modifier = Modifier
                         .widthIn(max = 540.dp)
@@ -217,7 +229,7 @@ internal fun GameRunResultDialog(
                     },
                 )
 
-                is LaunchError.NativePackages -> AlertDialog(
+                is LaunchError.NativePackages -> SceneAlertDialog(
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                     modifier = Modifier
                         .widthIn(max = 520.dp)
@@ -243,7 +255,7 @@ internal fun GameRunResultDialog(
                     },
                 )
 
-                is LaunchError.General -> AlertDialog(
+                is LaunchError.General -> SceneAlertDialog(
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                     modifier = Modifier
                         .widthIn(max = 480.dp)
@@ -273,7 +285,9 @@ internal fun GameRunResultDialog(
         is LauncherRunState.ExitedAbnormally -> {
             val colors = MaterialTheme.colorScheme
             val type = MaterialTheme.typography
-            AlertDialog(
+            val detail = state.detail?.trim()?.takeIf { it.isNotEmpty() }
+            val context = LocalContext.current
+            SceneAlertDialog(
                 properties = DialogProperties(usePlatformDefaultWidth = false),
                 modifier = Modifier
                     .widthIn(max = 480.dp)
@@ -293,7 +307,6 @@ internal fun GameRunResultDialog(
                             text = state.summary,
                             style = type.bodyMedium,
                         )
-                        val detail = state.detail?.trim()?.takeIf { it.isNotEmpty() }
                         if (detail != null) {
                             SelectionContainer {
                                 Text(
@@ -306,6 +319,18 @@ internal fun GameRunResultDialog(
                                 )
                             }
                         }
+                    }
+                },
+                dismissButton = {
+                    if (detail != null) {
+                        val label = stringResource(R.string.copy_game_exit_details)
+                        TextButton(onClick = {
+                            val clip = ClipData.newPlainText(label, detail)
+                            clip.description.extras = PersistableBundle().apply {
+                                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                            }
+                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+                        }) { Text(label) }
                     }
                 },
                 confirmButton = {

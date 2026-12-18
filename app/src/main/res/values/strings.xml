@@ -792,6 +792,9 @@
     <string name="game_exit_native_crash">Game crashed in native code</string>
     <string name="game_exit_crash">Game process crashed</string>
     <string name="game_exit_anr">Game stopped responding</string>
+    <string name="game_exit_anr_main_thread">Main thread</string>
+    <string name="game_exit_native_tombstone_available">Android retained a native crash tombstone (binary).</string>
+    <string name="copy_game_exit_details">Copy details</string>
     <string name="game_exit_signaled">Game process was terminated by signal</string>
     <string name="game_exit_unexpected">Game process exited unexpectedly</string>
     <string name="landscape_edit">Edit landscape</string>
@@ -801,5 +804,5 @@
     <string name="landscape_close">Exit editing</string>
     <string name="landscape_save_failed">Could not save the landscape. Choose a readable image up to 128 MB or try again.</string>
     <string name="landscape_image_unavailable">The imported image is unavailable. The default landscape is shown.</string>
-    <string name="game_curtain_waiting">Waiting for the game to draw. You can keep waiting or cancel the launch.</string>
+    <string name="game_curtain_waiting">Waiting for the game to draw...</string>
 </resources>

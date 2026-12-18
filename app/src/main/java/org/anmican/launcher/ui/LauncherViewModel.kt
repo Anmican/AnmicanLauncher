@@ -90,7 +90,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private var selectedAccount: LauncherAccount? = null
     private val mutableLaunchPresentation = MutableStateFlow<LaunchPresentation?>(null)
     internal val launchPresentation = mutableLaunchPresentation.asStateFlow()
-    private data class CurtainReady(val sessionId: String, val owner: Any, val appearance: GameCurtainAppearance)
+    private data class CurtainReady(val sessionId: String, val owner: MainActivity, val appearance: GameCurtainAppearance)
     private val curtainReady = MutableStateFlow<CurtainReady?>(null)
 
     private val instanceRequirements = MutableStateFlow<InstanceRequirementsState>(InstanceRequirementsState.None)
@@ -478,8 +478,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         ready = checkNotNull(curtainReady.first { it?.sessionId == sessionId })
                         currentCoroutineContext().ensureActive()
                     } while (curtainReady.value !== ready)
-                    GameActivity.start(getApplication<Application>(), request.copy(curtain = ready.appearance))
-                    gameRun.markGameStarted()
+                    val startedAt = System.currentTimeMillis()
+                    GameActivity.start(ready.owner, request.copy(curtain = ready.appearance))
+                    gameRun.markGameStarted(startedAt)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -502,7 +503,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private fun prepareResources(instance: InstalledInstance) =
         operations.verifyResources(instance, anmican.backgroundScope) { launchPreparation.verifyResources(instance) }
 
-    internal fun reportCurtainReady(sessionId: String, owner: Any, appearance: GameCurtainAppearance) {
+    internal fun reportCurtainReady(sessionId: String, owner: MainActivity, appearance: GameCurtainAppearance) {
         if (mutableLaunchPresentation.value?.sessionId == sessionId &&
             gameRun.state.value is LauncherRunState.Preparing
         ) curtainReady.value = CurtainReady(sessionId, owner, appearance)

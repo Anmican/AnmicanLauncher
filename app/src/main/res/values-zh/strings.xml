@@ -788,6 +788,9 @@
     <string name="game_exit_native_crash">游戏发生原生层崩溃</string>
     <string name="game_exit_crash">游戏进程崩溃</string>
     <string name="game_exit_anr">游戏无响应已被系统终止</string>
+    <string name="game_exit_anr_main_thread">主线程</string>
+    <string name="game_exit_native_tombstone_available">Android 已保留原生崩溃转储（二进制格式）。</string>
+    <string name="copy_game_exit_details">复制详情</string>
     <string name="game_exit_signaled">游戏进程异常终止</string>
     <string name="game_exit_unexpected">游戏进程意外退出</string>
     <string name="landscape_edit">编辑风景图</string>
@@ -797,5 +800,5 @@
     <string name="landscape_close">退出编辑</string>
     <string name="landscape_save_failed">无法保存风景图。请选择可读取且不超过 128 MB 的图片，或重试。</string>
     <string name="landscape_image_unavailable">导入的图片不可用，已显示默认风景图。</string>
-    <string name="game_curtain_waiting">正在等待游戏画面。你可以继续等待，也可以取消启动。</string>
+    <string name="game_curtain_waiting">正在等待游戏画面···</string>
 </resources>
