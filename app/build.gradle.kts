@@ -22,6 +22,7 @@ android {
         targetSdk = 37
         versionCode = 2
         versionName = "0.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 只支持 arm64
         ndk {
@@ -128,6 +129,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.zstd.jni)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
 }
 
 // Existing diagnostic assertions use Chinese. LanguageTest also exercises English and fallback.

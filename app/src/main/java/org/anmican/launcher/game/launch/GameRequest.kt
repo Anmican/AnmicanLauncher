@@ -22,6 +22,16 @@ internal data class GameRequest(
     val versionsRoot: String = "$gameRoot/versions",
     val customJvmArgs: List<String> = emptyList(),
     val sessionId: String = "",
+    val curtain: GameCurtainAppearance? = null,
+) : Parcelable
+
+@Parcelize
+internal data class GameCurtainAppearance(
+    val minecraftVersion: String?,
+    val loaderName: String?,
+    val loaderVersion: String?,
+    val imageId: String?,
+    val darkTheme: Boolean,
 ) : Parcelable
 
 @Parcelize

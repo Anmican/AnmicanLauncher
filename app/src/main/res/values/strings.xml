@@ -801,4 +801,5 @@
     <string name="landscape_close">Exit editing</string>
     <string name="landscape_save_failed">Could not save the landscape. Choose a readable image up to 128 MB or try again.</string>
     <string name="landscape_image_unavailable">The imported image is unavailable. The default landscape is shown.</string>
+    <string name="game_curtain_waiting">Waiting for the game to draw. You can keep waiting or cancel the launch.</string>
 </resources>

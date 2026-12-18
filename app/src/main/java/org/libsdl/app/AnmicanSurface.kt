@@ -17,6 +17,7 @@ import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewConfiguration
+import java.util.concurrent.atomic.AtomicReference
 import org.libsdl.app.anmican.GameLayerPresenter
 import org.libsdl.app.anmican.HardwareMouse
 import org.libsdl.app.anmican.MouseInputCoordinator
@@ -32,13 +33,21 @@ class AnmicanSurface @JvmOverloads constructor(
     private val renderScale: Float = 1f,
     awaitInitialInsets: Boolean = false,
 ) : SDLSurface(context) {
+    private var acceptsGameInput = true
+
+    internal fun setStartupInputBlocked(blocked: Boolean) {
+        acceptsGameInput = !blocked
+        SDLActivity.mHIDDeviceManager?.setFrozen(blocked)
+        if (blocked && hasPointerCapture()) releasePointerCapture()
+    }
+
     init {
         require(renderScale.isFinite() && renderScale > 0f)
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             setSurfaceLifecycle(SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT)
         }
         setOnGenericMotionListener { view, event ->
-            handleHardwareMouse(event, captured = false) || SDLActivity.getMotionListener()
+            !acceptsGameInput || handleHardwareMouse(event, captured = false) || SDLActivity.getMotionListener()
                 .onGenericMotion(view, event)
         }
     }
@@ -51,7 +60,10 @@ class AnmicanSurface @JvmOverloads constructor(
     )
 
     private var gameLayer: SurfaceControl? = null
+    @Volatile
     private var renderSurface: Surface? = null
+    private var renderSurfaceGeneration = 0L
+    private var renderSurfaceAttached = false
     private var surfaceOffsetX = 0
     private var surfaceOffsetY = 0
     private var awaitingInitialInsets = awaitInitialInsets
@@ -140,6 +152,7 @@ class AnmicanSurface @JvmOverloads constructor(
     }
 
     override fun onTouch(view: View, event: MotionEvent): Boolean {
+        if (!acceptsGameInput) return true
         if (handleHardwareMouse(event, captured = false)) return true
         if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
             releaseTouch()
@@ -182,7 +195,7 @@ class AnmicanSurface @JvmOverloads constructor(
     // SDL's generic listener handles hover/scroll, but drops captured MOVE and
     // BUTTON_PRESS/RELEASE. Captured x/y are deltas, never absolute positions.
     override fun onCapturedPointerEvent(event: MotionEvent): Boolean =
-        handleHardwareMouse(event, captured = true)
+        !acceptsGameInput || handleHardwareMouse(event, captured = true)
 
     private fun handleHardwareMouse(event: MotionEvent, captured: Boolean): Boolean {
         if (event.pointerCount == 0) return false
@@ -278,6 +291,9 @@ class AnmicanSurface @JvmOverloads constructor(
     fun releaseGameLayer() {
         removeCallbacks(initialInsetsFallback)
         pendingSurfaceChange = null
+        renderSurfaceAttached = false
+        renderSurfaceGeneration++
+        onFirstRenderSurfaceRequest = null
         val layer = gameLayer ?: return
         renderSurface?.release()
         renderSurface = null
@@ -317,7 +333,10 @@ class AnmicanSurface @JvmOverloads constructor(
         }
     }
 
-    var onFirstRenderSurfaceRequest: (() -> Unit)? = null
+    private val firstRenderSurfaceRequest = AtomicReference<((Long) -> Unit)?>(null)
+    var onFirstRenderSurfaceRequest: ((Long) -> Unit)?
+        get() = firstRenderSurfaceRequest.get()
+        set(value) { firstRenderSurfaceRequest.set(value) }
     var onViewportChanged: ((ViewportTransform) -> Unit)? = null
     var onAbsoluteCursorChanged: ((surfaceX: Float, surfaceY: Float) -> Unit)? = null
     var onHardwareMouseActivity: (() -> Unit)? = null
@@ -334,13 +353,21 @@ class AnmicanSurface @JvmOverloads constructor(
         get() = SDLActivity.getMotionListener().inRelativeMode()
 
     override fun getNativeSurface(): Surface = checkNotNull(renderSurface).also {
-        onFirstRenderSurfaceRequest?.let { callback ->
-            onFirstRenderSurfaceRequest = null
-            post { callback() }
+        firstRenderSurfaceRequest.getAndSet(null)?.let { callback ->
+            val requestedAt = SystemClock.elapsedRealtime()
+            post { callback(requestedAt) }
         }
     }
 
+    internal data class RenderBuffer(val surface: Surface, val generation: Long)
+
+    // Access from the Activity thread. This is the child producer given to Vulkan, not the holder.
+    internal fun renderBuffer(): RenderBuffer? = renderSurface
+        ?.takeIf { renderSurfaceAttached && it.isValid }
+        ?.let { RenderBuffer(it, renderSurfaceGeneration) }
+
     override fun surfaceCreated(holder: SurfaceHolder) {
+        renderSurfaceGeneration++
         Log.i("AnmicanLauncher/Surface", "created surface=${holder.surface}")
         val existing = gameLayer
         if (existing != null) {
@@ -351,6 +378,7 @@ class AnmicanSurface @JvmOverloads constructor(
                 currentViewport?.let { GameLayerPresenter.configureLayer(tx, existing, it) }
                 tx.apply()
             }
+            renderSurfaceAttached = true
             return
         }
         val frame = holder.surfaceFrame
@@ -380,10 +408,13 @@ class AnmicanSurface @JvmOverloads constructor(
             }
             tx.apply()
         }
+        renderSurfaceAttached = true
         super.surfaceCreated(holder)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        renderSurfaceAttached = false
+        renderSurfaceGeneration++
         Log.i(
             "AnmicanLauncher/Surface",
             "destroyed attached=$isAttachedToWindow windowVisibility=$windowVisibility surface=${holder.surface}"
@@ -421,6 +452,7 @@ class AnmicanSurface @JvmOverloads constructor(
     }
 
     private fun commitSurfaceChange(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        renderSurfaceGeneration++
         val vp = ViewportTransform.scaled(
             viewWidth = width,
             viewHeight = height,

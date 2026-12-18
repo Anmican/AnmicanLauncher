@@ -6,9 +6,11 @@
 
 package org.anmican.launcher.game
 
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -22,6 +24,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import android.window.SplashScreen
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -36,6 +40,8 @@ import org.anmican.launcher.R
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.sidePadding
+import org.anmican.launcher.ui.theme.DarkColorScheme
+import org.anmican.launcher.ui.theme.LightColorScheme
 import org.anmican.launcher.utils.SidePadding
 import org.libsdl.app.AnmicanSurface
 import org.libsdl.app.SDLActivity
@@ -53,6 +59,11 @@ class GameActivity : SDLActivity() {
     private var activeBackPath: ActiveBackPath = ActiveBackPath.CALLBACK
     private var resumed = false
     private var aborted = false
+    private var launchCurtain: GameCurtainHost? = null
+    private var curtainBackCallback: OnBackInvokedCallback? = null
+    private var gameContent: FrameLayout? = null
+    private var launchSessionId = ""
+    private val curtainBlocksInput get() = launchCurtain?.blocksInput == true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val request = IntentCompat.getParcelableExtra(intent, EXTRA_REQUEST, GameRequest::class.java)
@@ -62,10 +73,28 @@ class GameActivity : SDLActivity() {
             finish()
             return
         }
-        session = GameSession(this, request.gameSettings, request.sessionId)
+        launchSessionId = request.sessionId
+        startupTrace(launchSessionId, "GameActivity.onCreate")
+        session = GameSession(this, request.gameSettings, launchSessionId)
+        request.curtain?.let { appearance ->
+            val colors = if (appearance.darkTheme) DarkColorScheme else LightColorScheme
+            window.setBackgroundDrawable(ColorDrawable(colors.background.toArgb()))
+            launchCurtain = GameCurtainHost(
+                context = this,
+                sessionId = launchSessionId,
+                instanceId = request.instanceId,
+                appearance = appearance,
+                renderSurface = { if (::gameSurface.isInitialized) gameSurface else null },
+                onExit = ::cancelCurtainedLaunch,
+                onHidden = { releaseCurtain(restoreInput = true) },
+            )
+        }
         super.onCreate(savedInstanceState)
 
         // 配置窗口
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        }
         applyImmersiveWindow()
     }
 
@@ -84,7 +113,23 @@ class GameActivity : SDLActivity() {
         }
 
         val host = FrameLayout(this)
+        val content = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+                curtainBlocksInput || super.dispatchTouchEvent(event)
+
+            override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+                curtainBlocksInput || super.dispatchGenericMotionEvent(event)
+        }
+        gameContent = content
+        if (curtainBlocksInput) content.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        host.addView(content, FrameLayout.LayoutParams(-1, -1))
+        launchCurtain?.attach(host)
         super.setContentView(host)
+        if (curtainBlocksInput && Build.VERSION.SDK_INT >= 33) {
+            val callback = OnBackInvokedCallback { cancelCurtainedLaunch() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+            curtainBackCallback = callback
+        }
         overlayScope.launch {
             val runtimeSettings = try {
                 RuntimeGameSettings.data.first()
@@ -102,13 +147,23 @@ class GameActivity : SDLActivity() {
             )
             val overlayView = binding.attach(view, runtimeSettings)
             overlay = binding
-            host.addView(overlayView)
+            content.addView(overlayView, FrameLayout.LayoutParams(-1, -1))
             if (resumed) binding.startOverlayStatePolling()
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        launchCurtain?.onStart()
+    }
+
     override fun onPause() {
+        if (aborted) {
+            super.onPause()
+            return
+        }
         resumed = false
+        launchCurtain?.onPause()
         overlay?.pause()
         super.onPause()
     }
@@ -118,7 +173,14 @@ class GameActivity : SDLActivity() {
         if (aborted) return
         resumed = true
         applyImmersiveWindow()
+        if (curtainBlocksInput && ::gameSurface.isInitialized) gameSurface.setStartupInputBlocked(true)
+        launchCurtain?.onResume()
         overlay?.startOverlayStatePolling()
+    }
+
+    override fun onStop() {
+        launchCurtain?.onStop()
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -155,7 +217,7 @@ class GameActivity : SDLActivity() {
     }
 
     private fun showGameKeyboard() {
-        if (textInputActive) showTextInput(android.text.InputType.TYPE_CLASS_TEXT, 0, 0, 1, 1)
+        if (!curtainBlocksInput && textInputActive) showTextInput(android.text.InputType.TYPE_CLASS_TEXT, 0, 0, 1, 1)
     }
 
     override fun onUnhandledMessage(command: Int, data: Any?): Boolean {
@@ -173,9 +235,14 @@ class GameActivity : SDLActivity() {
 
     override fun loadLibraries() {
         if (aborted) return
-        session.prepareLaunch(launchRequest())
-        nativeSetenv("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight")
-        nativeSetenv("SDL_ENABLE_SCREEN_KEYBOARD", if (session.gameSettings.autoShowKeyboard) "1" else "0")
+        startupTrace(launchSessionId, "loadLibraries started")
+        try {
+            session.prepareLaunch(launchRequest())
+            nativeSetenv("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight")
+            nativeSetenv("SDL_ENABLE_SCREEN_KEYBOARD", if (session.gameSettings.autoShowKeyboard) "1" else "0")
+        } finally {
+            startupTrace(launchSessionId, "loadLibraries finished")
+        }
     }
 
     override fun createSDLSurface(context: Context): SDLSurface =
@@ -184,7 +251,11 @@ class GameActivity : SDLActivity() {
             TouchMouseConfig(),
             renderScale = session.gameSettings.effectiveRenderScale,
             awaitInitialInsets = session.gameSettings.sidePadding is SidePadding.Auto && !isInMultiWindowMode,
-        ).also { gameSurface = it }
+        ).also { surface ->
+            gameSurface = surface
+            if (curtainBlocksInput) surface.setStartupInputBlocked(true)
+            surface.onFirstRenderSurfaceRequest = { launchCurtain?.onRenderSurfaceRequested(it) }
+        }
 
     override fun main() = session.run {
         val request = launchRequest()
@@ -203,6 +274,8 @@ class GameActivity : SDLActivity() {
         }
         overlay?.pause()
         overlayScope.cancel()
+        releaseCurtain(restoreInput = false)
+        gameContent = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gameBackCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
             gameBackCallback = null
@@ -213,6 +286,36 @@ class GameActivity : SDLActivity() {
             if (::gameSurface.isInitialized) gameSurface.releaseGameLayer()
             // HotSpot and the driver hook cannot be restarted reliably in the same process.
             Process.killProcess(Process.myPid())
+        }
+    }
+
+    private fun cancelCurtainedLaunch() {
+        if (!curtainBlocksInput || isFinishing || isDestroyed) return
+        session.cancelStartup()
+        launchCurtain?.onPause()
+        startupTrace(launchSessionId, "startup cancelled by user")
+        finish()
+        if (Build.VERSION.SDK_INT < 34) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
+    private fun releaseCurtain(restoreInput: Boolean) {
+        val curtain = launchCurtain ?: return
+        launchCurtain = null
+        curtain.dispose()
+        if (Build.VERSION.SDK_INT >= 33) {
+            curtainBackCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        }
+        curtainBackCallback = null
+        gameContent?.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+        if (::gameSurface.isInitialized) {
+            gameSurface.onFirstRenderSurfaceRequest = null
+            if (restoreInput && !isFinishing && !isDestroyed && resumed) {
+                gameSurface.setStartupInputBlocked(false)
+                gameSurface.requestFocus()
+            }
         }
     }
 
@@ -236,6 +339,10 @@ class GameActivity : SDLActivity() {
 
     private fun sendBackAsEscape() {
         if (isFinishing || isDestroyed) return
+        if (curtainBlocksInput) {
+            cancelCurtainedLaunch()
+            return
+        }
         val ime = WindowInsets.Type.ime()
         if (window.decorView.rootWindowInsets?.isVisible(ime) == true) {
             window.insetsController?.hide(ime)
@@ -247,6 +354,12 @@ class GameActivity : SDLActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (curtainBlocksInput) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                cancelCurtainedLaunch()
+            }
+            return true
+        }
         if ((event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK)) &&
             event.keyCode != KeyEvent.KEYCODE_BACK
         ) {
@@ -274,6 +387,7 @@ class GameActivity : SDLActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (curtainBlocksInput) return true
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
             val activeAxis = GAMEPAD_DETECTION_AXES.any { axis ->
                 abs(event.getAxisValue(axis)) > 0.25f
@@ -287,6 +401,10 @@ class GameActivity : SDLActivity() {
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
+        if (curtainBlocksInput) {
+            cancelCurtainedLaunch()
+            return
+        }
         if (mLayout == null) super.onBackPressed() else sendBackAsEscape()
     }
 
@@ -308,8 +426,13 @@ class GameActivity : SDLActivity() {
         internal fun start(context: Context, request: GameRequest) {
             val intent = Intent(context, GameActivity::class.java)
                 .putExtra(EXTRA_REQUEST, request)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            val options = if (Build.VERSION.SDK_INT >= 33) {
+                ActivityOptions.makeBasic().setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR)
+                    .toBundle()
+            } else null
+            startupTrace(request.sessionId, "launcher startActivity")
+            context.startActivity(intent, options)
         }
 
         internal fun resumeRunning(context: Context) {

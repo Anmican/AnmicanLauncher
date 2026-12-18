@@ -42,6 +42,7 @@ internal class GameSession(
 
     private val outcomeStore by lazy { FileGameSessionOutcomeStore(gameSessionOutcomeFile(context)) }
     private val outcomeLock = Any()
+    private var cancelledByUser = false
     private lateinit var version: VersionJson
     private lateinit var instance: GameInstance
     private lateinit var jre: JreImage
@@ -58,8 +59,13 @@ internal class GameSession(
             version = instance.requireVersion()
             val components = request.components
             val packages = context.runtimeNativePackages()
-            natives = packages.loadSelected(components.nativePackageIds)
-            natives.all.forEach(packages::verifyForLaunch)
+            startupTrace(sessionId, "Native verification started")
+            try {
+                natives = packages.loadSelected(components.nativePackageIds)
+                natives.all.forEach(packages::verifyForLaunch)
+            } finally {
+                startupTrace(sessionId, "Native verification finished")
+            }
             jre = app.jreStorage.image(components.jreId)
             vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
             nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
@@ -153,8 +159,11 @@ internal class GameSession(
         if (::instance.isInitialized) GameOptions.readActionKeyBindings(instance.directory)
         else GameOptions.ActionKeyBindings()
 
+    fun cancelStartup() = recordOutcome(GameExitKind.USER_CANCELLED)
+
     private fun recordOutcome(kind: GameExitKind, exitCode: Int? = null, detail: String? = null) = synchronized(outcomeLock) {
-        if (sessionId.isEmpty()) return@synchronized
+        if (sessionId.isEmpty() || cancelledByUser) return@synchronized
+        if (kind == GameExitKind.USER_CANCELLED) cancelledByUser = true
         outcomeStore.write(
             GameSessionOutcome(
                 sessionId = sessionId,

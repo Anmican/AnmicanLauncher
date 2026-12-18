@@ -797,4 +797,5 @@
     <string name="landscape_close">退出编辑</string>
     <string name="landscape_save_failed">无法保存风景图。请选择可读取且不超过 128 MB 的图片，或重试。</string>
     <string name="landscape_image_unavailable">导入的图片不可用，已显示默认风景图。</string>
+    <string name="game_curtain_waiting">正在等待游戏画面。你可以继续等待，也可以取消启动。</string>
 </resources>

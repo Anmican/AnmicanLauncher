@@ -56,6 +56,14 @@ internal object LandscapeImages {
 
     fun cached(directory: Path): LandscapeImage? = cache.get(directory)
 
+    // The game process receives an already resolved private file reference and owns its decoded bitmap.
+    suspend fun loadCurtainImage(context: Context, id: String): LandscapeImage = withContext(Dispatchers.IO) {
+        val bitmap = imageFile(context, id)?.let { file ->
+            runCatching { decode(file) }.getOrNull()
+        }
+        if (bitmap != null) LandscapeImage.Custom(id, bitmap) else LandscapeImage.Unavailable(id)
+    }
+
     fun observe(context: Context, directory: Path) = flow<LandscapeImage> {
         InstanceSettings.get(directory).data
             .map { it.landscapeImageId }

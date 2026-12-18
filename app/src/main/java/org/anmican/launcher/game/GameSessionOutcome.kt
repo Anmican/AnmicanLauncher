@@ -16,6 +16,7 @@ import org.anmican.launcher.utils.writeAtomically
 @Serializable
 internal enum class GameExitKind {
     NORMAL,
+    USER_CANCELLED,
     NON_ZERO_EXIT,
     LAUNCH_ERROR,
 }

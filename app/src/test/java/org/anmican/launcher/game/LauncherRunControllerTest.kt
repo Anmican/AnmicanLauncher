@@ -153,6 +153,22 @@ class LauncherRunControllerTest : StringResourceTest() {
     }
 
     @Test
+    fun cancellingGameCurtainSuppressesHistoricalSignalError() {
+        val probe = FakeProbe()
+        val outcomes = FakeOutcomeStore()
+        val controller = LauncherRunController(
+            probe = probe, outcomes = outcomes, clock = { 1000L }, sessionIdFactory = { "cancelled" },
+        )
+        controller.beginLaunch("26.3", 100)
+        probe.pid = 4321
+        controller.markGameStarted()
+        outcomes.write(GameSessionOutcome("cancelled", 4321, GameExitKind.USER_CANCELLED))
+        probe.pid = null
+        probe.historical = ProcessExitClassification.Abnormal("signaled", "kill")
+        assertEquals(LauncherRunState.Idle, controller.syncWithGameProcess())
+    }
+
+    @Test
     fun nonZeroExitOutcomeShowsExitedAbnormallyUntilDismissed() {
         val probe = FakeProbe()
         val outcomes = FakeOutcomeStore()

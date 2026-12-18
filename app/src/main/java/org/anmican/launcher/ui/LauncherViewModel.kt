@@ -46,6 +46,7 @@ import org.anmican.launcher.components.vulkan.launchReadiness
 import org.anmican.launcher.game.GameActivity
 import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.game.launch.GameLaunchPreparation
+import org.anmican.launcher.game.launch.GameCurtainAppearance
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.sidePadding
@@ -89,7 +90,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private var selectedAccount: LauncherAccount? = null
     private val mutableLaunchPresentation = MutableStateFlow<LaunchPresentation?>(null)
     internal val launchPresentation = mutableLaunchPresentation.asStateFlow()
-    private data class CurtainReady(val sessionId: String, val owner: Any)
+    private data class CurtainReady(val sessionId: String, val owner: Any, val appearance: GameCurtainAppearance)
     private val curtainReady = MutableStateFlow<CurtainReady?>(null)
 
     private val instanceRequirements = MutableStateFlow<InstanceRequirementsState>(InstanceRequirementsState.None)
@@ -477,7 +478,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         ready = checkNotNull(curtainReady.first { it?.sessionId == sessionId })
                         currentCoroutineContext().ensureActive()
                     } while (curtainReady.value !== ready)
-                    GameActivity.start(getApplication<Application>(), request)
+                    GameActivity.start(getApplication<Application>(), request.copy(curtain = ready.appearance))
                     gameRun.markGameStarted()
                 }
             } catch (cancelled: CancellationException) {
@@ -501,10 +502,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private fun prepareResources(instance: InstalledInstance) =
         operations.verifyResources(instance, anmican.backgroundScope) { launchPreparation.verifyResources(instance) }
 
-    internal fun reportCurtainReady(sessionId: String, owner: Any) {
+    internal fun reportCurtainReady(sessionId: String, owner: Any, appearance: GameCurtainAppearance) {
         if (mutableLaunchPresentation.value?.sessionId == sessionId &&
             gameRun.state.value is LauncherRunState.Preparing
-        ) curtainReady.value = CurtainReady(sessionId, owner)
+        ) curtainReady.value = CurtainReady(sessionId, owner, appearance)
     }
 
     internal fun clearCurtainReady(owner: Any) {

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.verticalScroll
 import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -72,7 +74,9 @@ import kotlinx.coroutines.launch
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.game.LauncherRunState
+import org.anmican.launcher.game.launch.GameCurtainAppearance
 import org.anmican.launcher.settings.Settings
+import org.anmican.launcher.settings.LandscapeImage
 import org.anmican.launcher.ui.landscape.LandscapeEditor
 import org.anmican.launcher.ui.landscape.LocalOpenLandscapeEditor
 import org.anmican.launcher.ui.landscape.LocalSelectedLandscape
@@ -217,6 +221,8 @@ class MainActivity : ComponentActivity() {
                     selectedInstance?.directory,
                     rememberLandscapeImage(selectedInstance?.directory),
                 )
+                val curtainImage by rememberUpdatedState(selectedLandscape.image)
+                val curtainDarkTheme by rememberUpdatedState(isSystemInDarkTheme())
                 val editStatus by launcherVm.landscapeEditStatus.collectAsState()
                 val skeletonPulse = rememberSkeletonPulse()
                 var lastCurtainRunState by remember { mutableStateOf<LauncherRunState?>(null) }
@@ -253,11 +259,21 @@ class MainActivity : ComponentActivity() {
                                 try {
                                     snapshotFlow {
                                         sceneTransition.currentState == LauncherScene.LaunchCurtain &&
-                                            !sceneTransition.isRunning && !sharedScope.isTransitionActive
+                                            !sceneTransition.isRunning && !sharedScope.isTransitionActive &&
+                                            !curtainImage.loading
                                     }.first { it }
                                     withFrameNanos { }
                                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                                        launcherVm.reportCurtainReady(launch.sessionId, this@MainActivity)
+                                        launcherVm.reportCurtainReady(
+                                            launch.sessionId, this@MainActivity,
+                                            GameCurtainAppearance(
+                                                launch.instance.minecraftVersion,
+                                                launch.instance.loaderName,
+                                                launch.instance.loaderVersion,
+                                                (curtainImage as? LandscapeImage.Custom)?.id,
+                                                curtainDarkTheme,
+                                            ),
+                                        )
                                     }
                                     awaitCancellation()
                                 } finally {

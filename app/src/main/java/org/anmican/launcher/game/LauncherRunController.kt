@@ -316,7 +316,7 @@ internal class LauncherRunController(
         val outcome = outcomes.consume(sessionId, pid)
         if (outcome != null) {
             return when (outcome.kind) {
-                GameExitKind.NORMAL -> LauncherRunState.Idle
+                GameExitKind.NORMAL, GameExitKind.USER_CANCELLED -> LauncherRunState.Idle
                 GameExitKind.NON_ZERO_EXIT -> LauncherRunState.ExitedAbnormally(
                     instanceId = instanceId,
                     summary = appString(R.string.game_exit_code, outcome.exitCode ?: -1),
