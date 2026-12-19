@@ -1,19 +1,16 @@
 package org.anmican.launcher.game
 
 import android.view.KeyEvent
-import kotlinx.coroutines.runBlocking
 import org.anmican.launcher.version.GameOptions
 import org.anmican.overlay.input.MouseButton
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SdlOverlayInputBridgeTest {
-    @Test fun routesHotbarCustomBindingsMouseHoldsSendTextAndReleaseAll() = runBlocking {
+    @Test fun routesHotbarCustomBindingsMouseHoldsAndReleaseAll() {
         val keyEvents = mutableListOf<Pair<String, Int>>()
         val mouseEvents = mutableListOf<Pair<MouseButton, Boolean>>()
         val movedCursors = mutableListOf<Pair<Float, Float>>()
-        val committedTexts = mutableListOf<String>()
-        var textActive = false
         var inGameplay = true
 
         val customBindings = GameOptions.ActionKeyBindings(
@@ -31,11 +28,8 @@ class SdlOverlayInputBridgeTest {
             ),
             mouseButtonHandler = { button, pressed -> mouseEvents += button to pressed },
             mouseCursorMover = { x, y -> movedCursors += x to y },
-            textCommitter = { text -> committedTexts += text },
-            isTextInputActive = { textActive },
             isInGameplay = { inGameplay },
             actionKeyBindingsProvider = { customBindings },
-            coroutineScope = this,
             onKeyboardToggle = {},
         )
 
@@ -76,24 +70,14 @@ class SdlOverlayInputBridgeTest {
         mouseEvents.clear()
 
         // Multi-source mouse button hold + releaseAll cleanup
-        bridge.onMouseButtonChanged(MouseButton.LEFT, pressed = true, sourceId = "btn:a")
-        bridge.onMouseButtonChanged(MouseButton.LEFT, pressed = true, sourceId = "btn:b")
-        bridge.onKeyChanged("LSHIFT", pressed = true, sourceId = "btn:sneak")
+        bridge.onMouseButtonChanged(MouseButton.LEFT, pressed = true, sourceId = "acl:btn:0")
+        bridge.onMouseButtonChanged(MouseButton.LEFT, pressed = true, sourceId = "acl:btn:1")
+        bridge.onKeyChanged("LSHIFT", pressed = true, sourceId = "acl:btn:2")
         assertEquals(listOf(MouseButton.LEFT to true), mouseEvents)
         assertEquals(listOf("down" to KeyEvent.KEYCODE_SHIFT_LEFT), keyEvents)
 
-        bridge.onMouseButtonChanged(MouseButton.LEFT, pressed = false, sourceId = "btn:a")
+        bridge.onMouseButtonChanged(MouseButton.LEFT, pressed = false, sourceId = "acl:btn:0")
         assertEquals(listOf(MouseButton.LEFT to true), mouseEvents)
-
-        // Direct send_text when text input already active
-        textActive = true
-        keyEvents.clear()
-        bridge.onSendText("/time set day")
-        assertEquals(listOf("/time set day"), committedTexts)
-        assertEquals(
-            listOf("down" to KeyEvent.KEYCODE_ENTER, "up" to KeyEvent.KEYCODE_ENTER),
-            keyEvents,
-        )
 
         keyEvents.clear()
         mouseEvents.clear()

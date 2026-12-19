@@ -6,10 +6,17 @@
 
 package org.anmican.overlay.math
 
-import org.anmican.overlay.model.ButtonPosition
-import org.anmican.overlay.model.ButtonSize
-import org.anmican.overlay.model.JoystickData
 import kotlin.math.roundToInt
+import org.anmican.overlay.model.AclRelativeAxis
+import org.anmican.overlay.model.AclSize
+import org.anmican.overlay.model.AclWidgetLayout
+
+data class ReferenceRectF(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+)
 
 data class WidgetBoundsPx(
     val left: Int,
@@ -18,65 +25,45 @@ data class WidgetBoundsPx(
     val height: Int,
 )
 
+/**
+ * ACL 1.0 Section 4.3 & Section 6.2 size and position math.
+ */
 object LayoutPlacementMath {
-    private const val POSITION_SCALE = 10000f
-    private const val PERCENTAGE_SCALE = 10000f
-    private const val MIN_JOYSTICK_DP = 20f
+    fun resolveDimensionPx(
+        size: AclSize,
+        refWidth: Float,
+        refHeight: Float,
+        maxAvailable: Float,
+        density: Float,
+        wrapPx: Int,
+    ): Int {
+        val raw = when (size) {
+            is AclSize.Dp -> size.value * density
+            AclSize.Wrap -> wrapPx.toFloat()
+            is AclSize.Relative -> {
+                val base = if (size.relativeTo == AclRelativeAxis.WIDTH) refWidth else refHeight
+                base * size.value
+            }
+        }
+        val clamped = raw.coerceIn(0f, maxAvailable.coerceAtLeast(0f))
+        return clamped.roundToInt()
+    }
 
-    fun resolveSizePx(
-        size: ButtonSize,
-        containerW: Int,
-        containerH: Int,
+    fun resolveBounds(
+        layout: AclWidgetLayout,
+        reference: ReferenceRectF,
         density: Float,
         wrapW: Int,
         wrapH: Int,
-    ): Pair<Int, Int> {
-        return when (size.type) {
-            ButtonSize.Type.DP -> {
-                val w = (size.widthDp.coerceAtLeast(1f) * density).roundToInt().coerceAtLeast(1)
-                val h = (size.heightDp.coerceAtLeast(1f) * density).roundToInt().coerceAtLeast(1)
-                w to h
-            }
-            ButtonSize.Type.PERCENTAGE -> {
-                val refW = if (size.widthReference == ButtonSize.Reference.SCREEN_WIDTH) containerW else containerH
-                val refH = if (size.heightReference == ButtonSize.Reference.SCREEN_WIDTH) containerW else containerH
-                val w = (refW.coerceAtLeast(1) * (size.widthPercentage.coerceIn(100, 10000) / PERCENTAGE_SCALE))
-                    .roundToInt().coerceAtLeast(1)
-                val h = (refH.coerceAtLeast(1) * (size.heightPercentage.coerceIn(100, 10000) / PERCENTAGE_SCALE))
-                    .roundToInt().coerceAtLeast(1)
-                w to h
-            }
-            ButtonSize.Type.WRAP_CONTENT -> wrapW.coerceAtLeast(1) to wrapH.coerceAtLeast(1)
-        }
-    }
-
-    fun resolveJoystickDiameterPx(
-        data: JoystickData,
-        containerH: Int,
-        density: Float,
-    ): Int {
-        return when (data.sizeType) {
-            ButtonSize.Type.PERCENTAGE -> {
-                val ratio = data.sizePercentage.coerceIn(100, 10000) / PERCENTAGE_SCALE
-                (containerH.coerceAtLeast(1) * ratio).roundToInt().coerceAtLeast(1)
-            }
-            ButtonSize.Type.DP, ButtonSize.Type.WRAP_CONTENT -> {
-                (data.sizeDp.coerceAtLeast(MIN_JOYSTICK_DP) * density).roundToInt().coerceAtLeast(1)
-            }
-        }
-    }
-
-    fun resolvePositionPx(
-        position: ButtonPosition,
-        containerW: Int,
-        containerH: Int,
-        widgetW: Int,
-        widgetH: Int,
-    ): Pair<Int, Int> {
-        val maxX = (containerW - widgetW).coerceAtLeast(0)
-        val maxY = (containerH - widgetH).coerceAtLeast(0)
-        val xRatio = position.x.coerceIn(0, 10000) / POSITION_SCALE
-        val yRatio = position.y.coerceIn(0, 10000) / POSITION_SCALE
-        return (maxX * xRatio).roundToInt() to (maxY * yRatio).roundToInt()
+    ): WidgetBoundsPx {
+        val refW = reference.width.coerceAtLeast(0f)
+        val refH = reference.height.coerceAtLeast(0f)
+        val w = resolveDimensionPx(layout.width, refW, refH, refW, density, wrapW)
+        val h = resolveDimensionPx(layout.height, refW, refH, refH, density, wrapH)
+        val x = layout.x.coerceIn(0f, 1f)
+        val y = layout.y.coerceIn(0f, 1f)
+        val left = (reference.left + (refW - w) * x).roundToInt()
+        val top = (reference.top + (refH - h) * y).roundToInt()
+        return WidgetBoundsPx(left = left, top = top, width = w, height = h)
     }
 }

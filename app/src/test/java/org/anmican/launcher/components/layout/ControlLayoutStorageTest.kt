@@ -8,13 +8,15 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import org.anmican.launcher.StringResourceTest
-import org.anmican.overlay.model.ControlLayoutSerializer
-import org.anmican.overlay.model.DefaultOverlayLayout
+import org.anmican.overlay.io.DEFAULT_CONTROL_LAYOUT_ASSET_DIR
+import org.anmican.overlay.io.DirectoryControlPackSource
+import org.anmican.overlay.model.AclAction
+import org.anmican.overlay.model.AclLayoutSerializer
+import org.anmican.overlay.model.ResolvedAclWidget
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,18 +27,38 @@ class ControlLayoutStorageTest : StringResourceTest() {
     @get:Rule
     val tempDir = TemporaryFolder()
 
-    @Test fun emptyDirectoryReturnsBuiltInWithSvgIconsAndExportsBuiltInZip() {
-        val storage = ControlLayoutStorage(tempDir.newFolder())
+    private fun builtInPackSource(): DirectoryControlPackSource {
+        val assetDir = listOf(
+            File("../lib-overlay/src/main/assets/$DEFAULT_CONTROL_LAYOUT_ASSET_DIR"),
+            File("lib-overlay/src/main/assets/$DEFAULT_CONTROL_LAYOUT_ASSET_DIR"),
+        ).first { it.isDirectory }
+        return DirectoryControlPackSource(assetDir)
+    }
+
+    private fun builtInLayoutBytes(): ByteArray =
+        builtInPackSource().open("layout.json")!!.use { it.readBytes() }
+
+    private fun builtInSvgBytes(path: String): ByteArray =
+        builtInPackSource().open(path)!!.use { it.readBytes() }
+
+    private fun createStorage(rootDir: File = tempDir.newFolder()): ControlLayoutStorage =
+        ControlLayoutStorage(rootDir, builtInPackSource())
+
+    @Test fun emptyDirectoryReturnsBuiltInFromAssetSourceAndExportsExactZip() {
+        val builtInSource = builtInPackSource()
+        val expectedLayout = AclLayoutSerializer.decode(builtInLayoutBytes().toString(Charsets.UTF_8))
+        val storage = createStorage()
         val items = storage.listAll(Locale.SIMPLIFIED_CHINESE)
         assertEquals(1, items.size)
         assertTrue(items[0].builtIn)
         assertEquals(BUILTIN_LAYOUT_ID, items[0].id)
-        assertEquals(2, items[0].resourceFileCount)
+        assertEquals(3, items[0].resourceFileCount)
 
         val resolved = storage.loadResolved(null)
         assertTrue(resolved.builtIn)
-        assertNull(resolved.directory)
-        assertEquals(DefaultOverlayLayout.create(), resolved.layout)
+        assertEquals(BUILTIN_LAYOUT_ID, resolved.id)
+        assertEquals(expectedLayout, resolved.layout)
+        assertEquals(builtInSource.listFiles(), resolved.source.listFiles())
 
         val spec = storage.inspectExport(BUILTIN_LAYOUT_ID)
         assertEquals(ExportFormat.ZIP, spec.format)
@@ -44,49 +66,36 @@ class ControlLayoutStorageTest : StringResourceTest() {
         val out = ByteArrayOutputStream()
         storage.exportTo(BUILTIN_LAYOUT_ID, out)
         val entries = unzipBytes(out.toByteArray())
-        assertTrue(entries.containsKey("layout.json"))
-        assertTrue(entries.containsKey("icons/jump.svg"))
-        assertTrue(entries.containsKey("icons/sneak.svg"))
+        assertEquals(
+            setOf("layout.json", "assets/attack.svg", "assets/jump.svg", "assets/sneak.svg"),
+            entries.keys,
+        )
+        assertArrayEquals(builtInLayoutBytes(), entries["layout.json"])
+        assertArrayEquals(builtInSvgBytes("assets/attack.svg"), entries["assets/attack.svg"])
+        assertArrayEquals(builtInSvgBytes("assets/jump.svg"), entries["assets/jump.svg"])
+        assertArrayEquals(builtInSvgBytes("assets/sneak.svg"), entries["assets/sneak.svg"])
     }
 
-    @Test fun importsSingleJsonVerbatimAndExportsSameExactBytes() {
+    @Test fun importsSingleAclJsonVerbatimAndExportsSameExactBytes() {
         val dir = tempDir.newFolder()
-        val storage = ControlLayoutStorage(dir)
+        val storage = createStorage(dir)
         val raw = """
             {
+              "formatVersion": 1,
               "info": {
-                "name": { "default": "Raw Zalith", "matchQueue": [{ "language_tag": "zh", "value": "原始布局" }] },
-                "author": { "default": "Player", "matchQueue": [] },
-                "description": { "default": "Keep exact bytes", "matchQueue": [] },
-                "versionCode": 1,
-                "versionName": "1.0"
+                "name": { "en": "Raw ACL", "zh-CN": "原始布局" },
+                "author": "Player",
+                "description": "Keep exact bytes",
+                "version": "1.0"
               },
-              "layers": [
+              "widgets": [
                 {
-                  "name": "main",
-                  "uuid": "l1",
-                  "hide": false,
-                  "visibilityType": "in_game",
-                  "normalButtons": [
-                    {
-                      "text": { "default": "Jump", "matchQueue": [] },
-                      "uuid": "b1",
-                      "position": { "x": 9000, "y": 8000 },
-                      "buttonSize": { "type": "dp", "widthDp": 50.0, "heightDp": 50.0 },
-                      "visibilityType": "always",
-                      "clickEvents": [{ "type": "key", "key": "GLFW_KEY_SPACE" }],
-                      "isSwipple": false,
-                      "isPenetrable": false,
-                      "isToggleable": false
-                    }
-                  ],
-                  "textBoxes": [],
-                  "joystickButtons": []
+                  "type": "button",
+                  "layout": { "space": "game", "x": 0.9, "y": 0.8, "width": 50, "height": 50 },
+                  "appearance": { "text": "Jump" },
+                  "action": { "key": "SPACE" }
                 }
-              ],
-              "styles": [],
-              "joystickStyles": [],
-              "editorVersion": 12
+              ]
             }
         """.trimIndent()
         val rawBytes = raw.toByteArray(Charsets.UTF_8)
@@ -100,8 +109,10 @@ class ControlLayoutStorageTest : StringResourceTest() {
 
         val resolved = storage.loadResolved(imported.id)
         assertFalse(resolved.builtIn)
-        assertEquals(File(dir, "原始布局"), resolved.directory)
-        assertEquals("GLFW_KEY_SPACE", resolved.layout.layers.single().normalButtons.single().clickEvents.single().key)
+        assertEquals(imported.id, resolved.id)
+        assertEquals(File(dir, "原始布局"), (resolved.source as DirectoryControlPackSource).rootDir)
+        val button = resolved.layout.resolveWidgets().single() as ResolvedAclWidget.Button
+        assertEquals(AclAction.Input("SPACE"), button.action)
 
         val exportSpec = storage.inspectExport(imported.id)
         assertEquals(ExportFormat.JSON, exportSpec.format)
@@ -112,29 +123,28 @@ class ControlLayoutStorageTest : StringResourceTest() {
         assertArrayEquals(rawBytes, exportedOut.toByteArray())
     }
 
-    @Test fun importsWrappedZipPackagePreservesAllFilesAndExportsZip() {
+    @Test fun importsWrappedAclZipPackagePreservesAllFilesAndExportsZip() {
         val dir = tempDir.newFolder()
-        val storage = ControlLayoutStorage(dir)
-        val layoutBytes = ControlLayoutSerializer.encode(DefaultOverlayLayout.create()).toByteArray(Charsets.UTF_8)
-        val pngStub = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-        val svgStub = DefaultOverlayLayout.DEFAULT_SVG_ICONS.getValue(DefaultOverlayLayout.ICON_JUMP_PATH).toByteArray(Charsets.UTF_8)
+        val storage = createStorage(dir)
+        val layoutBytes = builtInLayoutBytes()
+        val svgBytes = builtInSvgBytes("assets/jump.svg")
 
         val zipBytes = createZip(
             mapOf(
                 "MyPack/layout.json" to layoutBytes,
-                "MyPack/icons/jump.svg" to svgStub,
-                "MyPack/icons/badge.png" to pngStub,
+                "MyPack/assets/jump.svg" to svgBytes,
             ),
         )
 
         val imported = storage.importPackage(zipBytes, locale = Locale.ENGLISH)
         assertTrue(imported.valid)
         assertEquals("Bedrock Minimal", imported.id)
-        assertEquals(2, imported.resourceFileCount)
+        assertEquals(1, imported.resourceFileCount)
 
         val resolved = storage.loadResolved(imported.id)
-        assertEquals(File(dir, "Bedrock Minimal"), resolved.directory)
-        assertArrayEquals(pngStub, File(resolved.directory, "icons/badge.png").readBytes())
+        val importedDir = (resolved.source as DirectoryControlPackSource).rootDir
+        assertEquals(File(dir, "Bedrock Minimal"), importedDir)
+        assertArrayEquals(svgBytes, File(importedDir, "assets/jump.svg").readBytes())
 
         val spec = storage.inspectExport(imported.id)
         assertEquals(ExportFormat.ZIP, spec.format)
@@ -143,38 +153,38 @@ class ControlLayoutStorageTest : StringResourceTest() {
         val exportedOut = ByteArrayOutputStream()
         storage.exportTo(imported.id, exportedOut)
         val exportedEntries = unzipBytes(exportedOut.toByteArray())
-        assertEquals(setOf("layout.json", "icons/jump.svg", "icons/badge.png"), exportedEntries.keys)
+        assertEquals(setOf("layout.json", "assets/jump.svg"), exportedEntries.keys)
         assertArrayEquals(layoutBytes, exportedEntries["layout.json"])
-        assertArrayEquals(pngStub, exportedEntries["icons/badge.png"])
+        assertArrayEquals(svgBytes, exportedEntries["assets/jump.svg"])
     }
 
-    @Test fun rejectsZipSlipMissingJsonAndUnsupportedVersion() {
-        val storage = ControlLayoutStorage(tempDir.newFolder())
+    @Test fun rejectsZipSlipMissingJsonAndLegacyV12Layout() {
+        val storage = createStorage()
 
         val slipZip = createZip(
             mapOf(
-                "layout.json" to ControlLayoutSerializer.encode(DefaultOverlayLayout.create()).toByteArray(),
-                "../evil.png" to byteArrayOf(1, 2, 3),
+                "layout.json" to builtInLayoutBytes(),
+                "../evil.svg" to byteArrayOf(1, 2, 3),
             ),
         )
         assertThrows(IllegalArgumentException::class.java) {
             storage.importPackage(slipZip)
         }
 
-        val noJsonZip = createZip(mapOf("icons/jump.svg" to "<svg/>".toByteArray()))
+        val noJsonZip = createZip(mapOf("assets/jump.svg" to "<svg/>".toByteArray()))
         assertThrows(IllegalArgumentException::class.java) {
             storage.importPackage(noJsonZip)
         }
 
         assertThrows(IllegalArgumentException::class.java) {
-            storage.importPackage("""{"info":{"name":{"default":"Old"}},"layers":[],"editorVersion":11}""".toByteArray())
+            storage.importPackage("""{"info":{"name":{"default":"Old"}},"layers":[],"editorVersion":12}""".toByteArray())
         }
     }
 
     @Test fun renamesDirectoryWithoutModifyingJsonAndDeletesCleanly() {
         val dir = tempDir.newFolder()
-        val storage = ControlLayoutStorage(dir)
-        val originalRaw = ControlLayoutSerializer.encode(DefaultOverlayLayout.create()).toByteArray(Charsets.UTF_8)
+        val storage = createStorage(dir)
+        val originalRaw = builtInLayoutBytes()
         val imported = storage.importPackage(originalRaw, locale = Locale.ENGLISH)
 
         val renamed = storage.rename(imported.id, "自定义展示名")
@@ -195,7 +205,8 @@ class ControlLayoutStorageTest : StringResourceTest() {
         val dir = tempDir.newFolder()
         val brokenDir = File(dir, "broken-pack").apply { mkdirs() }
         File(brokenDir, "layout.json").writeText("{bad json", Charsets.UTF_8)
-        val storage = ControlLayoutStorage(dir)
+        val storage = createStorage(dir)
+        val expectedLayout = AclLayoutSerializer.decode(builtInLayoutBytes().toString(Charsets.UTF_8))
 
         val all = storage.listAll()
         assertEquals(2, all.size)
@@ -205,8 +216,8 @@ class ControlLayoutStorageTest : StringResourceTest() {
 
         val fallback = storage.loadResolved("broken-pack")
         assertTrue(fallback.builtIn)
-        assertNull(fallback.directory)
-        assertEquals(DefaultOverlayLayout.create(), fallback.layout)
+        assertEquals(BUILTIN_LAYOUT_ID, fallback.id)
+        assertEquals(expectedLayout, fallback.layout)
     }
 
     private fun createZip(entries: Map<String, ByteArray>): ByteArray {

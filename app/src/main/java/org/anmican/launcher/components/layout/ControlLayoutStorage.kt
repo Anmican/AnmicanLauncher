@@ -7,7 +7,6 @@
 package org.anmican.launcher.components.layout
 
 import android.content.Context
-import android.content.res.AssetManager
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -28,10 +27,16 @@ import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.common.storage.deleteTree
 import org.anmican.launcher.components.common.storage.withStagingDirectory
+import org.anmican.overlay.io.AssetControlPackSource
+import org.anmican.overlay.io.ControlPackSource
+import org.anmican.overlay.io.DEFAULT_CONTROL_LAYOUT_ASSET_DIR
+import org.anmican.overlay.io.DirectoryControlPackSource
 import org.anmican.overlay.io.LayoutResourcePath
-import org.anmican.overlay.model.ControlLayout
-import org.anmican.overlay.model.ControlLayoutSerializer
-import org.anmican.overlay.model.DefaultOverlayLayout
+import org.anmican.overlay.model.AclControlLayout
+import org.anmican.overlay.model.AclLayoutInfo
+import org.anmican.overlay.model.AclLayoutSerializer
+import org.anmican.overlay.model.AclParseException
+import org.anmican.overlay.model.AclText
 
 internal const val BUILTIN_LAYOUT_ID = "builtin-default"
 internal const val MAX_JSON_BYTES = 4 * 1024 * 1024
@@ -51,8 +56,9 @@ internal data class ExportSpec(
 )
 
 internal data class ResolvedControlLayout(
-    val layout: ControlLayout,
-    val directory: File?,
+    val id: String,
+    val layout: AclControlLayout,
+    val source: ControlPackSource,
     val builtIn: Boolean,
 )
 
@@ -63,10 +69,6 @@ internal data class StoredControlLayout(
     val author: String,
     val versionName: String,
     val description: String,
-    val layerCount: Int,
-    val buttonCount: Int,
-    val textBoxCount: Int,
-    val joystickCount: Int,
     val resourceFileCount: Int = 0,
     val builtIn: Boolean = false,
     val valid: Boolean = true,
@@ -75,29 +77,29 @@ internal data class StoredControlLayout(
 
 internal class ControlLayoutStorage(
     private val rootDir: File,
-    private val assetManager: AssetManager? = null,
+    private val builtInSource: ControlPackSource,
 ) {
     fun listAll(locale: Locale = Locale.getDefault()): List<StoredControlLayout> {
-        val result = mutableListOf(buildBuiltInEntry(locale))
-        if (!Files.isDirectory(rootDir.toPath(), LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(
-                rootDir.toPath()
-            )
-        ) {
+        val result = mutableListOf(
+            inspectSource(BUILTIN_LAYOUT_ID, builtInSource, builtIn = true, locale = locale),
+        )
+        val rootPath = rootDir.toPath()
+        if (!Files.isDirectory(rootPath, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(rootPath)) {
             return result
         }
 
         val dirs = rootDir.listFiles { file ->
             val p = file.toPath()
             Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) &&
-                    !Files.isSymbolicLink(p) &&
-                    !file.name.startsWith('.') &&
-                    file.name != BUILTIN_LAYOUT_ID
+                !Files.isSymbolicLink(p) &&
+                !file.name.startsWith('.') &&
+                file.name != BUILTIN_LAYOUT_ID
         }?.sortedWith(
             compareByDescending<File> { it.lastModified() }.thenBy { it.name },
         ) ?: emptyList()
 
         for (dir in dirs) {
-            result += inspectDirectory(dir, locale)
+            result += inspectSource(dir.name, DirectoryControlPackSource(dir), builtIn = false, locale = locale)
         }
         return result
     }
@@ -107,31 +109,31 @@ internal class ControlLayoutStorage(
         suggestedName: String? = null,
         locale: Locale = Locale.getDefault(),
     ): StoredControlLayout {
-        val (layout, files) = if (isZipArchive(rawBytes)) readZip(rawBytes)
-            else readJson(rawBytes) to mapOf(listOf("layout.json") to rawBytes)
+        val [layout, files] = if (isZipArchive(rawBytes)) readZip(rawBytes)
+        else readJson(rawBytes) to mapOf(listOf("layout.json") to rawBytes)
         val folderName = pickUniqueFolderName(layout.info.name.resolve(locale), suggestedName)
         ensureRootDir()
         val target = File(rootDir, folderName)
         withStagingDirectory(rootDir.toPath()) { staging ->
-            for ((segments, content) in files) {
+            for ([segments, content] in files) {
                 val file = segments.fold(staging) { path, segment -> path.resolve(segment) }
                 Files.createDirectories(file.parent)
                 Files.write(file, content)
             }
             moveDirectory(staging, target.toPath())
         }
-        return inspectDirectory(target, locale)
+        return inspectSource(target.name, DirectoryControlPackSource(target), builtIn = false, locale = locale)
     }
 
-    fun inspectPackage(rawBytes: ByteArray): ControlLayout =
+    fun inspectPackage(rawBytes: ByteArray): AclControlLayout =
         if (isZipArchive(rawBytes)) readZip(rawBytes).first else readJson(rawBytes)
 
-    private fun readJson(rawBytes: ByteArray): ControlLayout {
+    private fun readJson(rawBytes: ByteArray): AclControlLayout {
         if (rawBytes.size > MAX_JSON_BYTES) throw InvalidInput(R.string.json_exceeds_4_mib)
         return decodeLayoutOrThrow(rawBytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
     }
 
-    private fun readZip(rawBytes: ByteArray): Pair<ControlLayout, Map<List<String>, ByteArray>> {
+    private fun readZip(rawBytes: ByteArray): Pair<AclControlLayout, Map<List<String>, ByteArray>> {
         if (rawBytes.size > MAX_ZIP_BYTES) throw InvalidInput(R.string.zip_exceeds_16_mib)
         val rawEntries = LinkedHashMap<List<String>, ByteArray>()
         var totalUncompressed = 0L
@@ -141,25 +143,29 @@ internal class ControlLayoutStorage(
             val buffer = ByteArray(8192)
             while (true) {
                 val entry: ZipEntry = zis.nextEntry ?: break
-                if (++entryCount > MAX_ZIP_ENTRIES)
+                if (++entryCount > MAX_ZIP_ENTRIES) {
                     throw InvalidInput(R.string.archive_exceeds_entries, MAX_ZIP_ENTRIES)
+                }
                 val rawEntryName = entry.name
-                val segments = if (entry.isDirectory) null else
+                val segments = if (entry.isDirectory) null else {
                     LayoutResourcePath.normalizeRelativePath(rawEntryName)
                         ?: throw InvalidInput(R.string.invalid_archive_path, rawEntryName)
+                }
                 val out = if (segments != null && !isIgnoredArchiveMetadata(segments)) ByteArrayOutputStream() else null
                 while (true) {
                     val read = zis.read(buffer)
                     if (read < 0) break
                     totalUncompressed += read
-                    if (totalUncompressed > MAX_UNZIPPED_BYTES)
+                    if (totalUncompressed > MAX_UNZIPPED_BYTES) {
                         throw InvalidInput(R.string.unpacked_size_exceeds_32_mib)
+                    }
                     out?.write(buffer, 0, read)
                 }
                 zis.closeEntry()
                 if (segments != null && out != null) {
-                    if (rawEntries.containsKey(segments))
+                    if (rawEntries.containsKey(segments)) {
                         throw InvalidInput(R.string.duplicate_archive_path, rawEntryName)
+                    }
                     rawEntries[segments] = out.toByteArray()
                 }
             }
@@ -170,8 +176,9 @@ internal class ControlLayoutStorage(
         val mainEntry = findRootMainJsonEntry(unwrapped.keys)
             ?: throw InvalidInput(R.string.layout_root_invalid)
         val mainBytes = unwrapped.getValue(mainEntry)
-        if (mainBytes.size > MAX_JSON_BYTES)
+        if (mainBytes.size > MAX_JSON_BYTES) {
             throw InvalidInput(R.string.main_layout_json_exceeds_4_mib)
+        }
         return readJson(mainBytes) to unwrapped
     }
 
@@ -184,20 +191,19 @@ internal class ControlLayoutStorage(
         val sanitized = sanitizeFolderName(newName)
             ?: throw InvalidInput(R.string.empty_or_invalid_layout_name)
         if (sanitized == id) {
-            return inspectDirectory(currentDir, locale)
+            return inspectSource(currentDir.name, DirectoryControlPackSource(currentDir), builtIn = false, locale = locale)
         }
         val targetDir = File(rootDir, sanitized)
         require(!Files.exists(targetDir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             appString(R.string.layout_already_exists, sanitized)
         }
         moveDirectory(currentDir.toPath(), targetDir.toPath())
-        return inspectDirectory(targetDir, locale)
+        return inspectSource(targetDir.name, DirectoryControlPackSource(targetDir), builtIn = false, locale = locale)
     }
 
     fun delete(id: String): Boolean {
         if (!isValidImportedId(id)) return false
-        val dir = File(rootDir, id)
-        val path = dir.toPath()
+        val path = File(rootDir, id).toPath()
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
             return false
         }
@@ -205,55 +211,49 @@ internal class ControlLayoutStorage(
     }
 
     fun inspectExport(id: String, locale: Locale = Locale.getDefault()): ExportSpec {
-        if (id == BUILTIN_LAYOUT_ID) {
-            val baseName =
-                sanitizeFolderName(buildBuiltInEntry(locale).displayName) ?: "Bedrock_Minimal"
-            return ExportSpec(
-                format = ExportFormat.ZIP,
-                suggestedFileName = "$baseName.zip",
-                mimeType = "application/zip",
-            )
+        val source = sourceForId(id)
+        val files = source.listFiles()
+        val mainJson = findRootMainJsonPath(files)
+            ?: throw InvalidInput(R.string.no_valid_json_in_layout_directory)
+        val baseName = if (id == BUILTIN_LAYOUT_ID) {
+            val builtInName = inspectSource(BUILTIN_LAYOUT_ID, source, builtIn = true, locale = locale).displayName
+            sanitizeFolderName(builtInName) ?: "Bedrock_Minimal"
+        } else {
+            id
         }
-        val dir = requireImportedDir(id)
-        val (mainJson, files) = collectDirectoryFilesNoFollow(dir)
-        if (mainJson == null) throw InvalidInput(R.string.no_valid_json_in_layout_directory)
-        val isSingleJsonOnly = files.size == 1 && files[0].second.toPath() == mainJson.toPath()
+        val isSingleJsonOnly = files.size == 1 && files[0] == mainJson
         return if (isSingleJsonOnly) {
             ExportSpec(
                 format = ExportFormat.JSON,
-                suggestedFileName = "$id.json",
+                suggestedFileName = "$baseName.json",
                 mimeType = "application/json",
             )
         } else {
             ExportSpec(
                 format = ExportFormat.ZIP,
-                suggestedFileName = "$id.zip",
+                suggestedFileName = "$baseName.zip",
                 mimeType = "application/zip",
             )
         }
     }
 
     fun exportTo(id: String, output: OutputStream) {
-        if (id == BUILTIN_LAYOUT_ID) {
-            exportBuiltInZip(output)
-            return
-        }
-        val dir = requireImportedDir(id)
-        val (mainJson, files) = collectDirectoryFilesNoFollow(dir)
-        if (mainJson == null) throw InvalidInput(R.string.no_valid_json_in_layout_directory)
+        val source = sourceForId(id)
+        val files = source.listFiles()
+        val mainJson = findRootMainJsonPath(files)
+            ?: throw InvalidInput(R.string.no_valid_json_in_layout_directory)
 
-        val isSingleJsonOnly = files.size == 1 && files[0].second.toPath() == mainJson.toPath()
+        val isSingleJsonOnly = files.size == 1 && files[0] == mainJson
         if (isSingleJsonOnly) {
-            LayoutResourcePath.openNoFollow(mainJson.toPath()).use { input ->
-                input.copyTo(output)
-            }
+            val stream = source.open(mainJson)
+                ?: throw InvalidInput(R.string.no_valid_json_in_layout_directory)
+            stream.use { it.copyTo(output) }
         } else {
             ZipOutputStream(output).use { zos ->
-                for ((relativePath, file) in files) {
+                for (relativePath in files) {
+                    val stream = source.open(relativePath) ?: continue
                     zos.putNextEntry(ZipEntry(relativePath))
-                    LayoutResourcePath.openNoFollow(file.toPath()).use { input ->
-                        input.copyTo(zos)
-                    }
+                    stream.use { it.copyTo(zos) }
                     zos.closeEntry()
                 }
             }
@@ -261,174 +261,95 @@ internal class ControlLayoutStorage(
     }
 
     fun loadResolved(selectedId: String?): ResolvedControlLayout {
-        if (selectedId.isNullOrBlank() || selectedId == BUILTIN_LAYOUT_ID || !isValidImportedId(
-                selectedId
+        if (!selectedId.isNullOrBlank() && selectedId != BUILTIN_LAYOUT_ID && isValidImportedId(selectedId)) {
+            val source = DirectoryControlPackSource(File(rootDir, selectedId))
+            val imported = runCatching { loadFromSource(source) }.getOrNull()
+            if (imported != null) {
+                return ResolvedControlLayout(id = selectedId, layout = imported, source = source, builtIn = false)
+            }
+        }
+        val builtIn = runCatching { loadFromSource(builtInSource) }.getOrNull()
+            ?: AclControlLayout(
+                info = AclLayoutInfo(name = AclText.Plain(appString(R.string.built_in_default_layout))),
             )
-        ) {
-            return ResolvedControlLayout(loadBuiltInLayout(), directory = null, builtIn = true)
-        }
-        val dir = File(rootDir, selectedId)
-        val path = dir.toPath()
-        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
-            return ResolvedControlLayout(loadBuiltInLayout(), directory = null, builtIn = true)
-        }
-        val mainJson = findRootMainJsonFile(dir) ?: return ResolvedControlLayout(
-            loadBuiltInLayout(),
-            directory = null,
-            builtIn = true,
-        )
-        return runCatching {
-            val raw = LayoutResourcePath.openNoFollow(mainJson.toPath()).use {
-                it.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
-            }
-            ResolvedControlLayout(
-                layout = ControlLayoutSerializer.decode(raw),
-                directory = dir,
-                builtIn = false,
-            )
-        }.getOrElse {
-            ResolvedControlLayout(loadBuiltInLayout(), directory = null, builtIn = true)
-        }
+        return ResolvedControlLayout(id = BUILTIN_LAYOUT_ID, layout = builtIn, source = builtInSource, builtIn = true)
     }
 
-    private fun buildBuiltInEntry(locale: Locale): StoredControlLayout {
-        val layout = loadBuiltInLayout()
-        return toStored(
-            id = BUILTIN_LAYOUT_ID,
-            displayName = layout.info.name.resolve(locale).ifBlank { appString(R.string.built_in_default_layout) },
-            layout = layout,
-            resourceFileCount = DefaultOverlayLayout.DEFAULT_SVG_ICONS.size,
-            builtIn = true,
-            locale = locale,
-        )
+    private fun sourceForId(id: String): ControlPackSource =
+        if (id == BUILTIN_LAYOUT_ID) builtInSource else DirectoryControlPackSource(requireImportedDir(id))
+
+    private fun loadFromSource(source: ControlPackSource): AclControlLayout? {
+        val mainJson = findRootMainJsonPath(source.listFiles()) ?: return null
+        val raw = source.open(mainJson, MAX_JSON_BYTES.toLong())?.use {
+            it.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
+        } ?: return null
+        return AclLayoutSerializer.decode(raw)
     }
 
-    private fun loadBuiltInLayout(): ControlLayout {
-        val assets = assetManager ?: return DefaultOverlayLayout.create()
-        return runCatching {
-            assets.open("${DefaultOverlayLayout.DEFAULT_ASSET_DIR}/layout.json").use { input ->
-                val raw = input.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
-                ControlLayoutSerializer.decode(raw)
-            }
-        }.getOrElse {
-            DefaultOverlayLayout.create()
-        }
-    }
-
-    private fun exportBuiltInZip(output: OutputStream) {
-        ZipOutputStream(output).use { zos ->
-            val layoutBytes = readBuiltInAssetOrNull("layout.json")
-                ?: ControlLayoutSerializer.encode(DefaultOverlayLayout.create())
-                    .toByteArray(Charsets.UTF_8)
-            zos.putNextEntry(ZipEntry("layout.json"))
-            zos.write(layoutBytes)
-            zos.closeEntry()
-
-            for ((relPath, fallbackSvg) in DefaultOverlayLayout.DEFAULT_SVG_ICONS) {
-                val iconBytes =
-                    readBuiltInAssetOrNull(relPath) ?: fallbackSvg.toByteArray(Charsets.UTF_8)
-                zos.putNextEntry(ZipEntry(relPath))
-                zos.write(iconBytes)
-                zos.closeEntry()
-            }
-        }
-    }
-
-    private fun readBuiltInAssetOrNull(relativePath: String): ByteArray? {
-        val assets = assetManager ?: return null
-        return runCatching {
-            assets.open("${DefaultOverlayLayout.DEFAULT_ASSET_DIR}/$relativePath")
-                .use { it.readBytes() }
-        }.getOrNull()
-    }
-
-    private fun inspectDirectory(dir: File, locale: Locale): StoredControlLayout {
-        val id = dir.name
-        val (mainJson, allFiles) = collectDirectoryFilesNoFollow(dir)
+    private fun inspectSource(
+        id: String,
+        source: ControlPackSource,
+        builtIn: Boolean,
+        locale: Locale,
+    ): StoredControlLayout {
+        val files = source.listFiles()
+        val mainJson = findRootMainJsonPath(files)
         if (mainJson == null) {
             return StoredControlLayout(
                 id = id,
-                displayName = id,
+                displayName = if (builtIn) appString(R.string.built_in_default_layout) else id,
                 internalName = "",
                 author = "",
                 versionName = "",
                 description = "",
-                layerCount = 0,
-                buttonCount = 0,
-                textBoxCount = 0,
-                joystickCount = 0,
-                resourceFileCount = allFiles.size,
-                builtIn = false,
+                resourceFileCount = files.size,
+                builtIn = builtIn,
                 valid = false,
                 errorMessage = appString(R.string.no_valid_layout_json_found),
             )
         }
-        val extraCount = (allFiles.size - 1).coerceAtLeast(0)
+        val extraCount = (files.size - 1).coerceAtLeast(0)
         return runCatching {
-            val raw = LayoutResourcePath.openNoFollow(mainJson.toPath()).use {
+            val raw = source.open(mainJson, MAX_JSON_BYTES.toLong())?.use {
                 it.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
+            } ?: error(appString(R.string.no_valid_layout_json_found))
+            val layout = AclLayoutSerializer.decode(raw)
+            val displayName = if (builtIn) {
+                layout.info.name.resolve(locale).ifBlank { appString(R.string.built_in_default_layout) }
+            } else {
+                id
             }
-            val layout = ControlLayoutSerializer.decode(raw)
             toStored(
                 id = id,
-                displayName = id,
+                displayName = displayName,
                 layout = layout,
                 resourceFileCount = extraCount,
-                builtIn = false,
+                builtIn = builtIn,
                 locale = locale,
             )
         }.getOrElse { error ->
             StoredControlLayout(
                 id = id,
-                displayName = id,
+                displayName = if (builtIn) appString(R.string.built_in_default_layout) else id,
                 internalName = "",
                 author = "",
                 versionName = "",
                 description = "",
-                layerCount = 0,
-                buttonCount = 0,
-                textBoxCount = 0,
-                joystickCount = 0,
                 resourceFileCount = extraCount,
-                builtIn = false,
+                builtIn = builtIn,
                 valid = false,
                 errorMessage = friendlyParseError(error),
             )
         }
     }
 
-    private fun collectDirectoryFilesNoFollow(dir: File): Pair<File?, List<Pair<String, File>>> {
-        val mainJson = findRootMainJsonFile(dir)
-        val collected = mutableListOf<Pair<String, File>>()
-
-        fun walk(currentDir: File, prefix: String) {
-            val children = currentDir.listFiles()?.sortedBy { it.name } ?: return
-            for (child in children) {
-                val p = child.toPath()
-                if (Files.isSymbolicLink(p)) continue
-                val rel = if (prefix.isEmpty()) child.name else "$prefix/${child.name}"
-                if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
-                    walk(child, rel)
-                } else if (Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) {
-                    collected += rel to child
-                }
-            }
+    private fun findRootMainJsonPath(relativePaths: List<String>): String? {
+        val rootJsonPaths = relativePaths.filter {
+            '/' !in it && it.endsWith(".json", ignoreCase = true)
         }
-
-        walk(dir, "")
-        return mainJson to collected
-    }
-
-    private fun findRootMainJsonFile(dir: File): File? {
-        val jsonFiles = dir.listFiles { child ->
-            val p = child.toPath()
-            Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS) &&
-                    !Files.isSymbolicLink(p) &&
-                    child.extension.equals("json", ignoreCase = true)
-        } ?: return null
-        jsonFiles.firstOrNull { it.name.equals("layout.json", ignoreCase = true) }
+        rootJsonPaths.firstOrNull { it.equals("layout.json", ignoreCase = true) }
             ?.let { return it }
-        return jsonFiles.singleOrNull()
+        return rootJsonPaths.singleOrNull()
     }
 
     private fun unwrapSingleRootFolder(
@@ -458,11 +379,11 @@ internal class ControlLayoutStorage(
     private fun isZipArchive(bytes: ByteArray): Boolean {
         if (bytes.size < 4 || bytes[0] != 0x50.toByte() || bytes[1] != 0x4B.toByte()) return false
         return (bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()) ||
-                (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte())
+            (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte())
     }
 
-    private fun decodeLayoutOrThrow(text: String): ControlLayout = try {
-        ControlLayoutSerializer.decode(text)
+    private fun decodeLayoutOrThrow(text: String): AclControlLayout = try {
+        AclLayoutSerializer.decode(text)
     } catch (error: Exception) {
         throw IllegalArgumentException(friendlyParseError(error), error)
     }
@@ -515,8 +436,9 @@ internal class ControlLayoutStorage(
         val rootPath = rootDir.toPath()
         if (Files.isSymbolicLink(rootPath)) throw InvalidInput(R.string.layout_root_is_symlink)
         if (!rootDir.exists()) {
-            if (!rootDir.mkdirs() && !rootDir.isDirectory)
+            if (!rootDir.mkdirs() && !rootDir.isDirectory) {
                 throw InvalidState(R.string.cannot_create_control_layout_directory)
+            }
         }
     }
 
@@ -531,7 +453,7 @@ internal class ControlLayoutStorage(
     private fun toStored(
         id: String,
         displayName: String,
-        layout: ControlLayout,
+        layout: AclControlLayout,
         resourceFileCount: Int,
         builtIn: Boolean,
         locale: Locale,
@@ -541,13 +463,9 @@ internal class ControlLayoutStorage(
             id = id,
             displayName = displayName,
             internalName = internal,
-            author = layout.info.author.resolve(locale).trim(),
-            versionName = layout.info.versionName.trim(),
-            description = layout.info.description.resolve(locale).trim(),
-            layerCount = layout.layers.size,
-            buttonCount = layout.layers.sumOf { it.normalButtons.size },
-            textBoxCount = layout.layers.sumOf { it.textBoxes.size },
-            joystickCount = layout.layers.sumOf { it.joystickButtons.size },
+            author = layout.info.author?.resolve(locale)?.trim().orEmpty(),
+            versionName = layout.info.version?.trim().orEmpty(),
+            description = layout.info.description?.resolve(locale)?.trim().orEmpty(),
             resourceFileCount = resourceFileCount,
             builtIn = builtIn,
             valid = true,
@@ -558,9 +476,10 @@ internal class ControlLayoutStorage(
     private fun friendlyParseError(error: Throwable): String {
         val msg = error.message.orEmpty()
         return when {
-            msg.contains("editorVersion", ignoreCase = true) -> appString(R.string.unsupported_layout_version)
-            error is SerializationException -> appString(R.string.invalid_v12_control_layout_json)
-            else -> msg.ifBlank { appString(R.string.invalid_v12_control_layout_json) }
+            msg.contains("formatVersion", ignoreCase = true) -> appString(R.string.unsupported_layout_version)
+            error is AclParseException -> msg.ifBlank { appString(R.string.invalid_acl_control_layout_json) }
+            error is SerializationException -> appString(R.string.invalid_acl_control_layout_json)
+            else -> msg.ifBlank { appString(R.string.invalid_acl_control_layout_json) }
         }
     }
 
@@ -569,7 +488,7 @@ internal class ControlLayoutStorage(
             val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
             return ControlLayoutStorage(
                 rootDir = File(baseDir, "control-layouts"),
-                assetManager = context.assets,
+                builtInSource = AssetControlPackSource(context.assets, DEFAULT_CONTROL_LAYOUT_ASSET_DIR),
             )
         }
     }

@@ -6,6 +6,8 @@
 
 package org.anmican.overlay.model
 
+import kotlin.math.abs
+
 data class OverlayViewport(
     val surfaceLeft: Int = 0,
     val surfaceTop: Int = 0,
@@ -21,6 +23,15 @@ data class OverlayViewport(
 ) {
     val isValid: Boolean
         get() = displayWidth > 0f && displayHeight > 0f && renderWidth > 0 && renderHeight > 0 && displayScale > 0f
+
+    fun hasSameDisplayRect(other: OverlayViewport): Boolean {
+        if (isValid != other.isValid) return false
+        if (!isValid) return true
+        return abs(displayLeft - other.displayLeft) < 0.01f &&
+            abs(displayTop - other.displayTop) < 0.01f &&
+            abs(displayWidth - other.displayWidth) < 0.01f &&
+            abs(displayHeight - other.displayHeight) < 0.01f
+    }
 }
 
 data class OverlayUiState(
@@ -31,6 +42,7 @@ data class OverlayUiState(
     val sidePaddingPx: Int = 0,
     val guiScale: Int = 0,
     val forceUnicodeFont: Boolean = false,
+    val keyboardConnected: Boolean = false,
     val mouseConnected: Boolean = false,
     val gamepadConnected: Boolean = false,
 )

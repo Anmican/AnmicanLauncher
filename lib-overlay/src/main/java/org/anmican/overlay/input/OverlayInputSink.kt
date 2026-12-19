@@ -8,7 +8,7 @@ package org.anmican.overlay.input
 
 /**
  * Overlay input backend abstraction.
- * Game input routing (SDL keyboard/mouse fallback or TouchController bridges) implements this sink.
+ * Game input routing (SDL keyboard/mouse backend or future external bridges) implements this sink.
  */
 interface OverlayInputSink {
     fun onKeyChanged(scancode: String, pressed: Boolean, sourceId: String = "overlay") {}
@@ -18,10 +18,6 @@ interface OverlayInputSink {
     fun onMouseCursorMoved(x: Float, y: Float) {}
 
     fun onJoystickAnalog(x: Float, y: Float, locked: Boolean) {}
-
-    fun onLauncherEvent(eventKey: String, pressed: Boolean) {}
-
-    fun onSendText(text: String) {}
 
     fun onHotbarSlotSelected(slot: Int) {}
 

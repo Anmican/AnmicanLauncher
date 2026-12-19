@@ -2,6 +2,7 @@ package org.anmican.launcher.components
 
 import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.components.natives.RuntimeNativePackages
+import org.anmican.overlay.io.DirectoryControlPackSource
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -14,7 +15,7 @@ import kotlin.test.assertFalse
 class ComponentImportDetectorTest {
     @get:Rule
     val temporary = TemporaryFolder()
-    private val layout = """{"info":{"name":{"default":"Touch controls"}}}""".encodeToByteArray()
+    private val layout = """{"formatVersion":1,"info":{"name":"Touch controls"},"widgets":[]}""".encodeToByteArray()
 
     @Test
     fun detectsLayoutJsonAndWrappedLayoutZip() {
@@ -63,7 +64,7 @@ class ComponentImportDetectorTest {
 
     private fun detector() = ComponentImportDetector(
         temporary.root.toPath(),
-        ControlLayoutStorage(temporary.newFolder()),
+        ControlLayoutStorage(temporary.newFolder(), DirectoryControlPackSource(temporary.newFolder())),
         RuntimeNativePackages(temporary.newFolder().toPath(), 35),
     )
 

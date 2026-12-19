@@ -1,41 +1,66 @@
 package org.anmican.overlay.math
 
-import org.anmican.overlay.model.ButtonPosition
-import org.anmican.overlay.model.ButtonSize
-import org.anmican.overlay.model.JoystickData
+import org.anmican.overlay.model.AclCoordinateSpace
+import org.anmican.overlay.model.AclRelativeAxis
+import org.anmican.overlay.model.AclSize
+import org.anmican.overlay.model.AclWidgetLayout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LayoutPlacementMathTest {
-    @Test fun resolvesSizesAcrossDpPercentageAndWrapContent() {
-        val dpSize = ButtonSize(type = ButtonSize.Type.DP, widthDp = 50f, heightDp = 30f)
-        assertEquals(100 to 60, LayoutPlacementMath.resolveSizePx(dpSize, 1920, 1080, density = 2f, wrapW = 10, wrapH = 10))
+    @Test fun resolvesScreenAndGameDualCoordinateRects() {
+        val screenRect = ReferenceRectF(0f, 0f, 2400f, 1080f)
+        val gameRect = ReferenceRectF(120f, 40f, 2160f, 1000f)
 
-        val pctSize = ButtonSize(
-            type = ButtonSize.Type.PERCENTAGE,
-            widthPercentage = 2500,
-            heightPercentage = 5000,
-            widthReference = ButtonSize.Reference.SCREEN_WIDTH,
-            heightReference = ButtonSize.Reference.SCREEN_HEIGHT,
+        val screenBtn = AclWidgetLayout(
+            space = AclCoordinateSpace.SCREEN,
+            x = 0f,
+            y = 1f,
+            width = AclSize.Dp(50f),
+            height = AclSize.Dp(50f),
         )
-        assertEquals(500 to 500, LayoutPlacementMath.resolveSizePx(pctSize, 2000, 1000, density = 2f, wrapW = 10, wrapH = 10))
+        assertEquals(
+            WidgetBoundsPx(left = 0, top = 980, width = 100, height = 100),
+            LayoutPlacementMath.resolveBounds(screenBtn, screenRect, density = 2f, wrapW = 0, wrapH = 0),
+        )
 
-        val wrapSize = ButtonSize(type = ButtonSize.Type.WRAP_CONTENT)
-        assertEquals(140 to 44, LayoutPlacementMath.resolveSizePx(wrapSize, 2000, 1000, density = 2f, wrapW = 140, wrapH = 44))
+        val gameBtn = AclWidgetLayout(
+            space = AclCoordinateSpace.GAME,
+            x = 0.5f,
+            y = 0.5f,
+            width = AclSize.Relative(0.1f, AclRelativeAxis.WIDTH),
+            height = AclSize.Relative(0.2f, AclRelativeAxis.HEIGHT),
+        )
+        assertEquals(
+            WidgetBoundsPx(left = 1092, top = 440, width = 216, height = 200),
+            LayoutPlacementMath.resolveBounds(gameBtn, gameRect, density = 2f, wrapW = 0, wrapH = 0),
+        )
     }
 
-    @Test fun resolvesZeroToTenThousandPositionWithinContainerBounds() {
-        assertEquals(0 to 0, LayoutPlacementMath.resolvePositionPx(ButtonPosition(0, 0), 1000, 500, 100, 50))
-        assertEquals(450 to 225, LayoutPlacementMath.resolvePositionPx(ButtonPosition(5000, 5000), 1000, 500, 100, 50))
-        assertEquals(900 to 450, LayoutPlacementMath.resolvePositionPx(ButtonPosition(10000, 10000), 1000, 500, 100, 50))
-        assertEquals(900 to 0, LayoutPlacementMath.resolvePositionPx(ButtonPosition(15000, -100), 1000, 500, 100, 50))
-    }
+    @Test fun wrapsAndClampsOversizedWidgetsToReferenceArea() {
+        val ref = ReferenceRectF(100f, 50f, 300f, 200f)
+        val wrapLayout = AclWidgetLayout(
+            space = AclCoordinateSpace.SCREEN,
+            x = 1f,
+            y = 0f,
+            width = AclSize.Wrap,
+            height = AclSize.Wrap,
+        )
+        assertEquals(
+            WidgetBoundsPx(left = 260, top = 50, width = 140, height = 44),
+            LayoutPlacementMath.resolveBounds(wrapLayout, ref, density = 2f, wrapW = 140, wrapH = 44),
+        )
 
-    @Test fun resolvesJoystickDiameter() {
-        val pctJoy = JoystickData(uuid = "j1", position = ButtonPosition(0, 10000), sizeType = ButtonSize.Type.PERCENTAGE, sizePercentage = 3000)
-        assertEquals(300, LayoutPlacementMath.resolveJoystickDiameterPx(pctJoy, containerH = 1000, density = 2f))
-
-        val dpJoy = JoystickData(uuid = "j2", position = ButtonPosition(0, 10000), sizeType = ButtonSize.Type.DP, sizeDp = 120f)
-        assertEquals(360, LayoutPlacementMath.resolveJoystickDiameterPx(dpJoy, containerH = 1000, density = 3f))
+        val oversized = AclWidgetLayout(
+            space = AclCoordinateSpace.SCREEN,
+            x = 0.5f,
+            y = 0.5f,
+            width = AclSize.Dp(500f),
+            height = AclSize.Dp(500f),
+        )
+        assertEquals(
+            WidgetBoundsPx(left = 100, top = 50, width = 300, height = 200),
+            LayoutPlacementMath.resolveBounds(oversized, ref, density = 2f, wrapW = 0, wrapH = 0),
+        )
     }
 }

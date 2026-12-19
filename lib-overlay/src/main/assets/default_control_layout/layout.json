@@ -1,271 +1,145 @@
 {
+  "formatVersion": 1,
   "info": {
     "name": {
-      "default": "Bedrock Minimal",
-      "matchQueue": [
-        {
-          "language_tag": "zh",
-          "value": "基岩极简"
-        }
-      ]
+      "en": "Bedrock Minimal",
+      "zh-CN": "基岩极简"
     },
-    "author": {
-      "default": "Anmican",
-      "matchQueue": []
-    },
+    "author": "Anmican",
     "description": {
-      "default": "Default understated HUD preset for Minecraft Java",
-      "matchQueue": [
+      "en": "Default frosted HUD preset for Minecraft Java",
+      "zh-CN": "默认磨砂风格精简控制布局"
+    },
+    "version": "1.0"
+  },
+  "styles": {
+    "frostedCircle": {
+      "backgroundColor": "#12151C66",
+      "cornerRadius": 999,
+      "borderColor": "#FFFFFF33",
+      "borderWidth": 1,
+      "pressed": {
+        "backgroundColor": "#FFFFFF42",
+        "borderColor": "#FFFFFFCC"
+      }
+    },
+    "hudPill": {
+      "backgroundColor": "#14171E7A",
+      "cornerRadius": 10,
+      "borderColor": "#FFFFFF30",
+      "borderWidth": 1,
+      "pressed": {
+        "backgroundColor": "#FFFFFF42",
+        "borderColor": "#FFFFFFCC"
+      }
+    }
+  },
+  "widgets": [
+    {
+      "type": "group",
+      "visibleWhen": {
+        "scene": "game",
+        "keyboardConnected": false,
+        "mouseConnected": false,
+        "gamepadConnected": false
+      },
+      "appearance": {
+        "style": "frostedCircle",
+        "iconColor": "#FFFFFFF0",
+        "pressed": {
+          "iconColor": "#FFFFFFFF"
+        }
+      },
+      "widgets": [
         {
-          "language_tag": "zh",
-          "value": "默认基岩风格精简控制布局"
+          "type": "button",
+          "layout": {
+            "space": "screen",
+            "x": 0.905,
+            "y": 0.625,
+            "width": 56,
+            "height": 56
+          },
+          "appearance": {
+            "icon": "assets/attack.svg"
+          },
+          "action": {
+            "type": "input",
+            "key": "MOUSE_LEFT"
+          }
+        },
+        {
+          "type": "button",
+          "layout": {
+            "space": "screen",
+            "x": 0.935,
+            "y": 0.865,
+            "width": 56,
+            "height": 56
+          },
+          "appearance": {
+            "icon": "assets/jump.svg"
+          },
+          "action": {
+            "type": "input",
+            "key": "SPACE"
+          }
+        },
+        {
+          "type": "button",
+          "layout": {
+            "space": "screen",
+            "x": 0.835,
+            "y": 0.92,
+            "width": 48,
+            "height": 48
+          },
+          "appearance": {
+            "icon": "assets/sneak.svg"
+          },
+          "action": {
+            "type": "input",
+            "key": "LSHIFT"
+          }
         }
       ]
     },
-    "versionCode": 1,
-    "versionName": "1.0"
-  },
-  "layers": [
     {
-      "name": "Gameplay",
-      "uuid": "gameplay-default",
-      "hide": false,
-      "hideWhenMouse": true,
-      "hideWhenGamepad": true,
-      "visibilityType": "in_game",
-      "normalButtons": [
+      "type": "group",
+      "visibleWhen": {
+        "scene": "menu",
+        "keyboardConnected": false,
+        "mouseConnected": false,
+        "gamepadConnected": false
+      },
+      "widgets": [
         {
-          "text": {
-            "default": "LMB",
-            "matchQueue": [
-              {
-                "language_tag": "zh",
-                "value": "左键"
-              }
-            ]
+          "type": "button",
+          "layout": {
+            "space": "screen",
+            "x": 0.96,
+            "y": 0.045,
+            "width": 64,
+            "height": 36
           },
-          "uuid": "btn-left-click",
-          "position": {
-            "x": 9050,
-            "y": 6300
-          },
-          "buttonSize": {
-            "type": "dp",
-            "widthDp": 56.0,
-            "heightDp": 56.0,
-            "widthPercentage": 1400,
-            "heightPercentage": 1400,
-            "widthReference": "screen_height",
-            "heightReference": "screen_height"
-          },
-          "buttonStyle": "anmican-bedrock-circle",
-          "textAlignment": "Center",
-          "textBold": false,
-          "textItalic": false,
-          "textUnderline": false,
-          "visibilityType": "in_game",
-          "clickEvents": [
-            {
-              "type": "key",
-              "key": "MOUSE_LEFT"
+          "appearance": {
+            "style": "hudPill",
+            "text": {
+              "en": "ESC",
+              "zh-CN": "返回"
+            },
+            "textColor": "#FFFFFFF2",
+            "fontSize": 12,
+            "pressed": {
+              "textColor": "#FFFFFFFF"
             }
-          ],
-          "isSwipple": false,
-          "isPenetrable": false,
-          "isToggleable": false
-        },
-        {
-          "text": {
-            "default": "Jump",
-            "matchQueue": [
-              {
-                "language_tag": "zh",
-                "value": "跳跃"
-              }
-            ]
           },
-          "uuid": "btn-jump",
-          "position": {
-            "x": 9350,
-            "y": 8650
-          },
-          "buttonSize": {
-            "type": "dp",
-            "widthDp": 56.0,
-            "heightDp": 56.0,
-            "widthPercentage": 1400,
-            "heightPercentage": 1400,
-            "widthReference": "screen_height",
-            "heightReference": "screen_height"
-          },
-          "buttonStyle": "anmican-bedrock-circle",
-          "textAlignment": "Center",
-          "textBold": false,
-          "textItalic": false,
-          "textUnderline": false,
-          "visibilityType": "in_game",
-          "clickEvents": [
-            {
-              "type": "key",
-              "key": "SPACE"
-            }
-          ],
-          "isSwipple": false,
-          "isPenetrable": false,
-          "isToggleable": false,
-          "icon": "icons/jump.svg"
-        },
-        {
-          "text": {
-            "default": "Sneak",
-            "matchQueue": [
-              {
-                "language_tag": "zh",
-                "value": "潜行"
-              }
-            ]
-          },
-          "uuid": "btn-sneak",
-          "position": {
-            "x": 8350,
-            "y": 9200
-          },
-          "buttonSize": {
-            "type": "dp",
-            "widthDp": 48.0,
-            "heightDp": 48.0,
-            "widthPercentage": 1400,
-            "heightPercentage": 1400,
-            "widthReference": "screen_height",
-            "heightReference": "screen_height"
-          },
-          "buttonStyle": "anmican-bedrock-circle",
-          "textAlignment": "Center",
-          "textBold": false,
-          "textItalic": false,
-          "textUnderline": false,
-          "visibilityType": "in_game",
-          "clickEvents": [
-            {
-              "type": "key",
-              "key": "LSHIFT"
-            }
-          ],
-          "isSwipple": false,
-          "isPenetrable": false,
-          "isToggleable": true,
-          "icon": "icons/sneak.svg"
-        }
-      ],
-      "textBoxes": [],
-      "joystickButtons": [
-        {
-          "uuid": "joy-move",
-          "position": {
-            "x": 550,
-            "y": 9100
-          },
-          "sizeType": "percentage",
-          "sizeDp": 160.0,
-          "sizePercentage": 3600,
-          "visibilityType": "in_game",
-          "joystickStyleId": "anmican-bedrock-stick",
-          "deadZoneRatio": 0.22,
-          "lockThreshold": 0.28,
-          "canLock": true,
-          "triggerMode": "drag",
-          "directionEvents": {
-            "north": [{ "type": "key", "key": "W" }],
-            "north_east": [{ "type": "key", "key": "W" }, { "type": "key", "key": "D" }],
-            "north_west": [{ "type": "key", "key": "W" }, { "type": "key", "key": "A" }],
-            "south": [{ "type": "key", "key": "S" }],
-            "south_east": [{ "type": "key", "key": "S" }, { "type": "key", "key": "D" }],
-            "south_west": [{ "type": "key", "key": "S" }, { "type": "key", "key": "A" }],
-            "east": [{ "type": "key", "key": "D" }],
-            "west": [{ "type": "key", "key": "A" }]
-          },
-          "lockEvents": [
-            {
-              "type": "key",
-              "key": "LCTRL"
-            }
-          ]
+          "action": {
+            "type": "input",
+            "key": "ESCAPE"
+          }
         }
       ]
     }
-  ],
-  "styles": [
-    {
-      "name": "Bedrock Circle",
-      "uuid": "anmican-bedrock-circle",
-      "animateSwap": false,
-      "commonStyle": true,
-      "lightStyle": {
-        "alpha": 1.0,
-        "pressedAlpha": 1.0,
-        "backgroundColor": 1545082906,
-        "pressedBackgroundColor": 1207959551,
-        "contentColor": 3875536895,
-        "pressedContentColor": 4294967295,
-        "fontSize": 13,
-        "pressedFontSize": 13,
-        "borderWidth": 2,
-        "pressedBorderWidth": 2,
-        "borderColor": 1476395007,
-        "pressedBorderColor": 3875536895,
-        "borderRadius": { "topStart": 999.0, "topEnd": 999.0, "bottomEnd": 999.0, "bottomStart": 999.0 },
-        "pressedBorderRadius": { "topStart": 999.0, "topEnd": 999.0, "bottomEnd": 999.0, "bottomStart": 999.0 }
-      },
-      "darkStyle": {
-        "alpha": 1.0,
-        "pressedAlpha": 1.0,
-        "backgroundColor": 1545082906,
-        "pressedBackgroundColor": 1207959551,
-        "contentColor": 3875536895,
-        "pressedContentColor": 4294967295,
-        "fontSize": 13,
-        "pressedFontSize": 13,
-        "borderWidth": 2,
-        "pressedBorderWidth": 2,
-        "borderColor": 1476395007,
-        "pressedBorderColor": 3875536895,
-        "borderRadius": { "topStart": 999.0, "topEnd": 999.0, "bottomEnd": 999.0, "bottomStart": 999.0 },
-        "pressedBorderRadius": { "topStart": 999.0, "topEnd": 999.0, "bottomEnd": 999.0, "bottomStart": 999.0 }
-      }
-    }
-  ],
-  "joystickStyles": [
-    {
-      "name": "Bedrock Stick",
-      "uuid": "anmican-bedrock-stick",
-      "commonStyle": true,
-      "lightStyle": {
-        "alpha": 1.0,
-        "backgroundColor": 1377310746,
-        "joystickColor": 1391193070,
-        "joystickCanLockColor": 1728053247,
-        "joystickLockedColor": 1728053247,
-        "lockMarkColor": 3875536895,
-        "borderWidthRatio": 2,
-        "borderColor": 1476395007,
-        "backgroundShape": 50,
-        "joystickShape": 50,
-        "joystickSize": 0.42
-      },
-      "darkStyle": {
-        "alpha": 1.0,
-        "backgroundColor": 1377310746,
-        "joystickColor": 1391193070,
-        "joystickCanLockColor": 1728053247,
-        "joystickLockedColor": 1728053247,
-        "lockMarkColor": 3875536895,
-        "borderWidthRatio": 2,
-        "borderColor": 1476395007,
-        "backgroundShape": 50,
-        "joystickShape": 50,
-        "joystickSize": 0.42
-      }
-    }
-  ],
-  "editorVersion": 12
+  ]
 }

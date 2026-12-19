@@ -7,33 +7,38 @@
 package org.anmican.overlay.view
 
 import android.content.Context
-import android.content.res.Resources
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
-import org.anmican.overlay.io.LayoutResourcePath
-import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import org.anmican.overlay.io.ControlPackSource
+import org.anmican.overlay.io.LayoutResourcePath
 
 /**
- * Drawable backed by a parsed [SVG]. Applies `currentColor` CSS tinting when [setTint] is called
- * so monochrome SVGs match button `contentColor` while explicitly colored SVGs keep their own palette.
+ * Drawable backed by a parsed [SVG].
+ * - When [setExplicitTint] receives a non-null ARGB color, the SVG is rendered with white
+ *   `currentColor` into a layer tinted via [ColorMatrixColorFilter], so both `currentColor`
+ *   icons and single-color hardcoded SVGs adopt the requested tint while preserving opacity.
+ * - When [setExplicitTint] receives `null`, the SVG renders without color filtering so
+ *   multi-color SVGs retain their original palette (and `currentColor` defaults to white).
  */
 internal class SvgIconDrawable(
     private val svg: SVG,
 ) : Drawable() {
-    private var tintRgb = 0xFFFFFF
-    private var tintAlpha = 255
+    private var explicitTintColor: Int? = null
     private var drawableAlpha = 255
-    private var colorFilter: ColorFilter? = null
+    private var externalColorFilter: ColorFilter? = null
+    private val layerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var cachedTintColor: Int? = null
+    private var cachedTintFilter: ColorMatrixColorFilter? = null
 
     init {
         if (svg.documentViewBox == null) {
@@ -47,10 +52,17 @@ internal class SvgIconDrawable(
         svg.setDocumentHeight("100%")
     }
 
+    fun setExplicitTint(color: Int?) {
+        if (explicitTintColor != color) {
+            explicitTintColor = color
+            cachedTintFilter = if (color != null) buildTintFilter(color) else null
+            cachedTintColor = color
+            invalidateSelf()
+        }
+    }
+
     override fun setTint(tintColor: Int) {
-        tintRgb = tintColor and 0x00FFFFFF
-        tintAlpha = Color.alpha(tintColor)
-        invalidateSelf()
+        setExplicitTint(tintColor)
     }
 
     override fun setAlpha(alpha: Int) {
@@ -59,7 +71,7 @@ internal class SvgIconDrawable(
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
-        this.colorFilter = colorFilter
+        externalColorFilter = colorFilter
         invalidateSelf()
     }
 
@@ -71,20 +83,36 @@ internal class SvgIconDrawable(
     override fun draw(canvas: Canvas) {
         val b = bounds
         if (b.isEmpty) return
+        val tint = explicitTintColor
+        val tintAlpha = if (tint != null) Color.alpha(tint) else 255
         val effectiveAlpha = (drawableAlpha * tintAlpha) / 255
         if (effectiveAlpha <= 0) return
 
         val options = RenderOptions.create()
             .viewPort(0f, 0f, b.width().toFloat(), b.height().toFloat())
-            .css(String.format("svg { color: #%06X; }", tintRgb))
+            .css("svg { color: #FFFFFF; }")
 
-        val count = if (effectiveAlpha < 255) {
-            canvas.saveLayerAlpha(
+        val useLayer = tint != null || externalColorFilter != null || effectiveAlpha < 255
+        val count = if (useLayer) {
+            layerPaint.reset()
+            layerPaint.isAntiAlias = true
+            layerPaint.alpha = drawableAlpha
+            layerPaint.colorFilter = when {
+                tint != null -> {
+                    if (cachedTintColor != tint || cachedTintFilter == null) {
+                        cachedTintColor = tint
+                        cachedTintFilter = buildTintFilter(tint)
+                    }
+                    cachedTintFilter
+                }
+                else -> externalColorFilter
+            }
+            canvas.saveLayer(
                 b.left.toFloat(),
                 b.top.toFloat(),
                 b.right.toFloat(),
                 b.bottom.toFloat(),
-                effectiveAlpha,
+                layerPaint,
             )
         } else {
             canvas.save()
@@ -93,89 +121,51 @@ internal class SvgIconDrawable(
         svg.renderToCanvas(canvas, options)
         canvas.restoreToCount(count)
     }
-}
 
-/**
- * BitmapDrawable that preserves original PNG/WebP RGB colors even when the host button calls
- * [setTint], applying only the tint's alpha channel.
- */
-internal class UntintedBitmapDrawable(
-    resources: Resources,
-    bitmap: Bitmap,
-) : BitmapDrawable(resources, bitmap) {
-    override fun setTint(tintColor: Int) {
-        alpha = Color.alpha(tintColor)
+    private fun buildTintFilter(argb: Int): ColorMatrixColorFilter {
+        val r = Color.red(argb).toFloat()
+        val g = Color.green(argb).toFloat()
+        val b = Color.blue(argb).toFloat()
+        val aScale = Color.alpha(argb) / 255f
+        val matrix = ColorMatrix(
+            floatArrayOf(
+                0f, 0f, 0f, 0f, r,
+                0f, 0f, 0f, 0f, g,
+                0f, 0f, 0f, 0f, b,
+                0f, 0f, 0f, aScale, 0f,
+            ),
+        )
+        return ColorMatrixColorFilter(matrix)
     }
 }
 
 internal object LayoutIconLoader {
-    sealed interface CachedIcon {
-        data class Vector(val svg: SVG) : CachedIcon
-        data class Raster(val bitmap: Bitmap) : CachedIcon
-    }
-
-    fun decode(relativePath: String, input: InputStream): CachedIcon? {
-        val ext = relativePath.substringAfterLast('.', "").lowercase()
-        return if (ext == "svg") {
-            runCatching {
-                CachedIcon.Vector(SVG.getFromInputStream(input))
-            }.getOrNull()
-        } else {
-            runCatching {
-                BitmapFactory.decodeStream(input)?.let { CachedIcon.Raster(it) }
-            }.getOrNull()
-        }
-    }
-
-    fun CachedIcon.toDrawable(context: Context): Drawable = when (this) {
-        is CachedIcon.Vector -> SvgIconDrawable(svg)
-        is CachedIcon.Raster -> UntintedBitmapDrawable(context.resources, bitmap)
+    fun decodeSvg(relativePath: String, input: InputStream): SVG? {
+        if (!relativePath.endsWith(".svg", ignoreCase = true)) return null
+        return runCatching {
+            SVG.getFromInputStream(input)
+        }.getOrNull()
     }
 }
 
 /**
- * Loads button SVG/PNG/WebP icons from a layout directory without resolving symbolic links.
+ * Loads ACL 1.0 SVG icons from any [ControlPackSource] (directory or APK assets).
  */
-class DirectoryIconProvider(
-    private val layoutDir: File,
+class ControlPackIconProvider(
+    private val source: ControlPackSource,
 ) : OverlayIconProvider {
-    private val cache = ConcurrentHashMap<String, LayoutIconLoader.CachedIcon>()
-
-    override fun resolve(context: Context, iconKey: String): Drawable? {
-        if (iconKey.isBlank()) return null
-        val cached = cache[iconKey] ?: run {
-            val filePath = LayoutResourcePath.resolveRegularFileNoFollow(layoutDir, iconKey) ?: return null
-            val decoded = runCatching {
-                LayoutResourcePath.openNoFollow(filePath).use { input ->
-                    LayoutIconLoader.decode(iconKey, input)
-                }
-            }.getOrNull() ?: return null
-            cache.putIfAbsent(iconKey, decoded) ?: decoded
-        }
-        return with(LayoutIconLoader) { cached.toDrawable(context) }
-    }
-}
-
-/**
- * Loads button SVG/PNG/WebP icons from an APK assets subdirectory (e.g. bundled default layout).
- */
-class AssetDirectoryIconProvider(
-    private val assetSubDir: String,
-) : OverlayIconProvider {
-    private val cache = ConcurrentHashMap<String, LayoutIconLoader.CachedIcon>()
+    private val cache = ConcurrentHashMap<String, SVG>()
 
     override fun resolve(context: Context, iconKey: String): Drawable? {
         val segments = LayoutResourcePath.normalizeRelativePath(iconKey) ?: return null
         val normalizedKey = segments.joinToString("/")
+        if (!normalizedKey.endsWith(".svg", ignoreCase = true)) return null
         val cached = cache[normalizedKey] ?: run {
-            val fullAssetPath = "$assetSubDir/$normalizedKey"
-            val decoded = runCatching {
-                context.assets.open(fullAssetPath).use { input ->
-                    LayoutIconLoader.decode(normalizedKey, input)
-                }
-            }.getOrNull() ?: return null
+            val decoded = source.open(normalizedKey)?.use { input ->
+                LayoutIconLoader.decodeSvg(normalizedKey, input)
+            } ?: return null
             cache.putIfAbsent(normalizedKey, decoded) ?: decoded
         }
-        return with(LayoutIconLoader) { cached.toDrawable(context) }
+        return SvgIconDrawable(cached)
     }
 }

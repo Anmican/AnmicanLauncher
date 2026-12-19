@@ -6,6 +6,7 @@ package org.anmican.launcher.components
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.jre.JreStorage
 import org.anmican.launcher.components.layout.ControlLayoutStorage
+import org.anmican.overlay.io.DirectoryControlPackSource
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 
 import org.anmican.launcher.jre.*
@@ -89,7 +90,9 @@ class RuntimeArchiveTest : StringResourceTest() {
 
     @Test fun shareDetectorRecognizesXzAndZstdTarContent() {
         val detector = ComponentImportDetector(
-            root(), ControlLayoutStorage(temporary.newFolder()), RuntimeNativePackages(root(), 35)
+            root(),
+            ControlLayoutStorage(temporary.newFolder(), DirectoryControlPackSource(temporary.newFolder())),
+            RuntimeNativePackages(root(), 35),
         )
         val zst = archive(files(), zstd = true)
         val skippableHeader = byteArrayOf(0x50, 0x2a, 0x4d, 0x18, 0, 0, 0, 0)

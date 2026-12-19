@@ -6,11 +6,6 @@
 
 package org.anmican.launcher.game
 
-import android.view.KeyEvent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.anmican.launcher.version.GameOptions
 import org.anmican.overlay.input.KeyNameResolver
 import org.anmican.overlay.input.MouseButton
@@ -21,16 +16,13 @@ internal class SdlOverlayInputBridge(
     private val keyCoordinator: KeyInputCoordinator,
     private val mouseButtonHandler: (MouseButton, Boolean) -> Unit,
     private val mouseCursorMover: (Float, Float) -> Unit = { _, _ -> },
-    private val textCommitter: (String) -> Unit,
-    private val isTextInputActive: () -> Boolean,
     private val isInGameplay: () -> Boolean,
     private val actionKeyBindingsProvider: () -> GameOptions.ActionKeyBindings,
-    private val coroutineScope: CoroutineScope,
     private val onKeyboardToggle: (Boolean) -> Unit,
+    private val onInventoryOpened: () -> Unit = {},
 ) : OverlayInputSink {
 
     private val activeMouseSources = HashMap<MouseButton, MutableSet<String>>()
-    private var sendTextJob: Job? = null
 
     override fun onKeyChanged(scancode: String, pressed: Boolean, sourceId: String) {
         val keyCode = SdlScancodeAndroidMapper.toAndroidKeyCode(scancode) ?: return
@@ -74,6 +66,7 @@ internal class SdlOverlayInputBridge(
 
     override fun onInventoryRequested() {
         tapBinding(actionKeyBindingsProvider().inventory)
+        onInventoryOpened()
     }
 
     private fun tapBinding(token: String?) {
@@ -95,43 +88,11 @@ internal class SdlOverlayInputBridge(
         }
     }
 
-    override fun onSendText(text: String) {
-        if (text.isBlank()) return
-        if (isTextInputActive()) {
-            textCommitter(text)
-            keyCoordinator.tapKey(KeyEvent.KEYCODE_ENTER)
-            return
-        }
-        if (!isInGameplay()) return
-        val chatBinding = actionKeyBindingsProvider().chat
-        sendTextJob?.cancel()
-        sendTextJob = coroutineScope.launch {
-            tapBinding(chatBinding)
-            var waitedMs = 0L
-            while (waitedMs < CHAT_OPEN_TIMEOUT_MS && !isTextInputActive()) {
-                delay(CHAT_POLL_STEP_MS)
-                waitedMs += CHAT_POLL_STEP_MS
-            }
-            if (isTextInputActive()) {
-                textCommitter(text)
-                keyCoordinator.tapKey(KeyEvent.KEYCODE_ENTER)
-            }
-        }
-    }
-
-    override fun onLauncherEvent(eventKey: String, pressed: Boolean) {
-        if (pressed && (eventKey.equals("keyboard", ignoreCase = true) || eventKey.equals("show_keyboard", ignoreCase = true))) {
-            onKeyboardToggle(false)
-        }
-    }
-
     override fun onKeyboardToggleRequested(imeCurrentlyVisible: Boolean) {
         onKeyboardToggle(imeCurrentlyVisible)
     }
 
     fun releaseAll() {
-        sendTextJob?.cancel()
-        sendTextJob = null
         keyCoordinator.releaseAll()
         val heldButtons: List<MouseButton>
         synchronized(activeMouseSources) {
@@ -139,10 +100,5 @@ internal class SdlOverlayInputBridge(
             activeMouseSources.clear()
         }
         heldButtons.forEach { mouseButtonHandler(it, false) }
-    }
-
-    private companion object {
-        const val CHAT_OPEN_TIMEOUT_MS = 500L
-        const val CHAT_POLL_STEP_MS = 20L
     }
 }

@@ -4,11 +4,6 @@
 
 - [ ] 研究更适合 Android 设备的堆大小计算方式。Minecraft 26.4 将默认堆参数从 `-Xms` 和 `-Xmx` 改为 `-XX:ErgoHeapSizeLimit=4G` 和 `-XX:MaxRAMPercentage=25`。目前启动器将两种格式统一为自己计算的 `-Xms` 和 `-Xmx`。后续在小内存设备上实测 JVM 识别的 RAM 基数，再比较固定堆上限和比例策略。[26.4 版本元数据](https://piston-meta.mojang.com/v1/packages/f28593f100192e4ff35c66734d29aad86fc7afd8/26.4.json)
 
-## Overlay 内置控件交由控件包管理
-
-- [ ] 将快捷栏、软键盘按钮、菜单悬浮鼠标、Overlay 设置按钮等内置控件交由控件包统一声明位置、样式与显示时机，启动器不再硬编码管理它们的可见性。
-- [ ] 明确第三方 Zalith v12 布局包未声明扩展内置控件时的兼容与兜底策略。
-
 ## 客户端状态桥接（Unix Domain Socket）
 
 - [ ] 在启动器侧实现基于应用私有目录 Unix Domain Socket（NDJSON）的客户端状态接收端，接入 `OverlayUiState` 以精细识别主界面、ESC 暂停、容器等界面状态与真实 GUI Scale。

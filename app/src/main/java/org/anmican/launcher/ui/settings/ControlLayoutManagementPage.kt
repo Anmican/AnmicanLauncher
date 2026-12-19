@@ -113,13 +113,8 @@ internal fun ControlLayoutManagementPage(manager: ControlLayoutManager? = null) 
             )
         }
         item(key = "layout-tip") {
-            val layoutDirHint = "Android/data/${context.packageName}/files/control-layouts/"
             Text(
-                buildString {
-                    appendLine(stringResource(R.string.built_in_layout_hint))
-                    appendLine(stringResource(R.string.layout_import_hint))
-                    append(stringResource(R.string.layout_storage_hint, layoutDirHint))
-                },
+                stringResource(R.string.acl_control_pack_hint),
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -146,11 +141,9 @@ private fun ControlLayoutItem(
         stringResource(R.string.file_unavailable)
     } else {
         buildList {
-            add(if (item.builtIn) stringResource(R.string.built_in) else "v12")
-            add(stringResource(R.string.layers, item.layerCount))
-            add(stringResource(R.string.buttons, item.buttonCount))
-            if (item.joystickCount > 0) add(stringResource(R.string.joysticks, item.joystickCount))
-            if (item.resourceFileCount > 0) add(stringResource(R.string.assets, item.resourceFileCount))
+            add(if (item.builtIn) stringResource(R.string.built_in) else "ACL 1.0")
+            if (item.versionName.isNotEmpty()) add(item.versionName)
+            if (item.author.isNotEmpty()) add(item.author)
         }.joinToString(" · ")
     }
 
@@ -198,13 +191,12 @@ private fun ControlLayoutItem(
             item.errorMessage ?: stringResource(R.string.cannot_read_layout)
         } else {
             buildString {
-                appendLine(stringResource(R.string.source, if (item.builtIn) stringResource(R.string.built_in_default_layout) else stringResource(R.string.external_v12_layout)))
+                appendLine(stringResource(R.string.source, if (item.builtIn) stringResource(R.string.built_in_default_layout) else stringResource(R.string.external_acl_layout)))
                 if (item.internalName.isNotEmpty() && item.internalName != item.displayName) {
                     appendLine(stringResource(R.string.internal_name, item.internalName))
                 }
                 if (item.author.isNotEmpty()) appendLine(stringResource(R.string.author, item.author))
                 if (item.versionName.isNotEmpty()) appendLine(stringResource(R.string.version, item.versionName))
-                appendLine(stringResource(R.string.layout_stats, item.layerCount, item.buttonCount, item.textBoxCount, item.joystickCount, item.resourceFileCount))
                 if (item.description.isNotEmpty()) {
                     appendLine()
                     append(item.description)
