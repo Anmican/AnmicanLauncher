@@ -47,7 +47,9 @@ import org.anmican.launcher.game.GameActivity
 import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.game.launch.GameLaunchPreparation
 import org.anmican.launcher.game.launch.GameCurtainAppearance
+import org.anmican.launcher.game.sidePadding
 import org.anmican.launcher.settings.InstanceSettings
+import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.sidePadding
 import org.anmican.launcher.ui.landscape.LandscapeEditStatus
@@ -200,15 +202,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            combine(Settings.data, defaultGameSidePadding) { settings, defaultPadding ->
-                settings to defaultPadding
-            }.collect { [settings, defaultPadding] ->
+            combine(Settings.data, RuntimeGameSettings.data, defaultGameSidePadding) { settings, runtime, defaultPadding ->
+                val padding = if (runtime.displaySettingsMigrated) runtime.sidePadding else settings.game.sidePadding
+                Triple(settings, padding, defaultPadding)
+            }.collect { (settings, padding, defaultPadding) ->
                 selectedAccount = settings.account.selected
                 mutableState.update {
                     it.copy(
                         settingsReady = true,
                         selectedInstanceId = settings.version.selectedInstanceId,
-                        gameSidePaddingPx = (settings.game.sidePadding as? SidePadding.Fixed)?.px
+                        gameSidePaddingPx = (padding as? SidePadding.Fixed)?.px
                             ?: defaultPadding,
                         defaultGameSidePaddingPx = defaultPadding,
                     )

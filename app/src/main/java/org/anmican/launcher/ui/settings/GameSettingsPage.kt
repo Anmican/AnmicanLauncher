@@ -98,6 +98,7 @@ import org.anmican.launcher.game.InstanceGameSettingsData
 import org.anmican.launcher.game.MemoryPolicy
 import org.anmican.launcher.game.PreTouchPolicy
 import org.anmican.launcher.game.effectiveRenderScale
+import org.anmican.launcher.game.sidePadding
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.settings.GameSettings
@@ -473,7 +474,9 @@ private fun GarbageCollector.descriptionRes(): Int = when (this) {
 private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit) {
     val scope = LocalLifecycleOwner.current.lifecycleScope
     val runtimeSettings by RuntimeGameSettings.data.collectAsStateWithLifecycle(initialValue = null)
-    val sidePadding = state.sidePadding
+    val useRuntimeDisplay = runtimeSettings?.displaySettingsMigrated == true
+    val sidePadding = if (useRuntimeDisplay) runtimeSettings!!.sidePadding else state.sidePadding
+    val renderScale = if (useRuntimeDisplay) runtimeSettings!!.effectiveRenderScale else state.effectiveRenderScale
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.show_keyboard_automatically_in_game), Modifier.weight(1f))
         androidx.compose.material3.Switch(state.autoShowKeyboard, { enabled ->
@@ -483,26 +486,26 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
     Spacer(Modifier.height(4.dp))
     StepSlider(
         label = stringResource(R.string.render_scale),
-        saved = state.effectiveRenderScale,
+        saved = renderScale,
         range = DisplayTuning.renderScaleRange,
         step = DisplayTuning.RENDER_SCALE_STEP,
         format = { "${(it * 100).roundToInt()}%" },
         description = stringResource(R.string.render_scale_hint),
     ) { value ->
         val rounded = (value * 100).roundToInt() / 100f
-        scope.launch { Settings.updateData { it.copy(game = it.game.copy(renderScale = rounded)) } }
+        scope.launch {
+            RuntimeGameSettings.updateData {
+                it.copy(displaySettingsMigrated = true, renderScale = rounded)
+            }
+        }
     }
     val padding = (sidePadding as? SidePadding.Fixed)?.let { "${it.px} px" } ?: stringResource(R.string.auto)
     TextButton(onClick = calibrate) { Text(stringResource(R.string.side_padding_summary, padding)) }
     if (sidePadding is SidePadding.Fixed) {
         TextButton(onClick = {
             scope.launch {
-                Settings.updateData {
-                    it.copy(
-                        game = it.game.copy(
-                            sidePaddingPx = null
-                        )
-                    )
+                RuntimeGameSettings.updateData {
+                    it.copy(displaySettingsMigrated = true, sidePaddingPx = null)
                 }
             }
         }) { Text(stringResource(R.string.restore_automatic_padding)) }

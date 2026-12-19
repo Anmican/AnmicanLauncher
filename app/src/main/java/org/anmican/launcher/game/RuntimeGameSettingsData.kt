@@ -6,18 +6,35 @@
 
 package org.anmican.launcher.game
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.anmican.launcher.utils.SidePadding
 
 @Serializable
 internal data class RuntimeGameSettingsData(
     val menuOnboardingDone: Boolean = false,
     val gameplayOnboardingDone: Boolean = false,
+    val inventoryExitHintShown: Boolean = false,
     val backKeyMode: BackKeyMode = BackKeyMode.Auto,
     val touchHoldMs: Int = TouchInput.DEFAULT_HOLD_MS,
     val touchLookSensitivity: Float = TouchInput.DEFAULT_LOOK_SENSITIVITY,
     val touchMenuScrollSpeed: Float = TouchInput.DEFAULT_MENU_SCROLL_SPEED,
     val selectedControlLayoutId: String? = null,
+    val displaySettingsMigrated: Boolean = false,
+    @SerialName("displaySidePaddingPx")
+    val sidePaddingPx: Int? = null,
+    @SerialName("displayRenderScale")
+    val renderScale: Float = DisplayTuning.DEFAULT_RENDER_SCALE,
+    val settingsTriggerX: Float? = null,
+    val settingsTriggerY: Float? = null,
+    val controlOpacity: Float = ControlTuning.DEFAULT_OPACITY,
 )
+
+/** Control presentation bounds; stored values are clamped on use so old or hand-edited configs still load. */
+object ControlTuning {
+    const val DEFAULT_OPACITY = 1.0f
+    val opacityRange = 0.0f..1.0f
+}
 
 /** Touch tuning bounds; stored values are clamped on use so old or hand-edited configs still load. */
 object TouchInput {
@@ -49,6 +66,23 @@ internal val RuntimeGameSettingsData.effectiveTouchMenuScrollSpeed: Float
         touchMenuScrollSpeed.coerceIn(TouchInput.menuScrollSpeedRange)
     } else {
         TouchInput.DEFAULT_MENU_SCROLL_SPEED
+    }
+
+internal val RuntimeGameSettingsData.effectiveRenderScale: Float
+    get() = if (renderScale.isFinite()) {
+        renderScale.coerceIn(DisplayTuning.renderScaleRange)
+    } else {
+        DisplayTuning.DEFAULT_RENDER_SCALE
+    }
+
+internal val RuntimeGameSettingsData.sidePadding: SidePadding
+    get() = sidePaddingPx?.let { SidePadding.Fixed(it.coerceAtLeast(0)) } ?: SidePadding.Auto
+
+internal val RuntimeGameSettingsData.effectiveControlOpacity: Float
+    get() = if (controlOpacity.isFinite()) {
+        controlOpacity.coerceIn(ControlTuning.opacityRange)
+    } else {
+        ControlTuning.DEFAULT_OPACITY
     }
 
 @Serializable

@@ -23,18 +23,22 @@ import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.sidePadding
 import org.anmican.launcher.utils.ScreenEdges
+import org.anmican.launcher.utils.SidePadding
 import org.anmican.launcher.version.GameOptions
 import org.anmican.overlay.input.MouseButton
 import org.anmican.overlay.math.HotbarGeometry
-import org.anmican.overlay.model.DefaultOverlayLayout
+import org.anmican.overlay.model.OverlayControlLayoutOption
+import org.anmican.overlay.model.OverlayControlSettings
+import org.anmican.overlay.model.OverlayDisplayConstraints
+import org.anmican.overlay.model.OverlayDisplaySettings
 import org.anmican.overlay.model.OverlayTouchSettings
 import org.anmican.overlay.model.OverlayUiState
-import org.anmican.overlay.view.AssetDirectoryIconProvider
-import org.anmican.overlay.view.DirectoryIconProvider
+import org.anmican.overlay.view.ControlPackIconProvider
 import org.anmican.overlay.view.GameOverlayLayout
 import org.anmican.overlay.view.OnboardingStage
 import org.libsdl.app.AnmicanSurface
 import org.libsdl.app.anmican.TouchMouseConfig
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class GameOverlayBinding(
     private val activity: GameActivity,
@@ -46,15 +50,30 @@ internal class GameOverlayBinding(
     private val showGameKeyboard: () -> Unit,
     private val applyBackPath: (ActiveBackPath) -> Unit,
     private val isTextInputActive: () -> Boolean,
+    private val onExitGame: () -> Unit = {},
 ) {
     private val textInputActive get() = isTextInputActive()
     private val window get() = activity.window
     private val resources get() = activity.resources
+    private val hardwareInputMonitor = HardwareInputMonitor(activity) { hw ->
+        updateOverlayState {
+            it.copy(
+                keyboardConnected = hw.keyboardConnected,
+                mouseConnected = hw.mouseConnected,
+                gamepadConnected = hw.gamepadConnected,
+            )
+        }
+    }
     private var statePollJob: Job? = null
+    private var layoutSwitchJob: Job? = null
+    private lateinit var layoutStorage: ControlLayoutStorage
     private var backTestShown = false
     private var menuOnboardingDone = false
     private var gameplayOnboardingDone = false
+    private var inventoryExitHintShown = false
     private var backKeyMode = BackKeyMode.Auto
+    private var sidePaddingSetting: SidePadding = SidePadding.Auto
+    private var currentRenderScale: Float = DisplayTuning.DEFAULT_RENDER_SCALE
     private lateinit var overlayLayout: GameOverlayLayout
     private lateinit var overlayInputBridge: SdlOverlayInputBridge
     private var actionKeyBindings = GameOptions.ActionKeyBindings()
@@ -68,6 +87,18 @@ internal class GameOverlayBinding(
         applyBackPath(GameBackPolicy.resolvePath(Build.VERSION.SDK_INT, backKeyMode))
         menuOnboardingDone = runtimeSettings.menuOnboardingDone
         gameplayOnboardingDone = runtimeSettings.gameplayOnboardingDone
+        inventoryExitHintShown = runtimeSettings.inventoryExitHintShown
+        sidePaddingSetting = if (runtimeSettings.displaySettingsMigrated) {
+            runtimeSettings.sidePadding
+        } else {
+            session.gameSettings.sidePadding
+        }
+        currentRenderScale = if (runtimeSettings.displaySettingsMigrated) {
+            runtimeSettings.effectiveRenderScale
+        } else {
+            session.gameSettings.effectiveRenderScale
+        }
+        gameSurface.setRenderScale(currentRenderScale)
         val touchSettings = OverlayTouchSettings(
             holdTimeoutMs = runtimeSettings.effectiveTouchHoldMs,
             lookSensitivity = runtimeSettings.effectiveTouchLookSensitivity,
@@ -76,9 +107,9 @@ internal class GameOverlayBinding(
         gameSurface.updateTouchConfig(touchSettings.toTouchMouseConfig())
         val initialInsets = window.decorView.rootWindowInsets
         latestInsets = initialInsets
-        val (initialW, initialH) = currentWindowSize()
+        val [initialW, initialH] = currentWindowSize()
         sidePaddingPx = ScreenEdges.resolveGameSidePaddingPx(
-            setting = session.gameSettings.sidePadding,
+            setting = sidePaddingSetting,
             insets = initialInsets,
             windowWidth = initialW,
             windowHeight = initialH,
@@ -104,6 +135,7 @@ internal class GameOverlayBinding(
         viewportView = viewport
         val initialHud = session.readHudOptions()
         actionKeyBindings = session.readActionKeyBindings()
+        val initialHardware = hardwareInputMonitor.currentState()
         overlayState = OverlayUiState(
             inGameplay = gameSurface.isInRelativeMouseMode,
             textInputActive = textInputActive,
@@ -111,6 +143,9 @@ internal class GameOverlayBinding(
             sidePaddingPx = sidePaddingPx,
             guiScale = initialHud.guiScale,
             forceUnicodeFont = initialHud.forceUnicodeFont,
+            keyboardConnected = initialHardware.keyboardConnected,
+            mouseConnected = initialHardware.mouseConnected,
+            gamepadConnected = initialHardware.gamepadConnected,
         )
         overlayInputBridge = SdlOverlayInputBridge(
             keyCoordinator = KeyInputCoordinator(
@@ -121,11 +156,8 @@ internal class GameOverlayBinding(
                 gameSurface.setOverlayMouseButton(button.toAndroidButtonMask(), pressed)
             },
             mouseCursorMover = { x, y -> gameSurface.moveOverlayCursor(x, y) },
-            textCommitter = { text -> gameSurface.commitOverlayText(text) },
-            isTextInputActive = { textInputActive },
             isInGameplay = { overlayState.inGameplay },
             actionKeyBindingsProvider = { actionKeyBindings },
-            coroutineScope = overlayScope,
             onKeyboardToggle = { imeCurrentlyVisible ->
                 if (imeCurrentlyVisible) {
                     window.insetsController?.hide(WindowInsets.Type.ime())
@@ -133,22 +165,79 @@ internal class GameOverlayBinding(
                     showGameKeyboard()
                 }
             },
+            onInventoryOpened = {
+                if (!inventoryExitHintShown) {
+                    inventoryExitHintShown = true
+                    overlayLayout.showInventoryExitHint()
+                    overlayScope.launch {
+                        RuntimeGameSettings.updateData { it.copy(inventoryExitHintShown = true) }
+                    }
+                }
+            },
         )
-        val resolvedLayout = ControlLayoutStorage.forContext(activity)
-            .loadResolved(runtimeSettings.selectedControlLayoutId)
-        val buttonIconProvider = if (resolvedLayout.directory != null) {
-            DirectoryIconProvider(resolvedLayout.directory)
-        } else {
-            AssetDirectoryIconProvider(DefaultOverlayLayout.DEFAULT_ASSET_DIR)
-        }
+        layoutStorage = ControlLayoutStorage.forContext(activity)
+        val availableLayouts = layoutStorage.listAll()
+            .filter { it.valid }
+            .map {
+                OverlayControlLayoutOption(
+                    id = it.id,
+                    displayName = it.displayName,
+                    builtIn = it.builtIn,
+                )
+            }
+        val resolvedLayout = layoutStorage.loadResolved(runtimeSettings.selectedControlLayoutId)
+        val buttonIconProvider = ControlPackIconProvider(resolvedLayout.source)
+        val initialControlSettings = OverlayControlSettings(opacity = runtimeSettings.effectiveControlOpacity)
         overlayLayout = GameOverlayLayout(
             context = activity,
             layout = resolvedLayout.layout,
             inputSink = overlayInputBridge,
             buttonIconProvider = buttonIconProvider,
             initialTouchSettings = touchSettings,
+            initialControlSettings = initialControlSettings,
+            availableControlLayouts = availableLayouts,
+            initialControlLayoutId = resolvedLayout.id,
+            initialDisplaySettings = currentDisplaySettings(),
+            initialDisplayConstraints = buildDisplayConstraints(initialInsets),
+            initialSettingsTriggerX = runtimeSettings.settingsTriggerX,
+            initialSettingsTriggerY = runtimeSettings.settingsTriggerY,
         ).apply {
             updateState(overlayState)
+            onControlSettingsCommit = { control ->
+                val clamped = control.clamped()
+                overlayScope.launch {
+                    RuntimeGameSettings.updateData { data ->
+                        data.copy(controlOpacity = clamped.opacity)
+                    }
+                }
+            }
+            onControlLayoutSelected = { layoutId ->
+                layoutSwitchJob?.cancel()
+                layoutSwitchJob = overlayScope.launch {
+                    val (nextResolved, nextOptions) = withContext(Dispatchers.IO) {
+                        val resolved = layoutStorage.loadResolved(layoutId)
+                        val options = layoutStorage.listAll()
+                            .filter { it.valid }
+                            .map {
+                                OverlayControlLayoutOption(
+                                    id = it.id,
+                                    displayName = it.displayName,
+                                    builtIn = it.builtIn,
+                                )
+                            }
+                        resolved to options
+                    }
+                    overlayLayout.setControlLayout(
+                        layout = nextResolved.layout,
+                        iconProvider = ControlPackIconProvider(nextResolved.source),
+                        layoutId = nextResolved.id,
+                        availableLayouts = nextOptions,
+                    )
+                    RuntimeGameSettings.updateData { data ->
+                        data.copy(selectedControlLayoutId = if (nextResolved.builtIn) null else nextResolved.id)
+                    }
+                }
+            }
             onTouchSettingsPreview = { touch ->
                 gameSurface.updateTouchConfig(touch.toTouchMouseConfig())
             }
@@ -165,6 +254,32 @@ internal class GameOverlayBinding(
                     }
                 }
             }
+            onDisplaySettingsCommit = { nextDisplay ->
+                val constraints = buildDisplayConstraints(latestInsets ?: window.decorView.rootWindowInsets)
+                val clamped = nextDisplay.clamped(constraints.maxSidePaddingPx)
+                sidePaddingSetting = clamped.sidePaddingPx?.let { SidePadding.Fixed(it) } ?: SidePadding.Auto
+                currentRenderScale = clamped.renderScale
+                reconcileSidePadding(latestInsets ?: window.decorView.rootWindowInsets)
+                gameSurface.setRenderScale(currentRenderScale)
+                syncOverlayDisplayState()
+                overlayScope.launch {
+                    RuntimeGameSettings.updateData { data ->
+                        data.copy(
+                            displaySettingsMigrated = true,
+                            sidePaddingPx = clamped.sidePaddingPx,
+                            renderScale = currentRenderScale,
+                        )
+                    }
+                }
+            }
+            onSettingsTriggerPositionCommit = { normX, normY ->
+                overlayScope.launch {
+                    RuntimeGameSettings.updateData { data ->
+                        data.copy(settingsTriggerX = normX, settingsTriggerY = normY)
+                    }
+                }
+            }
+            onExitGameRequested = onExitGame
             onCursorVisibilityChanged = { visible ->
                 if (visible) {
                     gameSurface.onAbsoluteCursorChanged = { surfaceX, surfaceY ->
@@ -176,9 +291,6 @@ internal class GameOverlayBinding(
                 } else {
                     gameSurface.onAbsoluteCursorChanged = null
                 }
-            }
-            onTouchInteraction = {
-                updateOverlayState { it.copy(mouseConnected = false, gamepadConnected = false) }
             }
             setOnApplyWindowInsetsListener { _, insets ->
                 applyWindowInsets(insets)
@@ -194,12 +306,7 @@ internal class GameOverlayBinding(
                 it.copy(viewport = vp.toOverlayViewport())
             }
         }
-        gameSurface.onHardwareMouseActivity = {
-            updateOverlayState { it.copy(mouseConnected = true) }
-        }
-        gameSurface.onTouchActivity = {
-            updateOverlayState { it.copy(mouseConnected = false, gamepadConnected = false) }
-        }
+        hardwareInputMonitor.start()
         val root = object : FrameLayout(activity) {
             private var dismissingIme = false
 
@@ -230,6 +337,7 @@ internal class GameOverlayBinding(
     }
 
     fun pause() {
+        hardwareInputMonitor.stop()
         statePollJob?.cancel()
         statePollJob = null
         releaseOverlayInputs()
@@ -241,6 +349,7 @@ internal class GameOverlayBinding(
     }
 
     fun startOverlayStatePolling() {
+        hardwareInputMonitor.start()
         statePollJob?.cancel()
         statePollJob = overlayScope.launch {
             while (isActive) {
@@ -272,7 +381,7 @@ internal class GameOverlayBinding(
                         maybeShowBackTest()
                     }
                 }
-                delay(80L)
+                delay(80L.milliseconds)
             }
         }
     }
@@ -308,20 +417,56 @@ internal class GameOverlayBinding(
         insets: WindowInsets?,
         isInMultiWindowMode: Boolean = activity.isInMultiWindowMode,
     ): Boolean {
-        val (windowW, windowH) = currentWindowSize()
+        val [windowW, windowH] = currentWindowSize()
         val padding = ScreenEdges.resolveGameSidePaddingPx(
-            setting = session.gameSettings.sidePadding,
+            setting = sidePaddingSetting,
             insets = insets,
             windowWidth = windowW,
             windowHeight = windowH,
             isInMultiWindowMode = isInMultiWindowMode,
         )
-        if (padding == sidePaddingPx) return false
-        sidePaddingPx = padding
-        viewportView?.setPadding(padding, 0, padding, 0)
-        gameSurface.setSurfaceOffset(padding, 0)
-        updateOverlayState { it.copy(sidePaddingPx = padding) }
-        return true
+        val changed = padding != sidePaddingPx
+        if (changed) {
+            sidePaddingPx = padding
+            viewportView?.setPadding(padding, 0, padding, 0)
+            gameSurface.setSurfaceOffset(padding, 0)
+            updateOverlayState { it.copy(sidePaddingPx = padding) }
+        }
+        syncOverlayDisplayState(insets, isInMultiWindowMode)
+        return changed
+    }
+
+    private fun currentDisplaySettings(): OverlayDisplaySettings = OverlayDisplaySettings(
+        sidePaddingPx = (sidePaddingSetting as? SidePadding.Fixed)?.px,
+        renderScale = currentRenderScale,
+    )
+
+    private fun buildDisplayConstraints(
+        insets: WindowInsets?,
+        isInMultiWindowMode: Boolean = activity.isInMultiWindowMode,
+    ): OverlayDisplayConstraints {
+        val [windowW, windowH] = currentWindowSize()
+        val maxPad = ScreenEdges.maxGameSidePaddingPx(windowW, windowH)
+        val autoPad = ScreenEdges.recommendedHorizontalInsetPx(insets).coerceIn(0, maxPad)
+        return OverlayDisplayConstraints(
+            autoSidePaddingPx = autoPad,
+            maxSidePaddingPx = maxPad,
+            windowWidthPx = windowW,
+            windowHeightPx = windowH,
+            multiWindowMode = isInMultiWindowMode,
+        )
+    }
+
+    private fun syncOverlayDisplayState(
+        insets: WindowInsets? = latestInsets ?: window.decorView.rootWindowInsets,
+        isInMultiWindowMode: Boolean = activity.isInMultiWindowMode,
+    ) {
+        if (::overlayLayout.isInitialized) {
+            overlayLayout.updateDisplayState(
+                settings = currentDisplaySettings(),
+                constraints = buildDisplayConstraints(insets, isInMultiWindowMode),
+            )
+        }
     }
 
     private fun syncMenuScrollStep(state: OverlayUiState) {

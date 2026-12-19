@@ -30,7 +30,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.IOException
-import kotlin.math.abs
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -146,6 +145,7 @@ class GameActivity : SDLActivity() {
                 showGameKeyboard = ::showGameKeyboard,
                 applyBackPath = ::applyBackPath,
                 isTextInputActive = { textInputActive },
+                onExitGame = ::exitGameFromOverlay,
             )
             val overlayView = binding.attach(view, runtimeSettings)
             overlay = binding
@@ -359,17 +359,19 @@ class GameActivity : SDLActivity() {
         overlay?.onEscapeFromBack()
     }
 
+    private fun exitGameFromOverlay() {
+        if (isFinishing || isDestroyed) return
+        overlay?.releaseOverlayInputs()
+        session.cancelStartup()
+        finish()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (curtainBlocksInput) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
                 cancelCurtainedLaunch()
             }
             return true
-        }
-        if ((event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK)) &&
-            event.keyCode != KeyEvent.KEYCODE_BACK
-        ) {
-            overlay?.updateOverlayState { it.copy(gamepadConnected = true) }
         }
         // Only intercept KEYCODE_BACK when the active policy selects the Legacy path.
         if (GameBackPolicy.shouldInterceptBackKey(
@@ -394,14 +396,6 @@ class GameActivity : SDLActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (curtainBlocksInput) return true
-        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
-            val activeAxis = GAMEPAD_DETECTION_AXES.any { axis ->
-                abs(event.getAxisValue(axis)) > 0.25f
-            }
-            if (activeAxis) {
-                overlay?.updateOverlayState { it.copy(gamepadConnected = true) }
-            }
-        }
         return super.dispatchGenericMotionEvent(event)
     }
 
@@ -418,16 +412,6 @@ class GameActivity : SDLActivity() {
         private const val TEXT_INPUT_CHANGED = 0xA101
         private const val EXTRA_REQUEST = "org.anmican.launcher.GAME_REQUEST"
         private const val ACTION_RESUME = "org.anmican.launcher.action.RESUME_GAME"
-        private val GAMEPAD_DETECTION_AXES = intArrayOf(
-            MotionEvent.AXIS_X,
-            MotionEvent.AXIS_Y,
-            MotionEvent.AXIS_Z,
-            MotionEvent.AXIS_RZ,
-            MotionEvent.AXIS_HAT_X,
-            MotionEvent.AXIS_HAT_Y,
-            MotionEvent.AXIS_LTRIGGER,
-            MotionEvent.AXIS_RTRIGGER,
-        )
 
         internal fun start(activity: Activity, request: GameRequest) {
             val intent = Intent(activity, GameActivity::class.java)

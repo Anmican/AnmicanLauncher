@@ -79,6 +79,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.game.launch.GameCurtainAppearance
 import org.anmican.launcher.game.startupTrace
+import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.LandscapeImage
 import org.anmican.launcher.ui.landscape.LandscapeEditor
@@ -408,11 +409,10 @@ class MainActivity : ComponentActivity() {
                                                         onSave = {
                                                             val padding = it
                                                             lifecycleScope.launch {
-                                                                Settings.updateData {
-                                                                    it.copy(
-                                                                        game = it.game.copy(
-                                                                            sidePaddingPx = padding
-                                                                        )
+                                                                RuntimeGameSettings.updateData { runtime ->
+                                                                    runtime.copy(
+                                                                        displaySettingsMigrated = true,
+                                                                        sidePaddingPx = padding,
                                                                     )
                                                                 }
                                                             }

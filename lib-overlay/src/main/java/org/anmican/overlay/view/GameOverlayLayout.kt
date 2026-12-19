@@ -8,60 +8,75 @@ package org.anmican.overlay.view
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
-import android.view.InputDevice
-import android.view.MotionEvent
 import android.view.RoundedCorner
 import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.TextView
+import kotlin.math.roundToInt
+import org.anmican.overlay.R
 import org.anmican.overlay.input.KeyNameResolver
 import org.anmican.overlay.input.OverlayInputKey
 import org.anmican.overlay.input.OverlayInputSink
 import org.anmican.overlay.math.HotbarGeometry
+import org.anmican.overlay.math.JoystickDirection
 import org.anmican.overlay.math.LayoutPlacementMath
-import org.anmican.overlay.model.ButtonSize
-import org.anmican.overlay.model.ClickEvent
-import org.anmican.overlay.model.ControlLayer
-import org.anmican.overlay.model.ControlLayout
-import org.anmican.overlay.model.DefaultOverlayLayout
+import org.anmican.overlay.math.ReferenceRectF
+import org.anmican.overlay.model.AclAction
+import org.anmican.overlay.model.AclControlLayout
+import org.anmican.overlay.model.AclCoordinateSpace
+import org.anmican.overlay.model.AclSize
 import org.anmican.overlay.model.HotbarConfig
 import org.anmican.overlay.model.HotbarSizeRule
-import org.anmican.overlay.model.JoystickData
-import org.anmican.overlay.model.NormalButtonData
+import org.anmican.overlay.model.OverlayControlLayoutOption
+import org.anmican.overlay.model.OverlayControlSettings
+import org.anmican.overlay.model.OverlayDisplayConstraints
+import org.anmican.overlay.model.OverlayDisplaySettings
 import org.anmican.overlay.model.OverlayTouchSettings
 import org.anmican.overlay.model.OverlayUiState
-import org.anmican.overlay.model.TextBoxData
-import org.anmican.overlay.model.VisibilityType
-import kotlin.math.roundToInt
+import org.anmican.overlay.model.ResolvedAclWidget
+import org.anmican.overlay.model.ResolvedContent
 
 /**
- * Native View + Canvas game HUD overlay container driven by v12 [ControlLayout].
- * Multi-touch splits naturally across sibling views while empty areas pass through to child 0
- * (the attached game viewport surface).
+ * Native View + Canvas game HUD overlay container driven by ACL 1.0 [AclControlLayout]
+ * alongside launcher-managed built-in complex widgets (hotbar, virtual joystick, floating mouse,
+ * soft-keyboard toggle, settings trigger, and non-modal quick settings sidebar).
  */
 @SuppressLint("ViewConstructor")
 class GameOverlayLayout(
     context: Context,
-    private val layout: ControlLayout = DefaultOverlayLayout.create(),
+    layout: AclControlLayout,
     private val hotbarConfig: HotbarConfig = HotbarConfig(),
     private val inputSink: OverlayInputSink,
-    private val buttonIconProvider: OverlayIconProvider = AssetDirectoryIconProvider(DefaultOverlayLayout.DEFAULT_ASSET_DIR),
+    private val buttonIconProvider: OverlayIconProvider,
     private val systemIconProvider: OverlayIconProvider = BuiltInIconProvider,
     private val initialTouchSettings: OverlayTouchSettings = OverlayTouchSettings(),
+    private val initialControlSettings: OverlayControlSettings = OverlayControlSettings(),
+    private val availableControlLayouts: List<OverlayControlLayoutOption> = emptyList(),
+    private val initialControlLayoutId: String? = null,
+    private val initialDisplaySettings: OverlayDisplaySettings = OverlayDisplaySettings(),
+    private val initialDisplayConstraints: OverlayDisplayConstraints = OverlayDisplayConstraints(),
+    private val initialSettingsTriggerX: Float? = null,
+    private val initialSettingsTriggerY: Float? = null,
 ) : FrameLayout(context) {
 
-    private data class LayerHolder(
-        val layer: ControlLayer,
-        val buttons: MutableList<Pair<NormalButtonData, OverlayButtonView>> = mutableListOf(),
-        val textBoxes: MutableList<Pair<TextBoxData, OverlayTextBoxView>> = mutableListOf(),
-        val joysticks: MutableList<Pair<JoystickData, VirtualJoystickView>> = mutableListOf(),
+    private data class MountedAclWidget(
+        val resolved: ResolvedAclWidget,
+        val view: View,
     )
+
+    private var resolvedWidgets: List<ResolvedAclWidget> = layout.resolveWidgets()
+    private val mountedWidgets = mutableListOf<MountedAclWidget>()
+    private var activeJoystickKeys: Set<String> = emptySet()
+    private var currentControlOpacity: Float = initialControlSettings.clamped().opacity
+    private val baseOpacityByView = mutableMapOf<View, Float>()
 
     private var currentState = OverlayUiState()
     private var safeLeftPx = 0
@@ -69,28 +84,47 @@ class GameOverlayLayout(
     private var safeRightPx = 0
     private var safeBottomPx = 0
 
-    private val buttonStylesById = layout.styles.associateBy { it.uuid }
-    private val joystickStylesById = layout.joystickStyles.associateBy { it.uuid }
-    private val layerHiddenOverrides = mutableMapOf<String, Boolean>()
-    private val layerHolders = mutableListOf<LayerHolder>()
-    private val activeJoystickEvents = mutableMapOf<VirtualJoystickView, Set<ClickEvent>>()
-
     private var gameContentView: View? = null
     private var hotbarView: HotbarOverlayView? = null
+    private var joystickView: VirtualJoystickView? = null
     private var floatingMouseView: FloatingMouseView? = null
     private var floatingCursorView: FloatingCursorView? = null
+    private var keyboardButtonView: OverlayButtonView? = null
     private var settingsTriggerView: OverlaySettingsTriggerView? = null
     private var settingsPanelView: OverlaySettingsPanelView? = null
     private var onboardingView: OverlayOnboardingView? = null
     private var backTestBanner: OverlayBackTestBannerView? = null
-    private var keyboardButtonView: OverlayButtonView? = null
+    private var inventoryExitHintView: TextView? = null
     private val targetVisibility = mutableMapOf<View, Boolean>()
     private var lastCursorVisible = false
 
-    var onTouchInteraction: (() -> Unit)? = null
+    private var currentDisplayConstraints = initialDisplayConstraints
+    private var previewSidePaddingPx: Int? = null
+    private val guideShadePaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = 0x3D000000
+    }
+    private val guideLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = OverlayStyle.dp(context, 1.8f)
+        color = OverlayStyle.ACCENT_BORDER_COLOR
+        pathEffect = DashPathEffect(
+            floatArrayOf(OverlayStyle.dp(context, 6f), OverlayStyle.dp(context, 4f)),
+            0f,
+        )
+    }
+
+    private val autoDismissInventoryHint = Runnable { dismissInventoryExitHint() }
+
     var onCursorVisibilityChanged: ((visible: Boolean) -> Unit)? = null
+    var onControlSettingsPreview: ((OverlayControlSettings) -> Unit)? = null
+    var onControlSettingsCommit: ((OverlayControlSettings) -> Unit)? = null
+    var onControlLayoutSelected: ((layoutId: String) -> Unit)? = null
     var onTouchSettingsPreview: ((OverlayTouchSettings) -> Unit)? = null
     var onTouchSettingsCommit: ((OverlayTouchSettings) -> Unit)? = null
+    var onDisplaySettingsCommit: ((OverlayDisplaySettings) -> Unit)? = null
+    var onSettingsTriggerPositionCommit: ((normX: Float, normY: Float) -> Unit)? = null
+    var onExitGameRequested: (() -> Unit)? = null
 
     fun updateCursorPosition(surfaceX: Float, surfaceY: Float) {
         if (!lastCursorVisible) return
@@ -98,26 +132,21 @@ class GameOverlayLayout(
         floatingMouseView?.syncExternalCursor(surfaceX, surfaceY)
     }
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN &&
-            !ev.isFromSource(InputDevice.SOURCE_MOUSE) &&
-            !ev.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) &&
-            ev.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE
-        ) {
-            onTouchInteraction?.invoke()
-        }
-        return super.dispatchTouchEvent(ev)
-    }
-
     fun releaseAllActiveControls() {
-        layerHolders.forEach { holder ->
-            holder.buttons.forEach { [_, view] -> view.reset() }
-            holder.joysticks.forEach { [_, view] -> view.reset() }
+        mountedWidgets.forEach { mounted ->
+            (mounted.view as? OverlayButtonView)?.reset()
         }
+        joystickView?.reset()
         hotbarView?.reset()
         floatingMouseView?.reset()
         settingsTriggerView?.reset()
         keyboardButtonView?.reset()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(autoDismissInventoryHint)
+        releaseAllActiveControls()
+        super.onDetachedFromWindow()
     }
 
     init {
@@ -127,7 +156,7 @@ class GameOverlayLayout(
         isFocusable = false
         isFocusableInTouchMode = false
 
-        buildFromLayout()
+        buildFromLayout(layout)
         syncAllVisibility(immediate = true)
     }
 
@@ -141,18 +170,8 @@ class GameOverlayLayout(
         addView(content, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
-    private fun isDarkTheme(): Boolean =
-        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-
-    private fun resolveButtonStyle(styleUuid: String?) =
-        buttonStylesById[styleUuid]?.resolveConfig(isDarkTheme()) ?: DefaultOverlayLayout.FallbackButtonStyle
-
-    private fun resolveJoystickStyle(styleUuid: String?) =
-        joystickStylesById[styleUuid]?.resolveConfig(isDarkTheme()) ?: DefaultOverlayLayout.FallbackJoystickStyle
-
-    private fun buildFromLayout() {
-        val locale = context.resources.configuration.locales[0]
-
+    private fun buildFromLayout(initialLayout: AclControlLayout) {
+        // 1. Built-in hotbar
         if (hotbarConfig.enabled) {
             val hotbar = HotbarOverlayView(
                 context = context,
@@ -164,35 +183,38 @@ class GameOverlayLayout(
                 onInventoryClicked = { inputSink.onInventoryRequested() },
             )
             hotbarView = hotbar
+            baseOpacityByView[hotbar] = 1f
             addView(hotbar, LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
         }
 
-        layout.layers.forEach { layer ->
-            layerHiddenOverrides[layer.uuid] = layer.hide
-            val holder = LayerHolder(layer)
+        // 2. Built-in virtual joystick
+        val initialDiameter = (resources.displayMetrics.heightPixels * JOYSTICK_HEIGHT_RATIO).roundToInt()
+        val joystick = VirtualJoystickView(
+            context = context,
+            diameterPx = initialDiameter,
+            deadZoneRatio = 0.22f,
+            lockThreshold = 0.28f,
+            canLock = true,
+            iconProvider = systemIconProvider,
+            onStateChanged = { direction, locked, ax, ay ->
+                handleJoystickState(direction, locked, ax, ay)
+            },
+        )
+        joystickView = joystick
+        baseOpacityByView[joystick] = 1f
+        addView(joystick, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
 
-            layer.textBoxes.forEach { box ->
-                val view = OverlayTextBoxView.fromTextBoxData(
-                    context = context,
-                    data = box,
-                    styleConfig = resolveButtonStyle(box.buttonStyle),
-                    resolvedText = box.text.resolve(locale),
-                )
-                holder.textBoxes += box to view
-                addView(view, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
-            }
+        // 3. ACL 1.0 widgets in exact pre-order draw sequence
+        mountAclWidgets(initialLayout, buttonIconProvider, insertBeforeView = null)
 
-            layer.joysticksAndButtons(holder, locale)
-            layerHolders += holder
-        }
-
-        val cursorOverlay = FloatingCursorView(context)
-        floatingCursorView = cursorOverlay
+        // 4. Built-in floating mouse & cursor
         val floatingMouse = FloatingMouseView(
             context = context,
+            collapsedSizeDp = FLOATING_MOUSE_SIZE_DP,
+            snapToEdge = true,
             onMoveCursor = { x, y -> inputSink.onMouseCursorMoved(x, y) },
             onButtonChanged = { button, pressed ->
-                inputSink.onMouseButtonChanged(button, pressed, sourceId = "floating-mouse")
+                inputSink.onMouseButtonChanged(button, pressed, sourceId = "builtin:floating-mouse")
             },
             onLayoutSizeChanged = { targetW, targetH ->
                 floatingMouseView?.let { view ->
@@ -202,15 +224,17 @@ class GameOverlayLayout(
             onExpandedChanged = { syncFloatingCursorVisibility() },
         )
         floatingMouseView = floatingMouse
+        baseOpacityByView[floatingMouse] = 1f
         addView(
             floatingMouse,
             LayoutParams(floatingMouse.collapsedSizePx, floatingMouse.collapsedSizePx, Gravity.TOP or Gravity.LEFT),
         )
-        addView(
-            cursorOverlay,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
-        )
 
+        val cursorOverlay = FloatingCursorView(context)
+        floatingCursorView = cursorOverlay
+        addView(cursorOverlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        // 5. Built-in keyboard toggle button
         val keyboardBtn = OverlayButtonView.createKeyboardToggle(
             context = context,
             iconDrawable = systemIconProvider.resolve(context, "keyboard"),
@@ -218,32 +242,246 @@ class GameOverlayLayout(
             onButtonClick = { inputSink.onKeyboardToggleRequested(currentState.imeVisible) }
         }
         keyboardButtonView = keyboardBtn
-        val kbSizePx = dpInt(42f)
-        addView(keyboardBtn, keyboardButtonLayoutParams(kbSizePx))
+        baseOpacityByView[keyboardBtn] = 1f
+        val kbSizePx = dpInt(KEYBOARD_BUTTON_SIZE_DP)
+        addView(keyboardBtn, LayoutParams(kbSizePx, kbSizePx, Gravity.TOP or Gravity.LEFT))
 
+        // 6. Built-in settings trigger + non-modal edge-docked sidebar
         val settingsPanel = OverlaySettingsPanelView(
             context = context,
-            initialSettings = initialTouchSettings,
-            onPreview = { onTouchSettingsPreview?.invoke(it) },
-            onCommit = { onTouchSettingsCommit?.invoke(it) },
+            initialControlSettings = initialControlSettings,
+            availableControlLayouts = availableControlLayouts,
+            initialControlLayoutId = initialControlLayoutId,
+            initialTouchSettings = initialTouchSettings,
+            initialDisplaySettings = initialDisplaySettings,
+            initialDisplayConstraints = initialDisplayConstraints,
+            onControlPreview = { settings ->
+                setControlOpacity(settings.opacity)
+                onControlSettingsPreview?.invoke(settings)
+            },
+            onControlCommit = { settings ->
+                setControlOpacity(settings.opacity)
+                onControlSettingsCommit?.invoke(settings)
+            },
+            onControlLayoutSelected = { layoutId ->
+                onControlLayoutSelected?.invoke(layoutId)
+            },
+            onTouchPreview = { onTouchSettingsPreview?.invoke(it) },
+            onTouchCommit = { onTouchSettingsCommit?.invoke(it) },
+            onSidePaddingPreview = { px ->
+                if (previewSidePaddingPx != px) {
+                    previewSidePaddingPx = px
+                    invalidate()
+                }
+            },
+            onDisplayCommit = { settings ->
+                onboardingView?.syncDisplaySettings(settings)
+                onDisplaySettingsCommit?.invoke(settings)
+            },
+            onExitGameRequested = { onExitGameRequested?.invoke() },
         )
-        val settingsTrigger = OverlaySettingsTriggerView(context) {
-            settingsPanel.toggle()
-        }
+        settingsPanelView = settingsPanel
+
+        lateinit var settingsTrigger: OverlaySettingsTriggerView
+        settingsTrigger = OverlaySettingsTriggerView(
+            context = context,
+            sizeDp = SETTINGS_TRIGGER_SIZE_DP,
+            initialNormX = initialSettingsTriggerX,
+            initialNormY = initialSettingsTriggerY,
+            iconProvider = systemIconProvider,
+            onPositionCommitted = { nx, ny -> onSettingsTriggerPositionCommit?.invoke(nx, ny) },
+            onToggleClicked = {
+                val side = if (settingsTrigger.isOnRightHalf) {
+                    OverlaySettingsPanelView.DockSide.RIGHT
+                } else {
+                    OverlaySettingsPanelView.DockSide.LEFT
+                }
+                settingsPanel.toggle(side)
+            },
+        )
         settingsPanel.onVisibilityChanged = { open ->
             settingsTrigger.isPanelOpen = open
         }
         settingsTriggerView = settingsTrigger
-        settingsPanelView = settingsPanel
         addView(
             settingsTrigger,
             LayoutParams(settingsTrigger.triggerSizePx, settingsTrigger.triggerSizePx, Gravity.TOP or Gravity.LEFT),
         )
-        addView(settingsPanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        val initialDrawerW = settingsPanel.computeDrawerWidth(resources.displayMetrics.widthPixels)
+        addView(settingsPanel, LayoutParams(initialDrawerW, LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP))
 
-        val onboarding = OverlayOnboardingView(context)
+        // 7. First-launch onboarding overlay
+        val onboarding = OverlayOnboardingView(context, initialDisplaySettings).apply {
+            onQuickDisplaySettingsChanged = { settings ->
+                settingsPanel.setDisplayState(settings, currentDisplayConstraints)
+                onDisplaySettingsCommit?.invoke(settings)
+            }
+        }
         onboardingView = onboarding
         addView(onboarding, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    private fun mountAclWidgets(
+        layout: AclControlLayout,
+        iconProvider: OverlayIconProvider,
+        insertBeforeView: View?,
+    ) {
+        mountedWidgets.forEach { mounted ->
+            (mounted.view as? OverlayButtonView)?.reset()
+            targetVisibility.remove(mounted.view)
+            baseOpacityByView.remove(mounted.view)
+            removeView(mounted.view)
+        }
+        mountedWidgets.clear()
+
+        resolvedWidgets = layout.resolveWidgets()
+        val locale = context.resources.configuration.locales[0]
+        var insertIndex = insertBeforeView?.let { indexOfChild(it) }?.takeIf { it >= 0 } ?: childCount
+
+        resolvedWidgets.forEach { widget ->
+            val view: View = when (widget) {
+                is ResolvedAclWidget.Button -> {
+                    val normalText = (widget.normal.content as? ResolvedContent.Text)?.text?.resolve(locale).orEmpty()
+                    val pressedText = (widget.pressed.content as? ResolvedContent.Text)?.text?.resolve(locale).orEmpty()
+                    val normalIconPath = (widget.normal.content as? ResolvedContent.Icon)?.assetPath
+                    val pressedIconPath = (widget.pressed.content as? ResolvedContent.Icon)?.assetPath
+                    val normalIcon = normalIconPath?.let { iconProvider.resolve(context, it) }
+                    val pressedIcon = pressedIconPath?.let { iconProvider.resolve(context, it) }
+                    OverlayButtonView.fromAclButton(
+                        context = context,
+                        widget = widget,
+                        normalText = normalText,
+                        pressedText = pressedText,
+                        normalIcon = normalIcon,
+                        pressedIcon = pressedIcon,
+                    ).apply {
+                        val action = widget.action
+                        if (action is AclAction.Input) {
+                            onPressChanged = { pressed ->
+                                dispatchAclInput(action.key, pressed, widget.sourceId)
+                            }
+                        }
+                    }
+                }
+
+                is ResolvedAclWidget.Text -> {
+                    val label = (widget.appearance.content as? ResolvedContent.Text)?.text?.resolve(locale).orEmpty()
+                    OverlayTextView(
+                        context = context,
+                        appearance = widget.appearance,
+                        labelText = label,
+                    )
+                }
+            }
+            mountedWidgets += MountedAclWidget(widget, view)
+            baseOpacityByView[view] = 1f
+            addView(
+                view,
+                insertIndex++,
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT),
+            )
+        }
+    }
+
+    fun setControlOpacity(opacity: Float) {
+        currentControlOpacity = OverlayControlSettings.clampOpacity(opacity)
+        baseOpacityByView.keys.forEach { view ->
+            if (targetVisibility[view] == true) {
+                setControlVisible(view, visible = true, immediate = true)
+            }
+        }
+    }
+
+    fun setControlLayout(
+        layout: AclControlLayout,
+        iconProvider: OverlayIconProvider,
+        layoutId: String,
+        availableLayouts: List<OverlayControlLayoutOption>? = null,
+    ) {
+        mountAclWidgets(layout, iconProvider, insertBeforeView = floatingMouseView)
+        if (availableLayouts != null) {
+            settingsPanelView?.setControlLayouts(availableLayouts, layoutId)
+        }
+        relayoutAllControls()
+        syncAllVisibility(immediate = true)
+    }
+
+    private fun effectiveVisibleAlpha(view: View): Float {
+        val widgetBase = baseOpacityByView[view] ?: return 1f
+        return OverlayControlSettings.combineOpacity(currentControlOpacity, widgetBase)
+    }
+
+    private fun handleJoystickState(
+        direction: JoystickDirection,
+        locked: Boolean,
+        ax: Float,
+        ay: Float,
+    ) {
+        val next = buildSet {
+            when (direction) {
+                JoystickDirection.NORTH -> add("W")
+                JoystickDirection.NORTH_EAST -> {
+                    add("W")
+                    add("D")
+                }
+                JoystickDirection.NORTH_WEST -> {
+                    add("W")
+                    add("A")
+                }
+                JoystickDirection.SOUTH -> add("S")
+                JoystickDirection.SOUTH_EAST -> {
+                    add("S")
+                    add("D")
+                }
+                JoystickDirection.SOUTH_WEST -> {
+                    add("S")
+                    add("A")
+                }
+                JoystickDirection.EAST -> add("D")
+                JoystickDirection.WEST -> add("A")
+                JoystickDirection.NONE -> Unit
+            }
+            if (locked) add("LCTRL")
+        }
+        val released = activeJoystickKeys - next
+        val pressed = next - activeJoystickKeys
+        val sourceId = "builtin:joystick"
+        released.forEach { key -> inputSink.onKeyChanged(key, pressed = false, sourceId = sourceId) }
+        pressed.forEach { key -> inputSink.onKeyChanged(key, pressed = true, sourceId = sourceId) }
+        activeJoystickKeys = next
+        inputSink.onJoystickAnalog(ax, ay, locked)
+    }
+
+    private fun dispatchAclInput(key: String, pressed: Boolean, sourceId: String) {
+        when (val resolved = KeyNameResolver.resolve(key)) {
+            is OverlayInputKey.Scancode -> inputSink.onKeyChanged(resolved.name, pressed, sourceId)
+            is OverlayInputKey.Mouse -> inputSink.onMouseButtonChanged(resolved.button, pressed, sourceId)
+            null -> Unit
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val previewPx = previewSidePaddingPx ?: return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val clampedPx = previewPx.toFloat().coerceIn(0f, w / 2f)
+        if (clampedPx > 0f) {
+            canvas.drawRect(0f, 0f, clampedPx, h, guideShadePaint)
+            canvas.drawRect(w - clampedPx, 0f, w, h, guideShadePaint)
+        }
+        canvas.drawLine(clampedPx, 0f, clampedPx, h, guideLinePaint)
+        canvas.drawLine(w - clampedPx, 0f, w - clampedPx, h, guideLinePaint)
+    }
+
+    fun updateDisplayState(
+        settings: OverlayDisplaySettings,
+        constraints: OverlayDisplayConstraints,
+    ) {
+        currentDisplayConstraints = constraints
+        settingsPanelView?.setDisplayState(settings, constraints)
+        onboardingView?.syncDisplaySettings(settings)
     }
 
     fun showOnboarding(stage: OnboardingStage, onDismiss: (OnboardingStage) -> Unit) {
@@ -259,89 +497,53 @@ class GameOverlayLayout(
         onboardingView?.dismiss()
     }
 
-    private fun ControlLayer.joysticksAndButtons(holder: LayerHolder, locale: java.util.Locale) {
-        joystickButtons.forEach { joy ->
-            val diameter = LayoutPlacementMath.resolveJoystickDiameterPx(
-                data = joy,
-                containerH = height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels,
-                density = resources.displayMetrics.density,
-            )
-            lateinit var view: VirtualJoystickView
-            view = VirtualJoystickView(
-                context = context,
-                data = joy,
-                styleConfig = resolveJoystickStyle(joy.joystickStyleId),
-                diameterPx = diameter,
-                iconProvider = systemIconProvider,
-                onStateChanged = { direction, locked, ax, ay ->
-                    val prev = activeJoystickEvents[view].orEmpty()
-                    val next = buildSet {
-                        addAll(joy.directionEvents[direction].orEmpty())
-                        if (locked) addAll(joy.lockEvents)
-                    }
-                    val released = (prev - next).toList()
-                    val pressed = (next - prev).toList()
-                    val sourceId = "joy:${joy.uuid}"
-                    if (released.isNotEmpty()) dispatchClickEvents(released, pressed = false, sourceId = sourceId)
-                    if (pressed.isNotEmpty()) dispatchClickEvents(pressed, pressed = true, sourceId = sourceId)
-                    activeJoystickEvents[view] = next
-                    inputSink.onJoystickAnalog(ax, ay, locked)
-                },
-            )
-            activeJoystickEvents[view] = emptySet()
-            holder.joysticks += joy to view
-            addView(view, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
+    fun showInventoryExitHint() {
+        removeCallbacks(autoDismissInventoryHint)
+        val existing = inventoryExitHintView
+        if (existing != null) {
+            existing.animate().cancel()
+            existing.alpha = 1f
+            postDelayed(autoDismissInventoryHint, 5200L)
+            return
         }
-
-        normalButtons.forEach { btn ->
-            val iconDrawable = btn.icon?.takeIf { it.isNotBlank() }?.let { buttonIconProvider.resolve(context, it) }
-            val view = OverlayButtonView.fromNormalButton(
-                context = context,
-                data = btn,
-                styleConfig = resolveButtonStyle(btn.buttonStyle),
-                resolvedText = btn.text.resolve(locale),
-                iconDrawable = iconDrawable,
-            ).apply {
-                val sourceId = "btn:${btn.uuid}"
-                onPressChanged = { pressed ->
-                    dispatchClickEvents(btn.clickEvents, pressed, sourceId)
-                }
-                onToggleChanged = { active ->
-                    dispatchClickEvents(btn.clickEvents, active, sourceId)
-                }
+        val hint = TextView(context).apply {
+            text = context.getString(R.string.overlay_inventory_exit_hint)
+            textSize = 12f
+            setTextColor(OverlayStyle.TEXT_PRIMARY_COLOR)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dpInt(14f), dpInt(7f), dpInt(14f), dpInt(7f))
+            isFocusable = false
+            isClickable = true
+            background = GradientDrawable().apply {
+                cornerRadius = OverlayStyle.dp(context, OverlayStyle.RADIUS_PILL_DP)
+                setColor(OverlayStyle.PANEL_BG_COLOR)
+                setStroke(dpInt(1f).coerceAtLeast(1), OverlayStyle.ACCENT_BORDER_COLOR)
             }
-            holder.buttons += btn to view
-            addView(view, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
+            setOnClickListener { dismissInventoryExitHint() }
+            alpha = 0f
         }
+        inventoryExitHintView = hint
+        val topMargin = safeTopPx + dpInt(12f)
+        val insertIndex = (settingsPanelView?.let { indexOfChild(it) } ?: childCount).coerceAtLeast(0)
+        addView(
+            hint,
+            insertIndex,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                this.topMargin = topMargin
+            },
+        )
+        hint.animate().alpha(1f).setDuration(180L).start()
+        postDelayed(autoDismissInventoryHint, 5200L)
     }
 
-    private fun dispatchClickEvents(events: List<ClickEvent>, pressed: Boolean, sourceId: String) {
-        events.forEach { event ->
-            when (event.type) {
-                ClickEvent.Type.KEY -> {
-                    when (val resolved = KeyNameResolver.resolve(event.key)) {
-                        is OverlayInputKey.Scancode -> inputSink.onKeyChanged(resolved.name, pressed, sourceId)
-                        is OverlayInputKey.Mouse -> inputSink.onMouseButtonChanged(resolved.button, pressed, sourceId)
-                        null -> Unit
-                    }
-                }
-                ClickEvent.Type.LAUNCHER_EVENT -> inputSink.onLauncherEvent(event.key, pressed)
-                ClickEvent.Type.SEND_TEXT -> if (pressed) inputSink.onSendText(event.key)
-                ClickEvent.Type.SWITCH_LAYER -> if (pressed) {
-                    val current = layerHiddenOverrides[event.key] ?: false
-                    layerHiddenOverrides[event.key] = !current
-                    syncAllVisibility(immediate = false)
-                }
-                ClickEvent.Type.SHOW_LAYER -> if (pressed) {
-                    layerHiddenOverrides[event.key] = false
-                    syncAllVisibility(immediate = false)
-                }
-                ClickEvent.Type.HIDE_LAYER -> if (pressed) {
-                    layerHiddenOverrides[event.key] = true
-                    syncAllVisibility(immediate = false)
-                }
-            }
-        }
+    private fun dismissInventoryExitHint() {
+        removeCallbacks(autoDismissInventoryHint)
+        val hint = inventoryExitHintView ?: return
+        inventoryExitHintView = null
+        hint.animate().cancel()
+        hint.animate().alpha(0f).setDuration(160L).withEndAction {
+            removeView(hint)
+        }.start()
     }
 
     fun applyWindowInsets(insets: WindowInsets?) {
@@ -387,13 +589,15 @@ class GameOverlayLayout(
         val previous = currentState
         currentState = newState
 
-        if (previous.sidePaddingPx != newState.sidePaddingPx) {
+        if (newState.inGameplay && !previous.inGameplay) {
+            dismissInventoryExitHint()
+        }
+        if (previous.sidePaddingPx != newState.sidePaddingPx || !previous.viewport.hasSameDisplayRect(newState.viewport)) {
             relayoutAllControls()
-        } else if (previous.viewport != newState.viewport) {
-            syncFloatingMouseBounds()
         }
         if (previous.inGameplay != newState.inGameplay ||
             previous.textInputActive != newState.textInputActive ||
+            previous.keyboardConnected != newState.keyboardConnected ||
             previous.mouseConnected != newState.mouseConnected ||
             previous.gamepadConnected != newState.gamepadConnected
         ) {
@@ -444,60 +648,71 @@ class GameOverlayLayout(
         val h = height
         if (w <= 0 || h <= 0) return
 
-        val safeLeft = maxOf(currentState.sidePaddingPx, safeLeftPx)
-        val safeTop = safeTopPx
-        val safeRight = w - maxOf(currentState.sidePaddingPx, safeRightPx)
-        val safeBottom = h - safeBottomPx
-        val contentW = (safeRight - safeLeft).coerceAtLeast(1)
-        val contentH = (safeBottom - safeTop).coerceAtLeast(1)
         val density = resources.displayMetrics.density
-
-        layerHolders.forEach { holder ->
-            holder.buttons.forEach { [data, view] ->
-                val [wrapW, wrapH] = if (data.buttonSize.type == ButtonSize.Type.WRAP_CONTENT) {
-                    view.measureWrapContent()
-                } else {
-                    0 to 0
-                }
-                val [btnW, btnH] = LayoutPlacementMath.resolveSizePx(data.buttonSize, contentW, contentH, density, wrapW, wrapH)
-                val [posX, posY] = LayoutPlacementMath.resolvePositionPx(data.position, contentW, contentH, btnW, btnH)
-                applyFrameBounds(view, safeLeft + posX, safeTop + posY, btnW, btnH, Gravity.TOP or Gravity.LEFT)
-            }
-
-            holder.textBoxes.forEach { [data, view] ->
-                val [wrapW, wrapH] = if (data.buttonSize.type == ButtonSize.Type.WRAP_CONTENT) {
-                    view.measureWrapContent()
-                } else {
-                    0 to 0
-                }
-                val [boxW, boxH] = LayoutPlacementMath.resolveSizePx(data.buttonSize, contentW, contentH, density, wrapW, wrapH)
-                val [posX, posY] = LayoutPlacementMath.resolvePositionPx(data.position, contentW, contentH, boxW, boxH)
-                applyFrameBounds(view, safeLeft + posX, safeTop + posY, boxW, boxH, Gravity.TOP or Gravity.LEFT)
-            }
-
-            holder.joysticks.forEach { [data, view] ->
-                val diameter = LayoutPlacementMath.resolveJoystickDiameterPx(data, contentH, density)
-                view.setDiameterPx(diameter)
-                val [joyW, joyH] = view.measureTotalSizePx()
-                val [posX, posY] = LayoutPlacementMath.resolvePositionPx(data.position, contentW, contentH, joyW, joyH)
-                applyFrameBounds(view, safeLeft + posX, safeTop + posY, joyW, joyH, Gravity.TOP or Gravity.LEFT)
-            }
+        val screenRect = ReferenceRectF(0f, 0f, w.toFloat(), h.toFloat())
+        val gameBounds = resolvedDisplayBounds()
+        val gameRect = if (gameBounds != null) {
+            ReferenceRectF(gameBounds.left, gameBounds.top, gameBounds.width, gameBounds.height)
+        } else {
+            screenRect
         }
 
+        // ACL 1.0 widgets anchored to SCREEN or GAME coordinate spaces
+        mountedWidgets.forEach { (resolved, view) ->
+            val ref = if (resolved.layout.space == AclCoordinateSpace.GAME) gameRect else screenRect
+            val needsWrap = resolved.layout.width == AclSize.Wrap || resolved.layout.height == AclSize.Wrap
+            val (wrapW, wrapH) = if (needsWrap) {
+                when (view) {
+                    is OverlayButtonView -> view.measureWrapContent()
+                    is OverlayTextView -> view.measureWrapContent()
+                    else -> 0 to 0
+                }
+            } else {
+                0 to 0
+            }
+            val bounds = LayoutPlacementMath.resolveBounds(resolved.layout, ref, density, wrapW, wrapH)
+            applyFrameBounds(view, bounds.left, bounds.top, bounds.width, bounds.height, Gravity.TOP or Gravity.LEFT)
+        }
+
+        // Built-in joystick positioned in screenRect
+        joystickView?.let { joy ->
+            val diameter = (screenRect.height * JOYSTICK_HEIGHT_RATIO).roundToInt().coerceAtLeast(dpInt(48f))
+            joy.setDiameterPx(diameter)
+            val [joyW, joyH] = joy.measureTotalSizePx()
+            val maxX = (screenRect.width - joyW).coerceAtLeast(0f)
+            val maxY = (screenRect.height - joyH).coerceAtLeast(0f)
+            val left = (screenRect.left + maxX * JOYSTICK_X_RATIO).roundToInt()
+            val top = (screenRect.top + maxY * JOYSTICK_Y_RATIO).roundToInt()
+            applyFrameBounds(joy, left, top, joyW, joyH, Gravity.TOP or Gravity.LEFT)
+        }
+
+        // Built-in keyboard toggle positioned in top-right of gameRect
         keyboardButtonView?.let { btn ->
-            val kbSizePx = dpInt(42f)
-            val target = keyboardButtonLayoutParams(kbSizePx)
-            applyLayoutParamsSafe(btn, target)
+            val kbSizePx = dpInt(KEYBOARD_BUTTON_SIZE_DP)
+            val margin = dpInt(10f)
+            val usableW = (gameRect.width - margin * 2).coerceAtLeast(kbSizePx.toFloat())
+            val usableH = (gameRect.height - margin * 2).coerceAtLeast(kbSizePx.toFloat())
+            val left = (gameRect.left + margin + (usableW - kbSizePx) * 1f).roundToInt()
+            val top = (gameRect.top + margin + (usableH - kbSizePx) * KEYBOARD_Y_RATIO).roundToInt()
+            applyFrameBounds(btn, left, top, kbSizePx, kbSizePx, Gravity.TOP or Gravity.LEFT)
         }
-        syncFloatingMouseBounds()
+
+        settingsPanelView?.updateContainerMetrics(w, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx)
+        syncBuiltInBounds()
     }
 
-    private fun syncFloatingMouseBounds() {
+    private fun syncBuiltInBounds() {
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
         val bounds = resolvedDisplayBounds() ?: return
-        val rightMargin = maxOf(currentState.sidePaddingPx, safeRightPx) + dpInt(14f).toFloat()
+        val safeLeft = maxOf(currentState.sidePaddingPx, safeLeftPx)
+        val safeRight = w - maxOf(currentState.sidePaddingPx, safeRightPx)
+        val safeBottom = h - safeBottomPx
+        val margin = dpInt(12f).toFloat()
+        val safeLeftEdge = safeLeft + margin
+        val safeRightEdge = (w - safeRight) + margin
+
         floatingMouseView?.updateBounds(
             containerWidth = w,
             containerHeight = h,
@@ -505,7 +720,10 @@ class GameOverlayLayout(
             viewportOffsetY = bounds.top,
             viewportWidth = bounds.width,
             viewportHeight = bounds.height,
-            defaultRightMarginPx = rightMargin,
+            defaultRightMarginPx = safeRightEdge,
+            defaultTopFraction = FLOATING_MOUSE_Y_RATIO,
+            safeLeftMarginPx = safeLeftEdge,
+            safeRightMarginPx = safeRightEdge,
         )
         floatingCursorView?.setSurfaceBounds(
             offsetX = bounds.left,
@@ -516,16 +734,11 @@ class GameOverlayLayout(
         settingsTriggerView?.updateBounds(
             containerWidth = w,
             containerHeight = h,
-            defaultTopPx = safeTopPx + dpInt(10f).toFloat(),
+            safeLeft = safeLeft,
+            safeTop = safeTopPx,
+            safeRight = safeRight,
+            safeBottom = safeBottom,
         )
-    }
-
-    private fun keyboardButtonLayoutParams(sizePx: Int): LayoutParams {
-        val horizontalSafeEnd = maxOf(currentState.sidePaddingPx, safeRightPx)
-        return LayoutParams(sizePx, sizePx, Gravity.TOP or Gravity.END).apply {
-            marginEnd = horizontalSafeEnd + dpInt(14f)
-            topMargin = safeTopPx + dpInt(12f)
-        }
     }
 
     private fun updateHotbarGeometry() {
@@ -622,44 +835,30 @@ class GameOverlayLayout(
         if (isInLayout) post(apply) else apply.run()
     }
 
-    private fun applyLayoutParamsSafe(view: View, target: LayoutParams) {
-        val current = view.layoutParams as? LayoutParams
-        if (current != null &&
-            current.width == target.width &&
-            current.height == target.height &&
-            current.gravity == target.gravity &&
-            current.marginEnd == target.marginEnd &&
-            current.topMargin == target.topMargin
-        ) {
-            return
-        }
-        val apply = Runnable { view.layoutParams = target }
-        if (isInLayout) post(apply) else apply.run()
-    }
-
     private fun syncAllVisibility(immediate: Boolean) {
-        layerHolders.forEach { holder ->
-            val layer = holder.layer
-            val hidden = layerHiddenOverrides[layer.uuid] ?: layer.hide
-            val layerVisible = !hidden &&
-                !(layer.hideWhenMouse && currentState.mouseConnected) &&
-                !(layer.hideWhenGamepad && currentState.gamepadConnected) &&
-                matchesVisibility(layer.visibilityType, currentState.inGameplay)
+        val touchControlsAllowed = !currentState.keyboardConnected &&
+            !currentState.mouseConnected &&
+            !currentState.gamepadConnected
 
-            holder.buttons.forEach { [data, view] ->
-                setControlVisible(view, layerVisible && matchesVisibility(data.visibilityType, currentState.inGameplay), immediate)
-            }
-            holder.textBoxes.forEach { [data, view] ->
-                setControlVisible(view, layerVisible && matchesVisibility(data.visibilityType, currentState.inGameplay), immediate)
-            }
-            holder.joysticks.forEach { [data, view] ->
-                setControlVisible(view, layerVisible && matchesVisibility(data.visibilityType, currentState.inGameplay), immediate)
-            }
+        mountedWidgets.forEach { (resolved, view) ->
+            setControlVisible(view, resolved.visibleWhen.matches(currentState), immediate)
         }
-        hotbarView?.let { setControlVisible(it, currentState.inGameplay, immediate) }
-        floatingMouseView?.let { setControlVisible(it, isFloatingMouseAllowed(), immediate) }
+        joystickView?.let {
+            setControlVisible(it, currentState.inGameplay && touchControlsAllowed, immediate)
+        }
+        hotbarView?.let {
+            setControlVisible(it, hotbarConfig.enabled && currentState.inGameplay, immediate)
+        }
+        floatingMouseView?.let {
+            setControlVisible(it, isFloatingMouseAllowed(), immediate)
+        }
         syncFloatingCursorVisibility()
-        keyboardButtonView?.let { setControlVisible(it, currentState.textInputActive, immediate) }
+        keyboardButtonView?.let {
+            setControlVisible(it, currentState.textInputActive, immediate)
+        }
+        settingsTriggerView?.let {
+            setControlVisible(it, true, immediate)
+        }
     }
 
     private fun syncFloatingCursorVisibility() {
@@ -672,13 +871,9 @@ class GameOverlayLayout(
     }
 
     private fun isFloatingMouseAllowed(): Boolean =
-        !currentState.inGameplay && !currentState.mouseConnected && !currentState.gamepadConnected
-
-    private fun matchesVisibility(type: VisibilityType, inGameplay: Boolean): Boolean = when (type) {
-        VisibilityType.ALWAYS -> true
-        VisibilityType.IN_GAME -> inGameplay
-        VisibilityType.IN_MENU -> !inGameplay
-    }
+        !currentState.inGameplay &&
+            !currentState.mouseConnected &&
+            !currentState.gamepadConnected
 
     private fun setControlVisible(view: View, visible: Boolean, immediate: Boolean) {
         val prev = targetVisibility[view]
@@ -692,14 +887,16 @@ class GameOverlayLayout(
                 is OverlayButtonView -> view.reset()
                 is HotbarOverlayView -> view.reset()
                 is FloatingMouseView -> view.reset()
+                is OverlaySettingsTriggerView -> view.reset()
             }
         } else {
             view.isEnabled = true
         }
 
         view.animate().cancel()
+        val visibleAlpha = effectiveVisibleAlpha(view)
         if (immediate) {
-            view.alpha = if (visible) 1f else 0f
+            view.alpha = if (visible) visibleAlpha else 0f
             view.scaleX = if (visible) 1f else OverlayStyle.FADE_HIDDEN_SCALE
             view.scaleY = if (visible) 1f else OverlayStyle.FADE_HIDDEN_SCALE
             view.visibility = if (visible) VISIBLE else GONE
@@ -714,7 +911,7 @@ class GameOverlayLayout(
                 view.visibility = VISIBLE
             }
             view.animate()
-                .alpha(1f)
+                .alpha(visibleAlpha)
                 .scaleX(1f)
                 .scaleY(1f)
                 .setDuration(OverlayStyle.FADE_DURATION_MS)
@@ -765,24 +962,16 @@ class GameOverlayLayout(
         }.start()
     }
 
-    fun createHintBanner(text: CharSequence): TextView {
-        val padH = dpInt(12f)
-        val padV = dpInt(10f)
-        return TextView(context).apply {
-            this.text = text
-            setTextColor(Color.WHITE)
-            setPadding(padH, padV, padH, padV)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = OverlayStyle.dp(context, OverlayStyle.SQUARE_CORNER_DP)
-                setColor(OverlayStyle.HINT_FILL_COLOR)
-                setStroke(
-                    OverlayStyle.dp(context, OverlayStyle.BORDER_WIDTH_DP).roundToInt().coerceAtLeast(1),
-                    OverlayStyle.OUTER_BORDER_COLOR,
-                )
-            }
-        }
-    }
-
     private fun dpInt(value: Float): Int = OverlayStyle.dp(context, value).roundToInt()
+
+    private companion object {
+        const val JOYSTICK_HEIGHT_RATIO = 0.32f
+        const val JOYSTICK_X_RATIO = 0.055f
+        const val JOYSTICK_Y_RATIO = 0.91f
+        const val KEYBOARD_BUTTON_SIZE_DP = 40f
+        const val KEYBOARD_Y_RATIO = 0.185f
+        const val FLOATING_MOUSE_SIZE_DP = 42f
+        const val FLOATING_MOUSE_Y_RATIO = 0.42f
+        const val SETTINGS_TRIGGER_SIZE_DP = 38f
+    }
 }

@@ -108,9 +108,7 @@
       "type": "group",
       "visibleWhen": {
         "scene": "menu",
-        "keyboardConnected": false,
-        "mouseConnected": false,
-        "gamepadConnected": false
+        "keyboardConnected": false
       },
       "widgets": [
         {

@@ -24,6 +24,7 @@ import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.game.AndroidGameProcessProbe
 import org.anmican.launcher.game.FileGameSessionOutcomeStore
 import org.anmican.launcher.game.LauncherRunController
+import org.anmican.launcher.game.effectiveRenderScale
 import org.anmican.launcher.game.gameSessionOutcomeFile
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
@@ -71,6 +72,21 @@ class AnmicanApplication : Application() {
             DownloadEngine.shared.configureNetworkMonitor(networkMonitor)
             versionInstaller
             backgroundScope.launch {
+                val runtime = RuntimeGameSettings.data.first()
+                if (!runtime.displaySettingsMigrated) {
+                    val legacyGame = Settings.data.first().game
+                    RuntimeGameSettings.updateData { current ->
+                        if (current.displaySettingsMigrated) {
+                            current
+                        } else {
+                            current.copy(
+                                displaySettingsMigrated = true,
+                                sidePaddingPx = legacyGame.sidePaddingPx,
+                                renderScale = legacyGame.effectiveRenderScale,
+                            )
+                        }
+                    }
+                }
                 manifestStore.loadCache()
                 try {
                     manifestStore.refresh()

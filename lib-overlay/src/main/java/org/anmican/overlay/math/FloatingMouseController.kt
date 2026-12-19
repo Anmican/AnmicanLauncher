@@ -39,7 +39,10 @@ sealed interface FloatingMouseEvent {
  *   top-left pointer confined strictly to the game surface; when the body reaches the right
  *   or bottom View edge, further dragging keeps moving the pointer across the surface.
  */
-class FloatingMouseController(val metrics: FloatingMouseMetrics) {
+class FloatingMouseController(
+    val metrics: FloatingMouseMetrics,
+    private val snapToEdge: Boolean = false,
+) {
     private enum class HitTarget {
         NONE,
         COLLAPSED,
@@ -84,6 +87,8 @@ class FloatingMouseController(val metrics: FloatingMouseMetrics) {
     private var initialized = false
     private var containerW = 0
     private var containerH = 0
+    private var safeLeftPx = 0f
+    private var safeRightPx = 0f
 
     private var activeTarget = HitTarget.NONE
     private var downRawX = 0f
@@ -122,10 +127,14 @@ class FloatingMouseController(val metrics: FloatingMouseMetrics) {
         viewportHeight: Float = 0f,
         defaultRightMarginPx: Float = 0f,
         defaultTopFraction: Float = 0.36f,
+        safeLeftMarginPx: Float = 0f,
+        safeRightMarginPx: Float = defaultRightMarginPx,
     ) {
         if (containerWidth <= 0 || containerHeight <= 0) return
         containerW = containerWidth
         containerH = containerHeight
+        safeLeftPx = safeLeftMarginPx.coerceAtLeast(0f)
+        safeRightPx = safeRightMarginPx.coerceAtLeast(0f)
 
         val offsetX = viewportOffsetX.coerceIn(0f, containerWidth.toFloat())
         val offsetY = viewportOffsetY.coerceIn(0f, containerHeight.toFloat())
@@ -144,6 +153,9 @@ class FloatingMouseController(val metrics: FloatingMouseMetrics) {
             cursorOverlayY = (surfaceTop + surfaceBottom) / 2f
         }
         clampBody()
+        if (!expanded && snapToEdge && activeTarget == HitTarget.NONE) {
+            snapCollapsedToNearestEdge()
+        }
         clampCursor()
     }
 
@@ -258,7 +270,9 @@ class FloatingMouseController(val metrics: FloatingMouseMetrics) {
         if (held != null) {
             events += FloatingMouseEvent.ButtonChanged(held, pressed = false)
         }
-        if (!cancelled && !wasDragging) {
+        if (!cancelled && wasDragging && !expanded && snapToEdge) {
+            snapCollapsedToNearestEdge()
+        } else if (!cancelled && !wasDragging) {
             when (target) {
                 HitTarget.COLLAPSED -> {
                     val centerX = left + metrics.collapsedSizePx / 2f
@@ -280,11 +294,22 @@ class FloatingMouseController(val metrics: FloatingMouseMetrics) {
                     left = centerX - metrics.collapsedSizePx / 2f
                     top = centerY - metrics.collapsedSizePx / 2f
                     clampBody()
+                    if (snapToEdge) snapCollapsedToNearestEdge()
                 }
                 else -> Unit
             }
         }
         return events
+    }
+
+    private fun snapCollapsedToNearestEdge() {
+        if (containerW <= 0) return
+        val maxLeft = (containerW - metrics.collapsedSizePx).coerceAtLeast(0f)
+        val leftSnap = safeLeftPx.coerceIn(0f, maxLeft)
+        val rightSnap = (containerW - safeRightPx - metrics.collapsedSizePx).coerceIn(0f, maxLeft)
+        val center = left + metrics.collapsedSizePx / 2f
+        left = if (center <= containerW / 2f) leftSnap else rightSnap
+        clampBody()
     }
 
     fun reset(): List<FloatingMouseEvent> = onUp(cancelled = true)

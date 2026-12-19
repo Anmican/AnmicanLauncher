@@ -10,7 +10,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -19,21 +18,31 @@ import kotlin.math.roundToInt
 import org.anmican.overlay.R
 
 /**
- * Always-available, freely draggable circular gear button that opens the live overlay
- * touch-settings panel. Can be parked anywhere in the View (including side-padding margins).
+ * Always-available, freely draggable circular button displaying the Anmican Summit mark.
+ * Drag position is normalized against the full screen coordinate space (`0..1`) and persisted
+ * via [onPositionCommitted].
  */
 @SuppressLint("ViewConstructor")
 internal class OverlaySettingsTriggerView(
     context: Context,
+    sizeDp: Float = 38f,
+    initialNormX: Float? = null,
+    initialNormY: Float? = null,
+    iconProvider: OverlayIconProvider = BuiltInIconProvider,
+    private val onPositionCommitted: (normX: Float, normY: Float) -> Unit = { _, _ -> },
     private val onToggleClicked: () -> Unit,
 ) : View(context) {
 
-    private val sizePx = OverlayStyle.dp(context, 38f)
+    private val sizePx = OverlayStyle.dp(context, sizeDp.coerceIn(28f, 64f))
     private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val borderWidthPx = OverlayStyle.dp(context, OverlayStyle.BORDER_WIDTH_DP)
+    private val launcherIcon = iconProvider.resolve(context, "launcher")?.mutate()
 
     val triggerSizePx: Int
         get() = sizePx.roundToInt()
+
+    val isOnRightHalf: Boolean
+        get() = containerW > 0 && (left + sizePx / 2f) >= containerW / 2f
 
     var isPanelOpen: Boolean = false
         set(value) {
@@ -48,13 +57,9 @@ internal class OverlaySettingsTriggerView(
         style = Paint.Style.STROKE
         strokeWidth = borderWidthPx
     }
-    private val iconStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = OverlayStyle.dp(context, 1.8f)
-    }
-    private val iconFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val toothRect = RectF()
 
+    private var currentNormX: Float? = initialNormX?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+    private var currentNormY: Float? = initialNormY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
     private var initialized = false
     private var containerW = 0
     private var containerH = 0
@@ -72,17 +77,38 @@ internal class OverlaySettingsTriggerView(
     init {
         isFocusable = false
         isFocusableInTouchMode = false
-        contentDescription = context.getString(R.string.overlay_touch_settings)
+        contentDescription = context.getString(R.string.overlay_settings_title)
     }
 
-    fun updateBounds(containerWidth: Int, containerHeight: Int, defaultTopPx: Float) {
+    fun updateBounds(
+        containerWidth: Int,
+        containerHeight: Int,
+        safeLeft: Int,
+        safeTop: Int,
+        safeRight: Int,
+        safeBottom: Int,
+    ) {
         if (containerWidth <= 0 || containerHeight <= 0) return
         containerW = containerWidth
         containerH = containerHeight
-        if (!initialized) {
+        val maxLeft = (containerWidth - sizePx).coerceAtLeast(0f)
+        val maxTop = (containerHeight - sizePx).coerceAtLeast(0f)
+
+        val nx = currentNormX
+        val ny = currentNormY
+        if (nx != null && ny != null) {
             initialized = true
-            left = OverlayStyle.dp(context, 10f)
-            top = defaultTopPx
+            left = maxLeft * nx
+            top = maxTop * ny
+        } else if (!initialized) {
+            initialized = true
+            val margin = OverlayStyle.dp(context, 10f)
+            val initLeft = (safeLeft + margin).coerceIn(0f, maxLeft)
+            val initTop = (safeTop + margin).coerceIn(0f, maxTop)
+            val initBottom = (safeBottom - margin).coerceIn(initTop + sizePx, containerHeight.toFloat())
+            val availH = (initBottom - initTop - sizePx).coerceAtLeast(0f)
+            left = initLeft
+            top = initTop + availH * DEFAULT_TOP_RATIO
         }
         clampPosition()
         translationX = left
@@ -92,6 +118,9 @@ internal class OverlaySettingsTriggerView(
     fun reset() {
         activePointerId = MotionEvent.INVALID_POINTER_ID
         dragging = false
+        animate().cancel()
+        scaleX = 1f
+        scaleY = 1f
         if (pressed) {
             pressed = false
             invalidate()
@@ -106,33 +135,26 @@ internal class OverlaySettingsTriggerView(
 
         val half = size / 2f
         val radius = half - borderWidthPx / 2f
-        val active = pressed || isPanelOpen
-        fillPaint.color = if (active) OverlayStyle.ACTIVE_FILL_COLOR else OverlayStyle.HOTBAR_INV_FILL_COLOR
-        borderPaint.color = if (active) OverlayStyle.ACTIVE_BORDER_COLOR else OverlayStyle.OUTER_BORDER_COLOR
+        fillPaint.color = when {
+            isPanelOpen -> OverlayStyle.ACCENT_SOFT_FILL_COLOR
+            pressed -> OverlayStyle.ACTIVE_FILL_COLOR
+            else -> OverlayStyle.HOTBAR_INV_FILL_COLOR
+        }
+        borderPaint.color = when {
+            isPanelOpen -> OverlayStyle.ACCENT_BORDER_COLOR
+            pressed -> OverlayStyle.ACTIVE_BORDER_COLOR
+            else -> OverlayStyle.OUTER_BORDER_COLOR
+        }
         canvas.drawCircle(half, half, radius, fillPaint)
         canvas.drawCircle(half, half, radius, borderPaint)
 
-        // Draw crisp 8-tooth gear icon centered inside the circle.
-        val tint = if (active) OverlayStyle.ICON_ACTIVE_COLOR else OverlayStyle.ICON_COLOR
-        iconStrokePaint.color = tint
-        iconFillPaint.color = tint
-
-        val ringRadius = size * 0.20f
-        val toothW = OverlayStyle.dp(context, 2.4f)
-        val toothH = OverlayStyle.dp(context, 2.6f)
-        val toothOffset = ringRadius + OverlayStyle.dp(context, 0.8f)
-
-        val save = canvas.save()
-        canvas.translate(half, half)
-        for (i in 0 until 8) {
-            toothRect.set(-toothW / 2f, -toothOffset - toothH, toothW / 2f, -toothOffset + 0.5f)
-            canvas.drawRoundRect(toothRect, 1f, 1f, iconFillPaint)
-            canvas.rotate(45f)
+        launcherIcon?.let { icon ->
+            val iconHalf = (size * 0.28f).roundToInt().coerceAtLeast(1)
+            val cx = half.roundToInt()
+            val cy = half.roundToInt()
+            icon.setBounds(cx - iconHalf, cy - iconHalf, cx + iconHalf, cy + iconHalf)
+            icon.draw(canvas)
         }
-        canvas.restoreToCount(save)
-
-        canvas.drawCircle(half, half, ringRadius, iconStrokePaint)
-        canvas.drawCircle(half, half, size * 0.06f, iconFillPaint)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -146,9 +168,8 @@ internal class OverlaySettingsTriggerView(
                 lastRawX = downRawX
                 lastRawY = downRawY
                 dragging = false
-                pressed = true
+                setPressedVisual(true)
                 parent?.requestDisallowInterceptTouchEvent(true)
-                invalidate()
                 return true
             }
 
@@ -197,14 +218,31 @@ internal class OverlaySettingsTriggerView(
         return false
     }
 
+    private fun setPressedVisual(value: Boolean) {
+        if (pressed == value) return
+        pressed = value
+        animate().cancel()
+        val target = if (value) OverlayStyle.PRESSED_SCALE else 1f
+        animate().scaleX(target).scaleY(target).setDuration(75L).start()
+        invalidate()
+    }
+
     private fun finishTouch(cancelled: Boolean) {
         val wasDragging = dragging
         activePointerId = MotionEvent.INVALID_POINTER_ID
         dragging = false
-        pressed = false
+        setPressedVisual(false)
         parent?.requestDisallowInterceptTouchEvent(false)
-        invalidate()
-        if (!cancelled && !wasDragging) {
+        if (cancelled) return
+        if (wasDragging) {
+            val maxLeft = (containerW - sizePx).coerceAtLeast(0f)
+            val maxTop = (containerH - sizePx).coerceAtLeast(0f)
+            val nx = if (maxLeft > 0f) (left / maxLeft).coerceIn(0f, 1f) else 0f
+            val ny = if (maxTop > 0f) (top / maxTop).coerceIn(0f, 1f) else 0f
+            currentNormX = nx
+            currentNormY = ny
+            onPositionCommitted(nx, ny)
+        } else {
             onToggleClicked()
         }
     }
@@ -214,5 +252,9 @@ internal class OverlaySettingsTriggerView(
         val maxTop = (containerH - sizePx).coerceAtLeast(0f)
         left = left.coerceIn(0f, maxLeft)
         top = top.coerceIn(0f, maxTop)
+    }
+
+    private companion object {
+        const val DEFAULT_TOP_RATIO = 0.035f
     }
 }

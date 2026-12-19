@@ -50,6 +50,19 @@ class AclLayoutSerializerTest {
         assertEquals(decoded, reDecoded)
     }
 
+    @Test fun bundledBackButtonRemainsAvailableInMenusWithoutAKeyboard() {
+        val layout = defaultPackSource().open("layout.json")!!.use {
+            AclLayoutSerializer.decode(it.reader().readText())
+        }
+        val back = layout.resolveWidgets().filterIsInstance<ResolvedAclWidget.Button>().single {
+            it.action == AclAction.Input("ESCAPE")
+        }
+        val menu = OverlayUiState(mouseConnected = true, gamepadConnected = true)
+        assertTrue(back.visibleWhen.matches(menu))
+        assertFalse(back.visibleWhen.matches(menu.copy(keyboardConnected = true)))
+        assertFalse(back.visibleWhen.matches(menu.copy(inGameplay = true)))
+    }
+
     @Test fun textFiveTierFallbackAndValidation() {
         val text = AclText.Localized(
             mapOf(

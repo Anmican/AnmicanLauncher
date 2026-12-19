@@ -134,7 +134,7 @@ class HotbarOverlayView(
             canvas.drawRoundRect(innerRect, 1f, 1f, hairlinePaint)
 
             inventoryIcon?.let { drawable ->
-                val iconSize = (inv.width * 0.62f).roundToInt()
+                val iconSize = (inv.width * 0.56f).roundToInt()
                 val cx = ((inv.left + inv.right) / 2f).roundToInt()
                 val cy = ((inv.top + inv.bottom) / 2f).roundToInt()
                 val half = iconSize / 2
@@ -299,5 +299,10 @@ class HotbarOverlayView(
         flashingSlotIndex = -1
         parent?.requestDisallowInterceptTouchEvent(false)
         invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        reset()
+        super.onDetachedFromWindow()
     }
 }

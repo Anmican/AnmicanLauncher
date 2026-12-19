@@ -6,6 +6,8 @@
 
 package org.anmican.overlay.view
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -17,6 +19,7 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.anmican.overlay.R
 import org.anmican.overlay.input.MouseButton
@@ -25,13 +28,15 @@ import org.anmican.overlay.math.FloatingMouseEvent
 import org.anmican.overlay.math.FloatingMouseMetrics
 
 /**
- * Menu-only floating virtual mouse body: collapsed draggable ball
- * expands into a compact mouse with left/right buttons (tap or hold-drag), hover handle,
- * and bottom collapse target; the pointer tip itself is rendered on [FloatingCursorView].
+ * Menu-only floating virtual mouse body: collapsed draggable ball (optionally snapping to the
+ * nearest horizontal safe edge) expands into a frosted mini-mouse with left/right buttons,
+ * hover handle, and bottom collapse target; the pointer tip itself renders on [FloatingCursorView].
  */
 @SuppressLint("ViewConstructor")
 class FloatingMouseView(
     context: Context,
+    collapsedSizeDp: Float = 42f,
+    snapToEdge: Boolean = true,
     private val onMoveCursor: (Float, Float) -> Unit,
     private val onButtonChanged: (MouseButton, Boolean) -> Unit,
     private val onLayoutSizeChanged: (widthPx: Int, heightPx: Int) -> Unit,
@@ -39,16 +44,16 @@ class FloatingMouseView(
 ) : View(context) {
 
     private val metrics = FloatingMouseMetrics(
-        collapsedSizePx = OverlayStyle.dp(context, 42f),
-        expandedWidthPx = OverlayStyle.dp(context, 78f),
-        expandedHeightPx = OverlayStyle.dp(context, 96f),
-        buttonRowHeightPx = OverlayStyle.dp(context, 48f),
-        collapseWidthPx = OverlayStyle.dp(context, 36f),
+        collapsedSizePx = OverlayStyle.dp(context, collapsedSizeDp.coerceIn(28f, 64f)),
+        expandedWidthPx = OverlayStyle.dp(context, 76f),
+        expandedHeightPx = OverlayStyle.dp(context, 92f),
+        buttonRowHeightPx = OverlayStyle.dp(context, 46f),
+        collapseWidthPx = OverlayStyle.dp(context, 34f),
         collapseHeightPx = OverlayStyle.dp(context, 22f),
         cursorAnchorOffsetPx = OverlayStyle.dp(context, 4f),
         touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
     )
-    private val controller = FloatingMouseController(metrics)
+    private val controller = FloatingMouseController(metrics, snapToEdge = snapToEdge)
 
     val collapsedSizePx: Int
         get() = metrics.collapsedSizePx.roundToInt()
@@ -58,8 +63,8 @@ class FloatingMouseView(
 
     private val borderWidthPx = OverlayStyle.dp(context, OverlayStyle.BORDER_WIDTH_DP)
     private val dividerWidthPx = OverlayStyle.dp(context, 1f).coerceAtLeast(1f)
-    private val topCornerPx = OverlayStyle.dp(context, 22f)
-    private val bottomCornerPx = OverlayStyle.dp(context, 30f)
+    private val topCornerPx = OverlayStyle.dp(context, 16f)
+    private val bottomCornerPx = OverlayStyle.dp(context, 24f)
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -69,7 +74,7 @@ class FloatingMouseView(
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dividerWidthPx
-        color = 0x3DFFFFFF
+        color = 0x24FFFFFF
     }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -81,9 +86,9 @@ class FloatingMouseView(
     }
     private val pointerStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = OverlayStyle.dp(context, 1.5f)
+        strokeWidth = OverlayStyle.dp(context, 1.3f)
         strokeJoin = Paint.Join.ROUND
-        color = 0xCC121214.toInt()
+        color = 0xD912151C.toInt()
     }
     private val gripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -112,6 +117,7 @@ class FloatingMouseView(
 
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var lastReportedExpanded = false
+    private var snapAnimator: ObjectAnimator? = null
 
     init {
         isFocusable = false
@@ -127,6 +133,9 @@ class FloatingMouseView(
         viewportWidth: Float,
         viewportHeight: Float,
         defaultRightMarginPx: Float,
+        defaultTopFraction: Float = 0.42f,
+        safeLeftMarginPx: Float = defaultRightMarginPx,
+        safeRightMarginPx: Float = defaultRightMarginPx,
     ) {
         controller.updateBounds(
             containerWidth = containerWidth,
@@ -136,8 +145,11 @@ class FloatingMouseView(
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
             defaultRightMarginPx = defaultRightMarginPx,
+            defaultTopFraction = defaultTopFraction,
+            safeLeftMarginPx = safeLeftMarginPx,
+            safeRightMarginPx = safeRightMarginPx,
         )
-        syncPositionAndSize()
+        syncPositionAndSize(animateSnap = false)
     }
 
     fun syncExternalCursor(surfaceX: Float, surfaceY: Float) {
@@ -145,10 +157,16 @@ class FloatingMouseView(
     }
 
     fun reset() {
+        cancelSnapAnimation()
         activePointerId = MotionEvent.INVALID_POINTER_ID
         parent?.requestDisallowInterceptTouchEvent(false)
         dispatchEvents(controller.reset())
         invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        reset()
+        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -170,8 +188,7 @@ class FloatingMouseView(
         canvas.drawCircle(half, half, radius, fillPaint)
         canvas.drawCircle(half, half, radius, borderPaint)
 
-        // Small cursor arrow inside the collapsed ball.
-        val s = size * 0.44f
+        val s = size * 0.43f
         val ox = half - s * 0.28f
         val oy = half - s * 0.42f
         pointerPath.reset()
@@ -199,7 +216,7 @@ class FloatingMouseView(
         bodyPath.reset()
         bodyPath.addRoundRect(bodyRect, bodyRadii, Path.Direction.CW)
 
-        fillPaint.color = 0xB818181A.toInt()
+        fillPaint.color = OverlayStyle.FLOATING_MOUSE_BG_COLOR
         canvas.drawPath(bodyPath, fillPaint)
 
         val btnBottom = metrics.buttonRowHeightPx
@@ -219,32 +236,29 @@ class FloatingMouseView(
         borderPaint.color = OverlayStyle.OUTER_BORDER_COLOR
         canvas.drawPath(bodyPath, borderPaint)
 
-        // Left / right button labels.
         val fm = labelPaint.fontMetrics
         val labelY = (bodyRect.top + btnBottom) / 2f - (fm.ascent + fm.descent) / 2f
         labelPaint.color = if (controller.pressedButton == MouseButton.LEFT) {
             OverlayStyle.ICON_ACTIVE_COLOR
         } else {
-            OverlayStyle.ICON_COLOR
+            OverlayStyle.TEXT_PRIMARY_COLOR
         }
         canvas.drawText(leftLabel, (bodyRect.left + midX) / 2f, labelY, labelPaint)
         labelPaint.color = if (controller.pressedButton == MouseButton.RIGHT) {
             OverlayStyle.ICON_ACTIVE_COLOR
         } else {
-            OverlayStyle.ICON_COLOR
+            OverlayStyle.TEXT_PRIMARY_COLOR
         }
         canvas.drawText(rightLabel, (midX + bodyRect.right) / 2f, labelY, labelPaint)
 
-        // Handle drag grip indicator.
         val collapseTop = h - metrics.collapseHeightPx
-        val gripW = OverlayStyle.dp(context, 22f)
-        val gripH = OverlayStyle.dp(context, 3f)
+        val gripW = OverlayStyle.dp(context, 20f)
+        val gripH = OverlayStyle.dp(context, 2.8f)
         val gripY = (btnBottom + collapseTop) / 2f
         tempRect.set(midX - gripW / 2f, gripY - gripH / 2f, midX + gripW / 2f, gripY + gripH / 2f)
-        gripPaint.color = if (controller.handleDragging) OverlayStyle.ICON_ACTIVE_COLOR else 0x66FFFFFF
+        gripPaint.color = if (controller.handleDragging) OverlayStyle.ACCENT_BORDER_COLOR else 0x55FFFFFF
         canvas.drawRoundRect(tempRect, gripH / 2f, gripH / 2f, gripPaint)
 
-        // Bottom collapse capsule + close glyph.
         val collapseInset = OverlayStyle.dp(context, 3f)
         val cLeft = (w - metrics.collapseWidthPx) / 2f + collapseInset
         val cRight = (w + metrics.collapseWidthPx) / 2f - collapseInset
@@ -254,11 +268,11 @@ class FloatingMouseView(
         fillPaint.color = if (controller.collapseHighlighted) {
             OverlayStyle.ACTIVE_FILL_COLOR
         } else {
-            0x26FFFFFF
+            0x1FFFFFFF
         }
         canvas.drawRoundRect(tempRect, tempRect.height() / 2f, tempRect.height() / 2f, fillPaint)
 
-        val crossHalf = OverlayStyle.dp(context, 3.6f)
+        val crossHalf = OverlayStyle.dp(context, 3.4f)
         val cx = tempRect.centerX()
         val cy = tempRect.centerY()
         dividerPaint.color = if (controller.collapseHighlighted) {
@@ -267,11 +281,11 @@ class FloatingMouseView(
             OverlayStyle.ICON_COLOR
         }
         val oldStroke = dividerPaint.strokeWidth
-        dividerPaint.strokeWidth = OverlayStyle.dp(context, 1.5f)
+        dividerPaint.strokeWidth = OverlayStyle.dp(context, 1.4f)
         canvas.drawLine(cx - crossHalf, cy - crossHalf, cx + crossHalf, cy + crossHalf, dividerPaint)
         canvas.drawLine(cx - crossHalf, cy + crossHalf, cx + crossHalf, cy - crossHalf, dividerPaint)
         dividerPaint.strokeWidth = oldStroke
-        dividerPaint.color = 0x3DFFFFFF
+        dividerPaint.color = 0x24FFFFFF
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -279,8 +293,9 @@ class FloatingMouseView(
         if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val (handled, events) = controller.onDown(event.x, event.y, event.rawX, event.rawY)
+                val [handled, events] = controller.onDown(event.x, event.y, event.rawX, event.rawY)
                 if (!handled) return false
+                cancelSnapAnimation()
                 activePointerId = event.getPointerId(0)
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dispatchEvents(events)
@@ -309,7 +324,7 @@ class FloatingMouseView(
                     controller.handleDragging != prevDragging ||
                     controller.collapseHighlighted != prevCollapseHighlighted
                 ) {
-                    syncPositionAndSize()
+                    syncPositionAndSize(animateSnap = false)
                     dispatchEvents(events)
                     invalidate()
                 }
@@ -343,14 +358,29 @@ class FloatingMouseView(
         activePointerId = MotionEvent.INVALID_POINTER_ID
         parent?.requestDisallowInterceptTouchEvent(false)
         val events = controller.onUp(cancelled)
-        syncPositionAndSize()
+        syncPositionAndSize(animateSnap = !cancelled && !controller.expanded)
         dispatchEvents(events)
         invalidate()
     }
 
-    private fun syncPositionAndSize() {
-        translationX = controller.left
-        translationY = controller.top
+    private fun syncPositionAndSize(animateSnap: Boolean) {
+        val targetX = controller.left
+        val targetY = controller.top
+        cancelSnapAnimation()
+        if (animateSnap && (abs(translationX - targetX) > 2f || abs(translationY - targetY) > 2f)) {
+            // The overlay animates this view's visibility separately.
+            snapAnimator = ObjectAnimator.ofPropertyValuesHolder(
+                this,
+                PropertyValuesHolder.ofFloat(TRANSLATION_X, targetX),
+                PropertyValuesHolder.ofFloat(TRANSLATION_Y, targetY),
+            ).apply {
+                duration = 150L
+                start()
+            }
+        } else {
+            translationX = targetX
+            translationY = targetY
+        }
         onLayoutSizeChanged(
             controller.currentWidthPx.roundToInt(),
             controller.currentHeightPx.roundToInt(),
@@ -359,6 +389,11 @@ class FloatingMouseView(
             lastReportedExpanded = controller.expanded
             onExpandedChanged(controller.expanded)
         }
+    }
+
+    private fun cancelSnapAnimation() {
+        snapAnimator?.cancel()
+        snapAnimator = null
     }
 
     private fun dispatchEvents(events: List<FloatingMouseEvent>) {

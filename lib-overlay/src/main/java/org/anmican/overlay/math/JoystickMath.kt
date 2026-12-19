@@ -6,13 +6,24 @@
 
 package org.anmican.overlay.math
 
-import org.anmican.overlay.model.JoystickDirection
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+
+enum class JoystickDirection {
+    EAST,
+    NORTH_EAST,
+    NORTH,
+    NORTH_WEST,
+    WEST,
+    SOUTH_WEST,
+    SOUTH,
+    SOUTH_EAST,
+    NONE,
+}
 
 data class JoystickSample(
     val normalizedX: Float,

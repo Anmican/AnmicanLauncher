@@ -7,12 +7,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.anmican.launcher.account.AccountCatalog
+import org.anmican.launcher.game.ControlTuning
 import org.anmican.launcher.game.DisplayTuning
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.MemoryPolicy
 import org.anmican.launcher.game.PreTouchPolicy
 import org.anmican.launcher.game.RuntimeGameSettingsData
 import org.anmican.launcher.game.TouchInput
+import org.anmican.launcher.game.effectiveControlOpacity
 import org.anmican.launcher.game.effectiveRenderScale
 import org.anmican.launcher.game.effectiveTouchHoldMs
 import org.anmican.launcher.game.effectiveTouchLookSensitivity
@@ -107,6 +109,33 @@ class SettingsSerializerTest : StringResourceTest() {
         assertEquals(DisplayTuning.renderScaleRange.endInclusive, GameSettingsData(renderScale = 2.0f).effectiveRenderScale, 0.0001f)
         assertEquals(DisplayTuning.DEFAULT_RENDER_SCALE, GameSettingsData(renderScale = Float.NaN).effectiveRenderScale, 0.0001f)
         assertEquals(DisplayTuning.DEFAULT_RENDER_SCALE, GameSettingsData(renderScale = Float.POSITIVE_INFINITY).effectiveRenderScale, 0.0001f)
+
+        assertEquals(DisplayTuning.renderScaleRange.start, RuntimeGameSettingsData(renderScale = 0.1f).effectiveRenderScale, 0.0001f)
+        assertEquals(DisplayTuning.renderScaleRange.endInclusive, RuntimeGameSettingsData(renderScale = 2.0f).effectiveRenderScale, 0.0001f)
+        assertEquals(DisplayTuning.DEFAULT_RENDER_SCALE, RuntimeGameSettingsData(renderScale = Float.NaN).effectiveRenderScale, 0.0001f)
+    }
+
+    @Test fun controlOpacityClampsOutOfRangeAndNonFiniteValues() {
+        assertEquals(ControlTuning.opacityRange.start, RuntimeGameSettingsData(controlOpacity = -0.2f).effectiveControlOpacity, 0.0001f)
+        assertEquals(ControlTuning.opacityRange.endInclusive, RuntimeGameSettingsData(controlOpacity = 1.5f).effectiveControlOpacity, 0.0001f)
+        assertEquals(ControlTuning.DEFAULT_OPACITY, RuntimeGameSettingsData(controlOpacity = Float.NaN).effectiveControlOpacity, 0.0001f)
+        assertEquals(ControlTuning.DEFAULT_OPACITY, RuntimeGameSettingsData(controlOpacity = Float.POSITIVE_INFINITY).effectiveControlOpacity, 0.0001f)
+    }
+
+    @Test fun runtimeDisplaySettingsAndExitHintRoundTrip() = runBlocking {
+        val original = RuntimeGameSettingsData(
+            inventoryExitHintShown = true,
+            displaySettingsMigrated = true,
+            sidePaddingPx = 0,
+            renderScale = 0.75f,
+            settingsTriggerX = 0.85f,
+            settingsTriggerY = 0.25f,
+            controlOpacity = 0.65f,
+        )
+        val out = ByteArrayOutputStream()
+        RuntimeGameSettingsSerializer.writeTo(original, out)
+        val restored = RuntimeGameSettingsSerializer.readFrom(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(original, restored)
     }
 
     @Test fun warnOnMeteredNetworkDefaultsToTrueAndRoundTripsFalse() = runBlocking {

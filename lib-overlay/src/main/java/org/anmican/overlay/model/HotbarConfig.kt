@@ -18,5 +18,5 @@ data class HotbarConfig(
     val customWidthPermille: Int = 460,
     val customHeightPermille: Int = 120,
     val showInventoryButton: Boolean = true,
-    val inventoryGapDp: Float = 4f,
+    val inventoryGapDp: Float = 6f,
 )

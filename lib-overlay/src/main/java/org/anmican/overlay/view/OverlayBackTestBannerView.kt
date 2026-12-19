@@ -11,6 +11,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -18,6 +20,9 @@ import android.widget.TextView
 import kotlin.math.roundToInt
 import org.anmican.overlay.R
 
+/**
+ * Compact frosted top-center banner for guided Back = ESC testing with clear visual hierarchy.
+ */
 @SuppressLint("ViewConstructor")
 internal class OverlayBackTestBannerView(
     context: Context,
@@ -26,45 +31,78 @@ internal class OverlayBackTestBannerView(
     onSave: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) : LinearLayout(context) {
+
+    private val statusDot = View(context)
     private val titleView = TextView(context).apply {
         textSize = 13f
-        setTextColor(Color.WHITE)
+        setTextColor(OverlayStyle.TEXT_PRIMARY_COLOR)
         setTypeface(typeface, Typeface.BOLD)
     }
     private val messageView = TextView(context).apply {
-        textSize = 12f
-        setTextColor(0xD9FFFFFF.toInt())
-        setPadding(0, dp(4f), 0, dp(8f))
+        textSize = 11.5f
+        setTextColor(OverlayStyle.TEXT_SECONDARY_COLOR)
+        setPadding(0, dp(3f), 0, dp(8f))
     }
-    private val saveDefaultBg = boxBackground()
-    private val saveHighlightBg = boxBackground(OverlayStyle.IME_ACCENT_FILL_COLOR, OverlayStyle.IME_ACCENT_BORDER_COLOR)
-    private val switchButton = actionChip("") {
+    private val switchButton = ghostChip("") {
         usesCallback = !usesCallback
         onModeChanged(usesCallback)
         render(triggered = false)
     }
-    private val saveButton = actionChip(context.getString(R.string.overlay_works_save)) {
-        onSave(usesCallback)
-        onDismiss()
+    private val saveButton = TextView(context).apply {
+        text = context.getString(R.string.overlay_works_save)
+        textSize = 11.5f
+        setTextColor(Color.WHITE)
+        setTypeface(typeface, Typeface.BOLD)
+        isFocusable = false
+        isClickable = true
+        setPadding(dp(12f), dp(5.5f), dp(12f), dp(5.5f))
+        setOnClickListener {
+            if (this@OverlayBackTestBannerView.isEnabled) {
+                onSave(usesCallback)
+                onDismiss()
+            }
+        }
     }
 
     init {
         orientation = VERTICAL
         isClickable = true
         isFocusable = false
-        setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-        background = boxBackground(fillColor = OverlayStyle.HINT_FILL_COLOR)
+        setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+        background = GradientDrawable().apply {
+            cornerRadius = OverlayStyle.dp(context, 14f)
+            setColor(OverlayStyle.PANEL_BG_COLOR)
+            setStroke(dp(OverlayStyle.BORDER_WIDTH_DP).coerceAtLeast(1), OverlayStyle.PANEL_BORDER_COLOR)
+        }
+
+        val dotSize = dp(8f)
+        val titleRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(statusDot, LayoutParams(dotSize, dotSize).apply { marginEnd = dp(7f) })
+            addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        }
 
         val buttonRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             addView(switchButton)
-            addView(saveButton, spacedChipLayoutParams())
-            addView(actionChip(context.getString(R.string.overlay_close), onDismiss), spacedChipLayoutParams())
+            addView(saveButton, spacedParams())
+            addView(ghostChip(context.getString(R.string.overlay_close), onDismiss), spacedParams())
         }
-        addView(titleView)
+
+        addView(titleRow)
         addView(messageView)
         addView(buttonRow)
         render(triggered = false)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val maxW = (context.resources.displayMetrics.widthPixels - dp(48f)).coerceAtMost(dp(500f))
+        super.onMeasure(
+            MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST),
+            heightMeasureSpec,
+        )
     }
 
     fun applyInsets(insets: WindowInsets?) {
@@ -72,7 +110,7 @@ internal class OverlayBackTestBannerView(
             WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars(),
         )?.top ?: 0
         val params = layoutParams as FrameLayout.LayoutParams
-        val topMargin = dp(12f) + safeTop
+        val topMargin = dp(10f) + safeTop
         if (params.topMargin != topMargin) {
             params.topMargin = topMargin
             layoutParams = params
@@ -84,43 +122,57 @@ internal class OverlayBackTestBannerView(
     }
 
     private fun render(triggered: Boolean) {
-        val modeName = if (usesCallback) context.getString(R.string.overlay_new_callback) else context.getString(R.string.overlay_legacy_back_key)
-        val switchLabel = if (usesCallback) context.getString(R.string.overlay_use_legacy_back) else context.getString(R.string.overlay_use_new_callback)
-        val title = if (triggered) context.getString(R.string.overlay_back_received, modeName) else context.getString(R.string.overlay_test_back_mapping, modeName)
-        val message = if (triggered) {
+        val modeName = if (usesCallback) {
+            context.getString(R.string.overlay_new_callback)
+        } else {
+            context.getString(R.string.overlay_legacy_back_key)
+        }
+        val switchLabel = if (usesCallback) {
+            context.getString(R.string.overlay_use_legacy_back)
+        } else {
+            context.getString(R.string.overlay_use_new_callback)
+        }
+        titleView.text = if (triggered) {
+            context.getString(R.string.overlay_back_received, modeName)
+        } else {
+            context.getString(R.string.overlay_test_back_mapping, modeName)
+        }
+        messageView.text = if (triggered) {
             context.getString(R.string.overlay_back_test_success)
         } else {
             context.getString(R.string.overlay_back_test_instructions)
         }
-        titleView.text = title
-        messageView.text = message
         switchButton.text = switchLabel
-        saveButton.background = if (triggered) saveHighlightBg else saveDefaultBg
+
+        statusDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (triggered) OverlayStyle.SUCCESS_COLOR else OverlayStyle.ACCENT_BORDER_COLOR)
+        }
+        saveButton.background = GradientDrawable().apply {
+            cornerRadius = OverlayStyle.dp(context, OverlayStyle.RADIUS_PILL_DP)
+            setColor(if (triggered) OverlayStyle.SUCCESS_COLOR else OverlayStyle.ACCENT_PRIMARY_COLOR)
+        }
     }
 
-    private fun actionChip(label: CharSequence, onClick: () -> Unit) = TextView(context).apply {
+    private fun ghostChip(label: CharSequence, onClick: () -> Unit) = TextView(context).apply {
         text = label
-        textSize = 12f
-        setTextColor(Color.WHITE)
+        textSize = 11.5f
+        setTextColor(OverlayStyle.TEXT_SECONDARY_COLOR)
         isFocusable = false
-        setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
-        background = boxBackground()
+        isClickable = true
+        setPadding(dp(10f), dp(5.5f), dp(10f), dp(5.5f))
+        background = GradientDrawable().apply {
+            cornerRadius = OverlayStyle.dp(context, OverlayStyle.RADIUS_PILL_DP)
+            setColor(OverlayStyle.SUBCARD_BG_COLOR)
+            setStroke(dp(1f).coerceAtLeast(1), OverlayStyle.SUBCARD_BORDER_COLOR)
+        }
         setOnClickListener {
             if (this@OverlayBackTestBannerView.isEnabled) onClick()
         }
     }
 
-    private fun spacedChipLayoutParams() = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+    private fun spacedParams() = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
         marginStart = dp(8f)
-    }
-
-    private fun boxBackground(
-        fillColor: Int = OverlayStyle.BASE_FILL_COLOR,
-        borderColor: Int = OverlayStyle.OUTER_BORDER_COLOR,
-    ) = GradientDrawable().apply {
-        cornerRadius = OverlayStyle.dp(context, OverlayStyle.SQUARE_CORNER_DP)
-        setColor(fillColor)
-        setStroke(dp(OverlayStyle.BORDER_WIDTH_DP).coerceAtLeast(1), borderColor)
     }
 
     private fun dp(value: Float) = OverlayStyle.dp(context, value).roundToInt()

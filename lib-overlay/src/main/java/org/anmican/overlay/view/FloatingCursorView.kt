@@ -21,15 +21,21 @@ import android.view.View
 class FloatingCursorView(context: Context) : View(context) {
 
     private val arrowSizePx = OverlayStyle.dp(context, 18f)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = OverlayStyle.dp(context, 3.2f)
+        strokeJoin = Paint.Join.ROUND
+        color = 0x55000000
+    }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = 0xF5FFFFFF.toInt()
     }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = OverlayStyle.dp(context, 1.5f)
+        strokeWidth = OverlayStyle.dp(context, 1.4f)
         strokeJoin = Paint.Join.ROUND
-        color = 0xCC121214.toInt()
+        color = 0xD912151C.toInt()
     }
     private val cursorPath = Path()
 
@@ -98,6 +104,7 @@ class FloatingCursorView(context: Context) : View(context) {
         cursorPath.lineTo(x + s * 0.78f, y + s * 0.61f)
         cursorPath.close()
 
+        canvas.drawPath(cursorPath, shadowPaint)
         canvas.drawPath(cursorPath, strokePaint)
         canvas.drawPath(cursorPath, fillPaint)
         canvas.restoreToCount(save)

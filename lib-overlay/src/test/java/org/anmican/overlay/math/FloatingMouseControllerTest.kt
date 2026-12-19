@@ -247,4 +247,40 @@ class FloatingMouseControllerTest {
         assertEquals(480f, controller.cursorOverlayY, 0.01f)
         assertEquals(0f to 460f, controller.currentSurfaceCursor())
     }
+
+    @Test fun snapToEdgeSnapsCollapsedBallToNearestSafeEdge() {
+        val controller = FloatingMouseController(metrics, snapToEdge = true).apply {
+            updateBounds(
+                containerWidth = 1000,
+                containerHeight = 500,
+                viewportOffsetX = 40f,
+                viewportWidth = 920f,
+                viewportHeight = 500f,
+                defaultRightMarginPx = 60f,
+                safeLeftMarginPx = 60f,
+                safeRightMarginPx = 60f,
+            )
+        }
+        assertEquals(900f, controller.left, 0.01f)
+
+        // Drag toward left half and release -> snaps to safeLeftMarginPx (60f).
+        controller.onDown(20f, 20f, 920f, 200f)
+        controller.onMove(300f, 200f)
+        controller.onUp(cancelled = false)
+        assertEquals(60f, controller.left, 0.01f)
+
+        // Expand, drag cursor/body into right half, then collapse -> snaps to right edge (900f).
+        controller.onDown(20f, 20f, 80f, 200f)
+        controller.onUp(cancelled = false)
+        assertTrue(controller.expanded)
+
+        controller.onDown(20f, 70f, 80f, 220f)
+        controller.onMove(780f, 220f)
+        controller.onUp(cancelled = false)
+
+        controller.onDown(40f, 90f, controller.left + 40f, controller.top + 90f)
+        controller.onUp(cancelled = false)
+        assertFalse(controller.expanded)
+        assertEquals(900f, controller.left, 0.01f)
+    }
 }

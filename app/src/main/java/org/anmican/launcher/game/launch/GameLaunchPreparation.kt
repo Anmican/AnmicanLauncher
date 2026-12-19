@@ -15,8 +15,10 @@ import org.anmican.launcher.account.LauncherAccount
 import org.anmican.launcher.account.MinecraftSession
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
+import org.anmican.launcher.game.effectiveRenderScale
 import org.anmican.launcher.settings.GameSettings
 import org.anmican.launcher.settings.InstanceSettings
+import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.InstalledInstance
@@ -49,7 +51,16 @@ internal class GameLaunchPreparation(
         val instanceSettings = InstanceSettings.get(instance.directory).data.first()
         val overrides = instanceSettings.game
         val customJvmArgs = JvmArguments.parseCustomArgs(overrides.customJvmArgs)
-        val gameSettings = GameSettings.resolve(overrides, settings.game)
+        val runtime = RuntimeGameSettings.data.first()
+        val resolvedSettings = GameSettings.resolve(overrides, settings.game)
+        val gameSettings = if (runtime.displaySettingsMigrated) {
+            resolvedSettings.copy(
+                sidePaddingPx = runtime.sidePaddingPx,
+                renderScale = runtime.effectiveRenderScale,
+            )
+        } else {
+            resolvedSettings
+        }
 
         val natives = app.nativeComponents.prepareForLaunch(instance.nativeRequirements)
         val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25, instanceSettings.jreId)

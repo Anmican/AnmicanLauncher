@@ -1,5 +1,11 @@
 package org.libsdl.app.anmican
 
+import kotlin.math.abs
+import org.anmican.overlay.math.LayoutPlacementMath
+import org.anmican.overlay.math.ReferenceRectF
+import org.anmican.overlay.model.AclCoordinateSpace
+import org.anmican.overlay.model.AclSize
+import org.anmican.overlay.model.AclWidgetLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -116,5 +122,33 @@ class ViewportTransformTest {
         val tiny = ViewportTransform.scaled(10, 10, 0.01f)
         assertEquals(1, tiny.renderWidth)
         assertEquals(1, tiny.renderHeight)
+    }
+
+    @Test fun changingRenderScalePreservesDisplayRectAndGameSpaceControlBounds() {
+        val full = ViewportTransform.scaled(2400, 1080, 1.0f, surfaceOffsetX = 120)
+        val threeQuarter = ViewportTransform.scaled(2400, 1080, 0.75f, surfaceOffsetX = 120)
+        val half = ViewportTransform.scaled(2400, 1080, 0.5f, surfaceOffsetX = 120)
+
+        assertTrue(full.toOverlayViewport().hasSameDisplayRect(threeQuarter.toOverlayViewport()))
+        assertTrue(full.toOverlayViewport().hasSameDisplayRect(half.toOverlayViewport()))
+
+        val shifted = full.withSurfaceOffset(offsetX = 160, offsetY = 0)
+        assertFalse(full.toOverlayViewport().hasSameDisplayRect(shifted.toOverlayViewport()))
+
+        val layout = AclWidgetLayout(
+            space = AclCoordinateSpace.GAME,
+            x = 0.905f,
+            y = 0.625f,
+            width = AclSize.Dp(56f),
+            height = AclSize.Dp(56f),
+        )
+        val fullRef = full.toOverlayViewport().let { ReferenceRectF(it.displayLeft, it.displayTop, it.displayWidth, it.displayHeight) }
+        val halfRef = half.toOverlayViewport().let { ReferenceRectF(it.displayLeft, it.displayTop, it.displayWidth, it.displayHeight) }
+        val fullBounds = LayoutPlacementMath.resolveBounds(layout, fullRef, density = 3f, wrapW = 0, wrapH = 0)
+        val halfBounds = LayoutPlacementMath.resolveBounds(layout, halfRef, density = 3f, wrapW = 0, wrapH = 0)
+        assertTrue(abs(fullBounds.left - halfBounds.left) <= 1)
+        assertTrue(abs(fullBounds.top - halfBounds.top) <= 1)
+        assertEquals(fullBounds.width, halfBounds.width)
+        assertEquals(fullBounds.height, halfBounds.height)
     }
 }

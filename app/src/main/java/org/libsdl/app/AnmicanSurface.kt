@@ -30,7 +30,7 @@ import org.libsdl.app.anmican.ViewportTransform
 class AnmicanSurface @JvmOverloads constructor(
     context: Context,
     private var touchConfig: TouchMouseConfig = TouchMouseConfig(),
-    private val renderScale: Float = 1f,
+    private var renderScale: Float = 1f,
     awaitInitialInsets: Boolean = false,
 ) : SDLSurface(context) {
     private var acceptsGameInput = true
@@ -68,6 +68,7 @@ class AnmicanSurface @JvmOverloads constructor(
     private var surfaceOffsetY = 0
     private var awaitingInitialInsets = awaitInitialInsets
     private var pendingSurfaceChange: PendingSurfaceChange? = null
+    private var lastSurfaceChange: PendingSurfaceChange? = null
     private val initialInsetsFallback = Runnable { flushPendingSurfaceChange() }
 
     @Volatile
@@ -294,11 +295,22 @@ class AnmicanSurface @JvmOverloads constructor(
         renderSurfaceAttached = false
         renderSurfaceGeneration++
         onFirstRenderSurfaceRequest = null
+        lastSurfaceChange = null
         val layer = gameLayer ?: return
         renderSurface?.release()
         renderSurface = null
         layer.release()
         gameLayer = null
+    }
+
+    fun setRenderScale(nextScale: Float) {
+        if (!nextScale.isFinite() || nextScale <= 0f) return
+        if (nextScale == renderScale) return
+        renderScale = nextScale
+        val last = lastSurfaceChange ?: return
+        if (!awaitingInitialInsets && last.holder.surface.isValid) {
+            commitSurfaceChange(last.holder, last.format, last.width, last.height)
+        }
     }
 
     fun setSurfaceOffset(offsetX: Int, offsetY: Int = 0) {
@@ -421,6 +433,7 @@ class AnmicanSurface @JvmOverloads constructor(
         )
         removeCallbacks(initialInsetsFallback)
         pendingSurfaceChange = null
+        lastSurfaceChange = null
         hardwareMouse.release()
         releaseOverlayMouse()
         releaseTouch()
@@ -453,6 +466,7 @@ class AnmicanSurface @JvmOverloads constructor(
 
     private fun commitSurfaceChange(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         renderSurfaceGeneration++
+        lastSurfaceChange = PendingSurfaceChange(holder, format, width, height)
         val vp = ViewportTransform.scaled(
             viewWidth = width,
             viewHeight = height,

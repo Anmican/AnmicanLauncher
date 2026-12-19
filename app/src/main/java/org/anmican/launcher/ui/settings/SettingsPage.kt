@@ -393,13 +393,19 @@ private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () ->
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val alreadyReset = runtimeState?.let { !it.menuOnboardingDone && !it.gameplayOnboardingDone } == true
+            val alreadyReset = runtimeState?.let {
+                !it.menuOnboardingDone && !it.gameplayOnboardingDone && !it.inventoryExitHintShown
+            } == true
             TextButton(
                 enabled = runtimeState != null && !alreadyReset,
                 onClick = {
                     scope.launch {
                         RuntimeGameSettings.updateData {
-                            it.copy(menuOnboardingDone = false, gameplayOnboardingDone = false)
+                            it.copy(
+                                menuOnboardingDone = false,
+                                gameplayOnboardingDone = false,
+                                inventoryExitHintShown = false,
+                            )
                         }
                     }
                 },
