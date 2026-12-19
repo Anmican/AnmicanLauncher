@@ -191,7 +191,7 @@ internal fun VersionsPage(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 if (selected) Icon(
-                                    painterResource(R.drawable.ic_check), stringResource(R.string.selected),
+                                    painterResource(R.drawable.ic_check), stringResource(R.string.selected_version),
                                     Modifier.size(18.dp), tint = colors.primary
                                 )
                                 IconButton(

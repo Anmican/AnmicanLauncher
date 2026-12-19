@@ -40,6 +40,7 @@ import java.nio.file.Path
 import org.anmican.launcher.R
 import org.anmican.launcher.settings.LandscapeImage
 import org.anmican.launcher.ui.EditorLandscapeRadius
+import org.anmican.launcher.ui.landscapeScrim
 import org.anmican.launcher.ui.sharedLandscape
 import org.anmican.launcher.utils.ScreenEdges
 import org.anmican.launcher.version.InstalledInstance
@@ -119,7 +120,11 @@ internal fun LandscapeEditor(
 
     BoxWithConstraints(Modifier.fillMaxSize().then(safeArea)) {
         val preview: @Composable (Modifier) -> Unit = { modifier ->
-            Landscape(instanceId, image, modifier.sharedLandscape(instanceId, restingRadius = EditorLandscapeRadius))
+            Landscape(
+                instanceId, image,
+                modifier.sharedLandscape(instanceId, restingRadius = EditorLandscapeRadius)
+                    .landscapeScrim(restingAlpha = 0f),
+            )
         }
         if (maxWidth >= 520.dp && maxWidth >= maxHeight) {
             val panelWidth = (maxWidth * .32f).coerceIn(220.dp, 320.dp)

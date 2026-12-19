@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absolutePadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -35,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
 import org.anmican.launcher.settings.LandscapeImage
-import org.anmican.launcher.ui.home.CoverScrim
 import org.anmican.launcher.ui.home.VersionCaption
 import org.anmican.launcher.ui.landscape.Landscape
 import org.anmican.launcher.utils.ScreenEdges
@@ -86,11 +84,7 @@ internal fun GameCurtainContent(
         )) {
             Landscape(
                 id = instanceId, image = image,
-                modifier = Modifier.fillMaxSize().sharedLandscape(instanceId, restingRadius = 0.dp),
-            )
-            CoverScrim(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 188.dp).fillMaxHeight(.45f),
-                curtain = true,
+                modifier = Modifier.fillMaxSize().sharedLandscape(instanceId, restingRadius = 0.dp).landscapeScrim(),
             )
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(margins),

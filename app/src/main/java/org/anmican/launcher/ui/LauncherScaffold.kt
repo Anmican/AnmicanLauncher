@@ -321,7 +321,9 @@ private fun FloatingMenu(
                             .fillMaxHeight()
                             .clip(CircleShape)
                             .selectable(
-                                page == current,
+                                selected = page == current,
+                                interactionSource = null,
+                                indication = null,
                                 role = Role.Tab,
                                 onClick = { navigate(page) }),
                         horizontalArrangement = Arrangement.Center,

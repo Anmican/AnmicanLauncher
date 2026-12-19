@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.ui.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +29,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,7 +45,7 @@ import org.anmican.launcher.ui.KEY_LAUNCH_CAPTION
 import org.anmican.launcher.ui.landscape.Landscape
 import org.anmican.launcher.ui.landscape.rememberLandscapeImage
 import org.anmican.launcher.ui.landscapeCaptionOverlay
-import org.anmican.launcher.ui.launchScrimOverlay
+import org.anmican.launcher.ui.landscapeScrim
 import org.anmican.launcher.ui.launcherSharedElement
 import org.anmican.launcher.ui.sharedLandscape
 import org.anmican.launcher.ui.versions.VersionIcon
@@ -84,6 +82,7 @@ internal fun InstanceCover(
                 rememberLandscapeImage(choices[it].directory)
             }
         }
+        val landscape = Modifier.matchParentSize().sharedLandscape(version?.id)
         Landscape(
             seeds = seeds,
             images = images,
@@ -91,7 +90,7 @@ internal fun InstanceCover(
                 if (pager == null) 0f
                 else swipeScrollPosition(pager.currentPage, pager.currentPageOffsetFraction, seeds.size)
             },
-            modifier = Modifier.matchParentSize().sharedLandscape(version?.id),
+            modifier = if (instanceSelectionReady) landscape.landscapeScrim() else landscape,
         )
 
         if (!instanceSelectionReady) return@Box
@@ -157,7 +156,6 @@ private fun CoverActions(
                     onClick = onClick,
                 ),
         ) {
-            CoverScrim(Modifier.matchParentSize(), shared = sharedCaption)
             CoverCaption(
                 version = version,
                 position = position,
@@ -165,20 +163,6 @@ private fun CoverActions(
             )
         }
     }
-}
-
-@Composable
-internal fun CoverScrim(modifier: Modifier, curtain: Boolean = false, shared: Boolean = true) {
-    val placement = if (shared) modifier.launchScrimOverlay(curtain) else modifier
-    Box(
-        placement.background(
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                .34f to Color.Black.copy(alpha = .56f),
-                1f to Color.Black.copy(alpha = .82f),
-            ),
-        ),
-    )
 }
 
 @Composable

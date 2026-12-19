@@ -182,18 +182,6 @@ class MainActivity : ComponentActivity() {
                     transitionSpec = { tween(LAUNCH_TRANSITION_MS, easing = LaunchEasing) },
                     label = "launch-button-radius",
                 ) { if (it == LauncherScene.LaunchCurtain) CurtainLaunchButtonRadius else HomeLaunchButtonRadius }
-                val homeScrimAlpha = sceneTransition.animateFloat(
-                    transitionSpec = {
-                        tween(LAUNCH_TRANSITION_MS / 2, if (targetState == LauncherScene.LaunchCurtain) 0 else LAUNCH_TRANSITION_MS / 2)
-                    },
-                    label = "home-cover-scrim",
-                ) { if (it == LauncherScene.LaunchCurtain) 0f else 1f }
-                val curtainScrimAlpha = sceneTransition.animateFloat(
-                    transitionSpec = {
-                        tween(LAUNCH_TRANSITION_MS / 2, if (targetState == LauncherScene.LaunchCurtain) LAUNCH_TRANSITION_MS / 2 else 0)
-                    },
-                    label = "curtain-scrim",
-                ) { if (it == LauncherScene.LaunchCurtain) 1f else 0f }
                 val landscapeRadius = sceneTransition.animateDp(
                     transitionSpec = {
                         val launching = initialState == LauncherScene.LaunchCurtain || targetState == LauncherScene.LaunchCurtain
@@ -325,8 +313,6 @@ class MainActivity : ComponentActivity() {
                                 buttonColor = buttonColor,
                                 buttonContentColor = buttonContentColor,
                                 buttonRadius = buttonRadius,
-                                homeScrimAlpha = homeScrimAlpha,
-                                curtainScrimAlpha = curtainScrimAlpha,
                             )
                             CompositionLocalProvider(
                                 LocalLaunchCurtainTransition provides transition,

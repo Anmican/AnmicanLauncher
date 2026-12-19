@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
@@ -37,8 +39,6 @@ internal data class LaunchCurtainTransition(
     val buttonColor: State<Color>,
     val buttonContentColor: State<Color>,
     val buttonRadius: State<Dp>,
-    val homeScrimAlpha: State<Float>,
-    val curtainScrimAlpha: State<Float>,
 )
 
 internal val LocalLaunchCurtainTransition =
@@ -82,18 +82,22 @@ internal fun Modifier.landscapeCaptionOverlay(enabled: Boolean): Modifier {
 }
 
 @Composable
-internal fun Modifier.launchScrimOverlay(curtain: Boolean): Modifier {
-    val transition = LocalLaunchCurtainTransition.current ?: return this
-    if (!transition.launchTransition) return this
-    return with(transition.sharedTransitionScope) {
-        this@launchScrimOverlay.renderInSharedTransitionScopeOverlay(zIndexInOverlay = .5f)
-            .graphicsLayer {
-                alpha = if (curtain) transition.curtainScrimAlpha.value else transition.homeScrimAlpha.value
-                if (!curtain) {
-                    shape = RoundedCornerShape(bottomStart = HomeLandscapeRadius, bottomEnd = HomeLandscapeRadius)
-                    clip = true
-                }
-            }
+internal fun Modifier.landscapeScrim(restingAlpha: Float = 1f): Modifier {
+    val captionAlpha = LocalLaunchCurtainTransition.current?.captionAlpha
+    return drawWithCache {
+        val gradientHeight = minOf(size.height * .45f, 188.dp.toPx())
+        val brush = Brush.verticalGradient(
+            0f to Color.Transparent,
+            .34f to Color.Black.copy(alpha = .56f),
+            1f to Color.Black.copy(alpha = .82f),
+            startY = size.height - gradientHeight,
+            endY = size.height,
+        )
+        onDrawWithContent {
+            drawContent()
+            val alpha = captionAlpha?.value ?: restingAlpha
+            if (alpha > 0f && gradientHeight > 0f) drawRect(brush, alpha = alpha)
+        }
     }
 }
 

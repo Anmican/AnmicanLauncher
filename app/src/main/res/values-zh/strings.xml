@@ -564,7 +564,7 @@
     <string name="no_game_versions_yet">还没有游戏版本</string>
     <string name="first_install_hint">安装第一个 Minecraft 版本，然后返回首页启动游戏。</string>
     <string name="version_isolation_hint">支持原版、Fabric 和 NeoForge，每个版本独立保存存档与模组。</string>
-    <string name="selected">当前启动</string>
+    <string name="selected_version">当前启动</string>
     <string name="manage_version">管理 %1$s</string>
     <string name="open_version_folder">打开版本文件夹</string>
     <string name="rename_version_action">重命名</string>

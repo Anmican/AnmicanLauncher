@@ -567,7 +567,7 @@
     <string name="no_game_versions_yet">No game versions yet</string>
     <string name="first_install_hint">Install your first Minecraft version, then launch it from Home.</string>
     <string name="version_isolation_hint">Vanilla, Fabric and NeoForge supported. Each version keeps its own saves and mods.</string>
-    <string name="selected">Selected</string>
+    <string name="selected_version">Selected</string>
     <string name="manage_version">Manage %1$s</string>
     <string name="open_version_folder">Open version folder</string>
     <string name="rename_version_action">Rename</string>
