@@ -5,6 +5,27 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OverlayDisplaySettingsTest {
+    @Test fun presetsUseOnlyGuiPreservingFractionsAtOrAboveHalf() {
+        fun scales(w: Int, h: Int) = OverlayDisplayConstraints(windowWidthPx = w, windowHeightPx = h)
+            .recommendedScales(null)
+        assertEquals(listOf(2f / 3, 1f), scales(1600, 720))
+        assertEquals(listOf(0.5f, 0.75f, 1f), scales(2400, 1080))
+        assertEquals(listOf(0.6f, 0.8f, 1f), scales(2608, 1200))
+        assertEquals(listOf(0.5f, 2f / 3, 5f / 6, 1f), scales(3200, 1440))
+        assertEquals(listOf(1f), scales(0, 0))
+        assertEquals("66.67%", OverlayDisplaySettings.formatScale(2f / 3))
+        assertEquals("100%", OverlayDisplaySettings.formatScale(1f))
+        assertEquals("50%", OverlayDisplaySettings.formatScale(0.5f))
+    }
+
+    @Test fun presetsRespectWindowPaddingAndGuiOptions() {
+        val window = OverlayDisplayConstraints(windowWidthPx = 1280, windowHeightPx = 960, maxSidePaddingPx = 160)
+        assertEquals(listOf(2f / 3, 1f), window.recommendedScales(160))
+        assertEquals(listOf(0.5f, 0.75f, 1f), window.copy(multiWindowMode = true).recommendedScales(160))
+        assertEquals(listOf(1f), window.copy(guiScale = 2).recommendedScales(null))
+        assertEquals(listOf(0.5f, 1f), window.copy(forceUnicodeFont = true).recommendedScales(null))
+    }
+
     @Test fun clampsPaddingAndRenderScale() {
         val raw = OverlayDisplaySettings(sidePaddingPx = 500, renderScale = 0.2f)
         val clamped = raw.clamped(maxSidePaddingPx = 220)

@@ -113,6 +113,7 @@ import org.anmican.launcher.utils.SidePadding
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.overlay.model.OverlayDisplaySettings
 
 private data class MemoryPreview(
     val memory: DeviceMemory.Ram?,
@@ -490,7 +491,7 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
         saved = renderScale,
         range = DisplayTuning.renderScaleRange,
         step = DisplayTuning.RENDER_SCALE_STEP,
-        format = { "${(it * 100).roundToInt()}%" },
+        format = { OverlayDisplaySettings.formatScale(it) },
         description = stringResource(R.string.render_scale_hint),
     ) { value ->
         val rounded = (value * 100).roundToInt() / 100f

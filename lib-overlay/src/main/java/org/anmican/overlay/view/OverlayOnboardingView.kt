@@ -17,7 +17,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import kotlin.math.abs
+import android.widget.HorizontalScrollView
+import org.anmican.overlay.model.OverlayDisplayConstraints
 import kotlin.math.roundToInt
 import org.anmican.overlay.R
 import org.anmican.overlay.model.OverlayDisplaySettings
@@ -36,6 +37,7 @@ enum class OnboardingStage {
 internal class OverlayOnboardingView(
     context: Context,
     initialDisplaySettings: OverlayDisplaySettings = OverlayDisplaySettings(),
+    private var displayConstraints: OverlayDisplayConstraints = OverlayDisplayConstraints(),
 ) : FrameLayout(context) {
 
     var onDismissRequested: ((OnboardingStage) -> Unit)? = null
@@ -53,7 +55,7 @@ internal class OverlayOnboardingView(
     private val quickDisplayCard: LinearLayout
     private val paddingAutoChip: TextView
     private val paddingFullChip: TextView
-    private val scaleChips: List<Pair<Float, TextView>>
+    private val scaleChips: RenderScaleChips
     private val rowsContainer: LinearLayout
     private val tipView: TextView
     private val footerHintView: TextView
@@ -148,11 +150,11 @@ internal class OverlayOnboardingView(
         paddingFullChip = makeChoiceChip(context.getString(R.string.overlay_quick_padding_full)) {
             updateQuickDisplay(currentDisplaySettings.copy(sidePaddingPx = 0))
         }
-        scaleChips = listOf(0.75f, 0.85f, 1.0f).map { scale ->
-            val label = "${(scale * 100).roundToInt()}%"
-            scale to makeChoiceChip(label) {
-                updateQuickDisplay(currentDisplaySettings.copy(renderScale = scale))
-            }
+        scaleChips = RenderScaleChips(
+            makeChip = { click -> makeChoiceChip("", click) },
+            style = ::styleChoiceChip,
+        ) { scale ->
+            updateQuickDisplay(currentDisplaySettings.copy(renderScale = scale))
         }
 
         quickDisplayCard = buildQuickDisplayCard(::dp)
@@ -289,7 +291,11 @@ internal class OverlayOnboardingView(
         syncDisplayChipStates()
     }
 
-    fun syncDisplaySettings(settings: OverlayDisplaySettings) {
+    fun syncDisplaySettings(
+        settings: OverlayDisplaySettings,
+        constraints: OverlayDisplayConstraints = displayConstraints,
+    ) {
+        displayConstraints = constraints
         currentDisplaySettings = settings.clamped()
         syncDisplayChipStates()
     }
@@ -348,7 +354,10 @@ internal class OverlayOnboardingView(
                 gravity = if (useTwoColumns) Gravity.CENTER_VERTICAL else Gravity.START
                 isFocusable = false
                 addView(label)
-                addView(row, LinearLayout.LayoutParams(
+                addView(HorizontalScrollView(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(row)
+                }, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply {
@@ -358,7 +367,7 @@ internal class OverlayOnboardingView(
         }
 
         val paddingGroup = makeGroup(R.string.overlay_quick_padding_label, listOf(paddingAutoChip, paddingFullChip))
-        val scaleGroup = makeGroup(R.string.overlay_quick_scale_label, scaleChips.map { it.second })
+        val scaleGroup = makeGroup(R.string.overlay_quick_scale_label, scaleChips.views)
 
         val controlsRow = LinearLayout(context).apply {
             orientation = if (useTwoColumns) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -437,9 +446,7 @@ internal class OverlayOnboardingView(
         val isFull = currentDisplaySettings.sidePaddingPx == 0
         styleChoiceChip(paddingAutoChip, isAuto)
         styleChoiceChip(paddingFullChip, isFull)
-        scaleChips.forEach { (scale, chip) ->
-            styleChoiceChip(chip, abs(currentDisplaySettings.renderScale - scale) < 0.01f)
-        }
+        scaleChips.sync(displayConstraints, currentDisplaySettings)
     }
 
     private fun renderStage(stage: OnboardingStage) {

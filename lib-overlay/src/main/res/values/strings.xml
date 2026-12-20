@@ -68,7 +68,7 @@
     <string name="overlay_side_padding_hint">Drag to preview boundary guides; release to resize viewport live.</string>
     <string name="overlay_side_padding_multiwindow_hint">Side padding is locked to 0 px in multi-window mode.</string>
     <string name="overlay_render_scale_title">Render resolution scale</string>
-    <string name="overlay_render_scale_hint" formatted="false">Live SDL3 render scale (50%–100%). Lowering boosts frame rate.</string>
+    <string name="overlay_render_scale_hint" formatted="false">Adjust in 5% steps from 50% to 100%. The presets below keep the game UI close to its size at full resolution.</string>
     <string name="overlay_back_gestures">• Back &amp; Exit: System Back / gesture = ESC to pause or close inventory/chests. You can also tap ESC in the top-right.</string>
     <string name="overlay_world_gestures">• In game: tap to use or place, swipe to look, hold to mine, or swipe sideways with two fingers to switch slots.</string>
     <string name="overlay_menu_gestures">• Menus &amp; inventory: tap to click, swipe to drag, hold to right-click, or scroll vertically with two fingers.</string>

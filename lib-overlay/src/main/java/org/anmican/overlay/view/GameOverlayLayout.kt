@@ -329,7 +329,7 @@ class GameOverlayLayout(
         addView(settingsPanel, LayoutParams(initialDrawerW, LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP))
 
         // 7. First-launch onboarding overlay
-        val onboarding = OverlayOnboardingView(context, initialDisplaySettings).apply {
+        val onboarding = OverlayOnboardingView(context, initialDisplaySettings, initialDisplayConstraints).apply {
             onQuickDisplaySettingsChanged = { settings ->
                 settingsPanel.setDisplayState(settings, currentDisplayConstraints)
                 onDisplaySettingsCommit?.invoke(settings)
@@ -499,7 +499,7 @@ class GameOverlayLayout(
     ) {
         currentDisplayConstraints = constraints
         settingsPanelView?.setDisplayState(settings, constraints)
-        onboardingView?.syncDisplaySettings(settings)
+        onboardingView?.syncDisplaySettings(settings, constraints)
     }
 
     fun showOnboarding(stage: OnboardingStage, onDismiss: (OnboardingStage) -> Unit) {

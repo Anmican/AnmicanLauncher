@@ -6,12 +6,14 @@
 
 package org.anmican.overlay.model
 
+import org.anmican.overlay.math.HotbarGeometry
+import org.anmican.overlay.math.RenderSize
 import kotlin.math.roundToInt
 
 /**
  * Runtime display settings exposed inside the game overlay:
  * - [sidePaddingPx]: `null` = automatic cutout/rounded-corner safe inset; `0..max` = fixed horizontal padding.
- * - [renderScale]: render resolution ratio (`0.5f..1.0f` in `0.05f` steps).
+ * - [renderScale]: render resolution ratio (`0.5f..1.0f` with `0.05f` manual steps and fractional presets).
  */
 data class OverlayDisplaySettings(
     val sidePaddingPx: Int? = null,
@@ -39,6 +41,12 @@ data class OverlayDisplaySettings(
         const val RENDER_SCALE_STEP = 0.05f
         const val RENDER_SCALE_STEPS = 10
 
+        fun formatScale(scale: Float): String {
+            val hundredths = (scale * 10000).roundToInt()
+            val fraction = (hundredths % 100).toString().padStart(2, '0').trimEnd('0')
+            return if (fraction.isEmpty()) "${hundredths / 100}%" else "${hundredths / 100}.$fraction%"
+        }
+
         fun renderScaleFromStep(step: Int): Float =
             (MIN_RENDER_SCALE + step.coerceIn(0, RENDER_SCALE_STEPS) * RENDER_SCALE_STEP)
                 .let { (it * 100f).roundToInt() / 100f }
@@ -55,10 +63,40 @@ data class OverlayDisplayConstraints(
     val windowWidthPx: Int = 0,
     val windowHeightPx: Int = 0,
     val multiWindowMode: Boolean = false,
+    val guiScale: Int = 0,
+    val forceUnicodeFont: Boolean = false,
 ) {
     fun effectiveSidePaddingPx(setting: Int?): Int {
         if (multiWindowMode) return 0
         val raw = setting ?: autoSidePaddingPx
         return raw.coerceIn(0, maxSidePaddingPx.coerceAtLeast(0))
+    }
+
+    internal fun renderSize(settings: OverlayDisplaySettings): RenderSize? {
+        val width = windowWidthPx - effectiveSidePaddingPx(settings.sidePaddingPx) * 2
+        if (width <= 0 || windowHeightPx <= 0) return null
+        return RenderSize.scaled(width, windowHeightPx, settings.renderScale)
+    }
+
+    internal fun recommendedScales(sidePaddingPx: Int?): List<Float> {
+        val width = windowWidthPx - effectiveSidePaddingPx(sidePaddingPx) * 2
+        if (width <= 0 || windowHeightPx <= 0) return listOf(1f)
+        fun gui(size: RenderSize) = HotbarGeometry.calculateGuiScale(
+            size.width, size.height, guiScale, forceUnicodeFont,
+        )
+        val base = gui(RenderSize(width, windowHeightPx))
+        // Keep the same GUI pixels per screen pixel. Actual buffer rounding and
+        // manual GUI limits can prevent a candidate from reaching its target.
+        return (base downTo 1).asSequence()
+            .map { it to it.toFloat() / base }
+            .takeWhile { (_, scale) -> scale >= OverlayDisplaySettings.MIN_RENDER_SCALE }
+            .filter { (target, scale) -> gui(RenderSize.scaled(width, windowHeightPx, scale)) == target }
+            .map { it.second }
+            .take(MAX_SCALE_PRESETS)
+            .toList().asReversed()
+    }
+
+    internal companion object {
+        const val MAX_SCALE_PRESETS = 4
     }
 }

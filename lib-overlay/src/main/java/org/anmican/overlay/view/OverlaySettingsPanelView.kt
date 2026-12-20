@@ -124,7 +124,7 @@ internal class OverlaySettingsPanelView(
     private val paddingSlider: OverlaySliderView
     private val paddingHintText: TextView
     private val scaleValueText: TextView
-    private val scalePresetChips: List<Pair<Float, TextView>>
+    private val scalePresetChips: RenderScaleChips
     private val scaleSlider: OverlaySliderView
 
     init {
@@ -450,19 +450,20 @@ internal class OverlaySettingsPanelView(
         paddingSlider = padHolder.slider
         paddingHintText = padHolder.descView
 
-        scalePresetChips = listOf(0.60f, 0.75f, 0.85f, 1.0f).map { scale ->
-            scale to makeChoiceChip("${(scale * 100).roundToInt()}%", ::dp) {
-                currentDisplay = currentDisplay.copy(renderScale = scale)
-                syncDisplayControls()
-                onDisplayCommit(currentDisplay)
-            }
+        scalePresetChips = RenderScaleChips(
+            makeChip = { click -> makeChoiceChip("", ::dp, click) },
+            style = { chip, selected -> styleChoiceChip(chip, selected) },
+        ) { scale ->
+            currentDisplay = currentDisplay.copy(renderScale = scale)
+            syncDisplayControls()
+            onDisplayCommit(currentDisplay)
         }
 
         val scaleHolder = buildSliderRowWithHint(
             title = context.getString(R.string.overlay_render_scale_title),
             description = context.getString(R.string.overlay_render_scale_hint),
             maxSteps = OverlayDisplaySettings.RENDER_SCALE_STEPS,
-            chips = scalePresetChips.map { it.second },
+            chips = scalePresetChips.views,
             dp = ::dp,
             onStepChanged = { step, fromUser ->
                 if (!syncingUi && fromUser) {
@@ -470,10 +471,10 @@ internal class OverlaySettingsPanelView(
                         renderScale = OverlayDisplaySettings.renderScaleFromStep(step),
                     )
                     updateDisplayLabels()
-                    syncScalePresetStates()
+                    scalePresetChips.sync(constraints, currentDisplay)
                 }
             },
-            onReleased = { onDisplayCommit(currentDisplay) },
+            onReleased = ::commitScaleStep,
         )
         scaleValueText = scaleHolder.valueView
         scaleSlider = scaleHolder.slider
@@ -1057,17 +1058,21 @@ internal class OverlaySettingsPanelView(
             styleChoiceChip(paddingFullChip, isFull, enabled = !constraints.multiWindowMode)
 
             scaleSlider.progress = currentDisplay.renderScaleStepIndex()
-            syncScalePresetStates()
+            scalePresetChips.sync(constraints, currentDisplay)
             updateDisplayLabels()
         } finally {
             syncingUi = false
         }
     }
 
-    private fun syncScalePresetStates() {
-        scalePresetChips.forEach { [scale, chip] ->
-            styleChoiceChip(chip, abs(currentDisplay.renderScale - scale) < 0.01f)
+    private fun commitScaleStep() {
+        // A fractional preset can share the thumb position of the tapped 5% step.
+        val scale = OverlayDisplaySettings.renderScaleFromStep(scaleSlider.progress)
+        if (scale != currentDisplay.renderScale) {
+            currentDisplay = currentDisplay.copy(renderScale = scale)
+            syncDisplayControls()
         }
+        onDisplayCommit(currentDisplay)
     }
 
     private fun updateDisplayLabels() {
@@ -1080,16 +1085,9 @@ internal class OverlaySettingsPanelView(
             "$effectivePad px"
         }
 
-        val pct = (currentDisplay.renderScale * 100).roundToInt()
-        val viewW = (constraints.windowWidthPx - effectivePad * 2).coerceAtLeast(0)
-        val viewH = constraints.windowHeightPx.coerceAtLeast(0)
-        if (viewW > 0 && viewH > 0) {
-            val rw = ((viewW * currentDisplay.renderScale).roundToInt() / 2) * 2
-            val rh = ((viewH * currentDisplay.renderScale).roundToInt() / 2) * 2
-            scaleValueText.text = "$pct% · ${rw.coerceAtLeast(2)}×${rh.coerceAtLeast(2)}"
-        } else {
-            scaleValueText.text = "$pct%"
-        }
+        val pct = OverlayDisplaySettings.formatScale(currentDisplay.renderScale)
+        val size = constraints.renderSize(currentDisplay)
+        scaleValueText.text = if (size == null) pct else "$pct · ${size.width}×${size.height}"
     }
 
     private fun paddingPxFromStep(step: Int): Int {

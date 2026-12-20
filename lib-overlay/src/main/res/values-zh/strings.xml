@@ -68,7 +68,7 @@
     <string name="overlay_side_padding_hint">拖动滑块可预览安全边界线，松手后即时调整游戏视口。</string>
     <string name="overlay_side_padding_multiwindow_hint">分屏或自由窗口模式下留白固定为 0 px。</string>
     <string name="overlay_render_scale_title">渲染分辨率缩放</string>
-    <string name="overlay_render_scale_hint" formatted="false">实时调整 SDL3 游戏渲染分辨率（50%–100%），降低可提升帧率。</string>
+    <string name="overlay_render_scale_hint" formatted="false">滑块每格调整 5%（50%–100%）。下方推荐比例可让游戏界面大小接近 100% 渲染时的效果。</string>
     <string name="overlay_back_gestures">• 返回与退出：系统返回键 / 手势 ＝ ESC，可随时暂停游戏或退出背包、容器界面；菜单中也可点右上角「返回」。</string>
     <string name="overlay_world_gestures">• 游戏中（视角锁定）：单指轻点＝右键使用/放置；单指滑动＝转视角；单指长按＝左键挖掘；双指左右滑＝切换快捷栏。</string>
     <string name="overlay_menu_gestures">• 菜单与背包：单指轻点＝左键点击；单指滑动＝左键拖拽；单指长按＝右键；双指上下滑＝滚动列表。</string>

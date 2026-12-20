@@ -421,10 +421,13 @@ internal class GameOverlayBinding(
     fun updateOverlayState(transform: (OverlayUiState) -> OverlayUiState) {
         val next = transform(overlayState)
         if (next != overlayState) {
+            val guiChanged = next.guiScale != overlayState.guiScale ||
+                next.forceUnicodeFont != overlayState.forceUnicodeFont
             overlayState = next
             syncMenuScrollStep(next)
             if (::overlayLayout.isInitialized) {
                 overlayLayout.updateState(next)
+                if (guiChanged) syncOverlayDisplayState()
             }
         }
     }
@@ -476,6 +479,8 @@ internal class GameOverlayBinding(
         return OverlayDisplayConstraints(
             autoSidePaddingPx = autoPad,
             maxSidePaddingPx = maxPad,
+            guiScale = overlayState.guiScale,
+            forceUnicodeFont = overlayState.forceUnicodeFont,
             windowWidthPx = windowW,
             windowHeightPx = windowH,
             multiWindowMode = isInMultiWindowMode,
