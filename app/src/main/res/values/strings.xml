@@ -208,7 +208,6 @@
     <string name="cannot_load_library_directly_from_apk">Cannot load library directly from APK: %1$s</string>
     <string name="must_be_uncompressed">%1$s must be uncompressed</string>
     <string name="apk_missing">APK missing %1$s</string>
-    <string name="instance_name_conflicts_with_configuration_file">Instance name conflicts with configuration file. Rename the instance first.</string>
     <string name="cannot_read_configuration">Cannot read configuration</string>
     <string name="cancellation_failed">Cancellation failed: %1$s</string>
     <string name="canceled">Canceled</string>

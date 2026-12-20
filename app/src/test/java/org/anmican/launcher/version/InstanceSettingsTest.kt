@@ -75,28 +75,20 @@ class InstanceSettingsTest : StringResourceTest() {
         assertEquals(MemoryPolicy.Auto, instance.data.first().game.memory)
     }
 
-    @Test fun instanceStoreLeavesOnlyJsonAfterRepeatedOpens() = runBlocking {
+    @Test fun settingsFolderExplainsItsPurposeAndPreservesExistingReadme() {
         val dir = temp.newFolder()
-        val path = dir.toPath()
-        val explicit = InstanceSettingsData(game = InstanceGameSettingsData(memory = MemoryPolicy.Auto))
-        try {
-            val store = InstanceSettings.get(path)
-            assertEquals(InstanceSettingsData(), store.data.first())
-            assertTrue(dir.list()!!.isEmpty())
-            store.updateData { explicit }
-            repeat(2) {
-                InstanceSettings.close(path)
-                assertEquals(explicit, InstanceSettings.get(path).data.first())
-                assertEquals(listOf(".anmican.json"), dir.list()!!.toList())
-            }
-        } finally {
-            InstanceSettings.close(path)
-        }
+        val file = InstanceSettings.prepareSettingsFile(dir.toPath()).toFile()
+        assertEquals(dir.resolve(".anmican/settings.json"), file)
+        val readme = file.parentFile.resolve("README.txt")
+        assertTrue(readme.readText().contains("Anmican"))
+        readme.writeText("custom")
+        InstanceSettings.prepareSettingsFile(dir.toPath())
+        assertEquals("custom", readme.readText())
     }
 
     @Test fun missingFileInheritsAndExplicitDefaultsSurviveRename() = runBlocking {
         val dir = temp.newFolder()
-        val file = dir.resolve(".anmican.json")
+        val file = InstanceSettings.prepareSettingsFile(dir.toPath()).toFile()
         val job = SupervisorJob()
         val store = DataStoreFactory.create(serializer = InstanceSerializer,
             scope = CoroutineScope(Dispatchers.IO + job)) { file }
@@ -109,7 +101,7 @@ class InstanceSettingsTest : StringResourceTest() {
         }
         val renamed = temp.root.resolve("renamed")
         assertTrue(dir.renameTo(renamed))
-        renamed.resolve(file.name).inputStream().use { assertEquals(explicit, InstanceSerializer.readFrom(it)) }
+        renamed.resolve(".anmican/settings.json").inputStream().use { assertEquals(explicit, InstanceSerializer.readFrom(it)) }
     }
 
     @Test fun onlyExplicitGameOverridesAreSerialized() = runBlocking {

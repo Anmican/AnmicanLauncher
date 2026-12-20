@@ -11,12 +11,14 @@ permissions:
 
 jobs:
   release:
-    name: Build & Draft Release
+    name: Build & Prepare Release
     runs-on: ubuntu-latest
     environment: release
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Verify release tag version
         if: startsWith(github.ref, 'refs/tags/')
@@ -36,6 +38,12 @@ jobs:
           assert tag_version == app_version, f"Tag version {tag_version!r} does not match app/build.gradle.kts versionName {app_version!r}"
           print(f"Verified release tag {tag} matches versionName {app_version}")
           '
+
+      - name: Prepare release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_notes.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/notes.md"
 
       - name: Set up JDK 25
         uses: actions/setup-java@v6
@@ -87,12 +95,13 @@ jobs:
             dist/SHA256SUMS.txt
           retention-days: 30
 
-      - name: Create Draft GitHub Release
+      - name: Publish prerelease or draft stable release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         with:
-          draft: true
+          draft: ${{ !contains(github.ref_name, '-') }}
           prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: ${{ runner.temp }}/notes.md
           name: ${{ github.ref_name }}
           files: |
             dist/release/*

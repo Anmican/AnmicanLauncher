@@ -228,7 +228,7 @@ class FabricLoaderTest : StringResourceTest() {
         val updates = instances.findVanillaUpdates(manifest)
         assertEquals(setOf("已有原版", "模组世界"), updates.map { it.instanceId }.toSet())
         val update = updates.single { it.instanceId == instance.instanceId }
-        val instanceSettings = instance.directory.resolve(".anmican.json")
+        val instanceSettings = org.anmican.launcher.settings.InstanceSettings.prepareSettingsFile(instance.directory)
         assertFalse(Files.exists(instanceSettings))
         Files.writeString(instanceSettings, """{"autoCheckVanillaUpdates":false}""")
         assertEquals(listOf("已有原版"), instances.findVanillaUpdates(manifest).map { it.instanceId })

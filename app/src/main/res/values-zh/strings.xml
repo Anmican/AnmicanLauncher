@@ -207,7 +207,6 @@
     <string name="cannot_load_library_directly_from_apk">不是 APK 直载库：%1$s</string>
     <string name="must_be_uncompressed">%1$s 必须未压缩</string>
     <string name="apk_missing">APK 中缺少 %1$s</string>
-    <string name="instance_name_conflicts_with_configuration_file">实例名称与配置文件同名，请先重命名实例</string>
     <string name="cannot_read_configuration">配置无法读取</string>
     <string name="cancellation_failed">取消请求失败：%1$s</string>
     <string name="canceled">操作已取消</string>

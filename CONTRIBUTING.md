@@ -23,7 +23,9 @@ Place `!` immediately before the colon in both the commit and PR titles, as in `
 
 ## Releases
 
-Before publishing a release, review the PRs merged for that release. For each PR marked with `!`, document the impact on users and the upgrade steps in the **Breaking changes** (破坏性变更) section of the release draft.
+Tags with a suffix (e.g. `v0.2-rc.1`) publish a prerelease automatically. Stable tags create a draft for review. The workflow adds a **Breaking changes** section above the existing notes using the `BREAKING CHANGE:` footers of commits marked with `!`. Keep the footer in the final squash commit and describe the user impact and upgrade steps. A missing or empty footer stops the release.
+
+Prereleases compare against the previous version tag. Stable releases compare against the previous stable tag so users who skipped prereleases still see the warnings.
 
 ---
 
@@ -50,4 +52,6 @@ Before publishing a release, review the PRs merged for that release. For each PR
 
 ## 发布
 
-发布前核对本次合入的 PR。发现标题带 `!` 时，把具体的用户影响和升级步骤写进 Release 草稿的「破坏性变更」一节。
+带后缀的标签（如 `v0.2-rc.1`）自动发布预发布版，正式版生成草稿供审核。工作流从标题带 `!` 标记的提交中提取 `BREAKING CHANGE:`，在原有正文前加入「破坏性变更」。Squash 合并时请保留这段说明，写清用户影响和升级步骤。缺少说明或说明为空时会停止发布。
+
+预发布版从上一个版本标签开始检查，正式版从上一个正式版标签开始检查，确保跳过预发布版的用户也能看到提醒。
