@@ -12,17 +12,47 @@ import org.junit.Test
 class LauncherNavigationTest {
     private val routeJson = Json { serializersModule = launcherRouteSerializers }
 
-    @Test fun selectingPrimaryPageReplacesHistoryAndKeepsHomeRoot() {
+    @Test fun switchingSectionsPreservesHistoryAndHomeStillReturnsToRoot() {
         val backStack = NavBackStack<Destination>(HomeRoute.Overview, VersionRoute.Overview, VersionRoute.Install)
 
         backStack.selectPrimaryPage(LauncherPages.SETTINGS)
-        assertEquals(listOf(HomeRoute.Overview, SettingsRoute.Overview), backStack.toList())
+        backStack.selectPrimaryPage(LauncherPages.SETTINGS)
+        backStack.back()
+        assertEquals(VersionRoute.Install, backStack.last())
+        backStack.selectPrimaryPage(LauncherPages.VERSIONS)
+        assertEquals(listOf(HomeRoute.Overview, VersionRoute.Overview), backStack.toList())
 
         backStack.selectPrimaryPage(LauncherPages.HOME)
         assertEquals(listOf(HomeRoute.Overview), backStack.toList())
 
         backStack.back()
         assertEquals(listOf(HomeRoute.Overview), backStack.toList())
+    }
+
+    @Test fun settingsReturnsToModrinthDetailAndThenToDownloads() {
+        val downloads = VersionRoute.ModDownloads("World")
+        val detail = VersionRoute.ModDetail("World", ModDetailSource.Online("AANobbMI"))
+        val stack = NavBackStack<Destination>(
+            HomeRoute.Overview, VersionRoute.Overview, VersionRoute.Manage("World"),
+            VersionRoute.Mods("World"), downloads, detail,
+        )
+        stack.selectPrimaryPage(LauncherPages.SETTINGS)
+        assertEquals(SettingsRoute.Overview, stack.last())
+        stack.back()
+        assertEquals(detail, stack.last())
+        stack.back()
+        assertEquals(downloads, stack.last())
+    }
+
+    @Test fun reopeningSettingsFromADetailKeepsTheCallerWithoutDuplicatingSettings() {
+        val detail = VersionRoute.ModDetail("World", ModDetailSource.Online("AANobbMI"))
+        val stack = NavBackStack<Destination>(
+            HomeRoute.Overview, SettingsRoute.Overview, VersionRoute.Overview, detail,
+        )
+        stack.selectPrimaryPage(LauncherPages.SETTINGS)
+        assertEquals(1, stack.count { it == SettingsRoute.Overview })
+        stack.back()
+        assertEquals(detail, stack.last())
     }
 
     @Test fun openPageDeduplicatesTopAndBackPops() {

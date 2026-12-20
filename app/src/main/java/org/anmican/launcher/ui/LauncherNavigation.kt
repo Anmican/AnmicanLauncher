@@ -50,8 +50,17 @@ internal fun NavBackStack<Destination>.openPage(destination: Destination) {
 internal fun NavBackStack<Destination>.selectPrimaryPage(page: LauncherPages) {
     val destination = page.destination
     Snapshot.withMutableSnapshot {
-        while (size > 1) removeAt(lastIndex)
-        if (destination != HomeRoute.Overview) add(destination)
+        val existing = indexOfLast { it == destination }
+        when {
+            existing < 0 -> add(destination)
+            // Opening a different section from a detail page must preserve the caller,
+            // even when the user visited that section earlier.
+            existing > 0 && last().secondary && last().primaryDestination != destination -> {
+                removeAt(existing)
+                add(destination)
+            }
+            else -> while (lastIndex > existing) removeAt(lastIndex)
+        }
     }
 }
 

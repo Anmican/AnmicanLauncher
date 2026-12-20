@@ -215,7 +215,7 @@ private fun LauncherNavDisplay(
     modifier: Modifier,
     entryProvider: (Destination) -> NavEntry<Destination>,
 ) {
-    // Menu selection removes other primary pages from the stack, so retain their saveable UI state separately.
+    // Keep each primary page’s UI state when navigating back to an earlier section.
     val primaryPageState = rememberSaveableStateHolder()
     val entries = rememberDecoratedNavEntries(
         backStack = backStack,
