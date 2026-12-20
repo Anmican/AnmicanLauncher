@@ -77,4 +77,6 @@
     <string name="overlay_collapse_gestures">手势与返回说明 ▴</string>
     <string name="overlay_movement_joystick">虚拟移动摇杆</string>
     <string name="overlay_inventory_exit_hint">提示：按系统返回键或点右上角「返回」即可退出背包</string>
+    <string name="overlay_touch_passthrough">世界内触摸直通</string>
+    <string name="overlay_touch_passthrough_hint">鼠标锁定时，隐藏内置游戏控件，将触摸直接交给 TouchController 等模组。打开背包或菜单后，自动恢复触摸鼠标。</string>
 </resources>

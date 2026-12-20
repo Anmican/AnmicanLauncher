@@ -787,4 +787,6 @@
     <string name="landscape_save_failed">Could not save the landscape. Choose a readable image up to 128 MB or try again.</string>
     <string name="landscape_image_unavailable">The imported image is unavailable. The default landscape is shown.</string>
     <string name="game_curtain_waiting">Waiting for the game to draw...</string>
+    <string name="touch_passthrough">In-world touch passthrough</string>
+    <string name="touch_passthrough_hint">When the game captures the mouse, built-in gameplay controls disappear and touches go directly to mods like TouchController. Touch mouse controls return in menus and inventory. Changes here apply on next launch. Use the floating button to switch immediately in game.</string>
 </resources>

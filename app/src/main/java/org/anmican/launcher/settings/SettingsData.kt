@@ -29,6 +29,7 @@ data class SettingsData(
 @Serializable
 data class InstanceSettingsData(
     val game: InstanceGameSettingsData = InstanceGameSettingsData(),
+    val touchPassthrough: Boolean = false,
     val autoCheckVanillaUpdates: Boolean = true,
     val jreId: String? = null,
     val vulkanId: String? = null,

@@ -6,7 +6,6 @@
 
 package org.libsdl.app
 
-import org.anmican.launcher.utils.WindowSize
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -16,38 +15,53 @@ import android.view.Surface
 import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.View
-import android.view.ViewConfiguration
-import java.util.concurrent.atomic.AtomicReference
+import org.anmican.launcher.utils.WindowSize
 import org.libsdl.app.anmican.GameLayerPresenter
 import org.libsdl.app.anmican.HardwareMouse
 import org.libsdl.app.anmican.MouseInputCoordinator
-import org.libsdl.app.anmican.TouchMouse
+import org.libsdl.app.anmican.SdlTouchInput
 import org.libsdl.app.anmican.TouchMouseConfig
+import org.libsdl.app.anmican.TouchMouseInput
+import org.libsdl.app.anmican.TouchRouter
 import org.libsdl.app.anmican.ViewportTransform
+import java.util.concurrent.atomic.AtomicReference
 
 /** Launcher extension; upstream SDL Java glue remains unchanged.
  * This package permits reading SDL's package-private relative mouse state. */
 class AnmicanSurface @JvmOverloads constructor(
     context: Context,
-    private var touchConfig: TouchMouseConfig = TouchMouseConfig(),
-    private var renderScale: Float = 1f,
     awaitInitialInsets: Boolean = false,
 ) : SDLSurface(context) {
+    private var renderScale = 1f
+    private val touchRouter = TouchRouter(::releaseTouch)
+
+    fun setTouchPassthrough(enabled: Boolean) {
+        touchRouter.setEnabled(enabled, isInRelativeMouseMode)
+    }
+
+    // Poll even when fingers are stationary so opening a screen releases native touches.
+    internal fun syncTouchMode(): Boolean = isInRelativeMouseMode.also(touchRouter::sync)
+
     private var acceptsGameInput = true
 
     internal fun setStartupInputBlocked(blocked: Boolean) {
         acceptsGameInput = !blocked
         SDLActivity.mHIDDeviceManager?.setFrozen(blocked)
-        if (blocked && hasPointerCapture()) releasePointerCapture()
+        if (blocked) {
+            nativeTouch.cancel()
+            if (hasPointerCapture()) releasePointerCapture()
+        }
     }
 
     init {
-        require(renderScale.isFinite() && renderScale > 0f)
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             setSurfaceLifecycle(SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT)
         }
         setOnGenericMotionListener { view, event ->
-            !acceptsGameInput || handleHardwareMouse(event, captured = false) || SDLActivity.getMotionListener()
+            !acceptsGameInput || handleHardwareMouse(
+                event,
+                captured = false
+            ) || SDLActivity.getMotionListener()
                 .onGenericMotion(view, event)
         }
     }
@@ -60,6 +74,7 @@ class AnmicanSurface @JvmOverloads constructor(
     )
 
     private var gameLayer: SurfaceControl? = null
+
     @Volatile
     private var renderSurface: Surface? = null
     private var renderSurfaceGeneration = 0L
@@ -73,6 +88,7 @@ class AnmicanSurface @JvmOverloads constructor(
 
     @Volatile
     private var lastAbsoluteCursorX: Float = Float.NaN
+
     @Volatile
     private var lastAbsoluteCursorY: Float = Float.NaN
     private val mouseCoordinator = MouseInputCoordinator { buttons, action, x, y, relative ->
@@ -97,64 +113,46 @@ class AnmicanSurface @JvmOverloads constructor(
         }
     }
     private val hardwareMouse = HardwareMouse { buttons, action, x, y, relative ->
-        mouseCoordinator.emitFromSource(MouseInputCoordinator.Source.HARDWARE, buttons, action, x, y, relative)
+        mouseCoordinator.emitFromSource(
+            MouseInputCoordinator.Source.HARDWARE,
+            buttons,
+            action,
+            x,
+            y,
+            relative
+        )
     }
-    private val density = resources.displayMetrics.density
-    private val touchMouse = ViewConfiguration.get(context).let { config ->
-        TouchMouse(
-            slop = config.scaledTouchSlop.toFloat(),
-            holdTimeout = touchConfig.holdTimeoutMs,
-            scrollStep = HOTBAR_SCROLL_DP * density,
-            // Normalize by density so the same physical swipe turns the same angle on any screen.
-            lookScale = LOOK_COUNTS_PER_DP * touchConfig.lookSensitivity / density,
-            flingMinVelocity = FLING_MIN_DP_PER_MS * density,
-            flingMaxVelocity = maxOf(
-                config.scaledMaximumFlingVelocity / 1000f,
-                FLING_MIN_DP_PER_MS * density,
-            ),
-        ) { buttons, action, x, y, relative ->
-            mouseCoordinator.emitFromSource(MouseInputCoordinator.Source.TOUCH, buttons, action, x, y, relative)
+    private val touchMouse =
+        TouchMouseInput(this, { isInRelativeMouseMode }) { buttons, action, x, y, relative ->
+            mouseCoordinator.emitFromSource(
+                MouseInputCoordinator.Source.TOUCH,
+                buttons,
+                action,
+                x,
+                y,
+                relative
+            )
         }
-    }
-    private var menuGuiScale = 1
 
-    init {
-        updateMenuScrollStep()
-    }
-    private val touchTick = Runnable {
-        val now = SystemClock.uptimeMillis()
-        val relative = SDLActivity.getMotionListener().inRelativeMode()
-        touchMouse.longPress(now, relative)
-        touchMouse.fling(now, relative)
-        scheduleTouchTick()
-    }
+    fun setMenuGuiScale(scale: Int) = touchMouse.setMenuGuiScale(scale)
 
-    private fun scheduleTouchTick() {
-        removeCallbacks(touchTick)
-        val delay = when {
-            touchMouse.isFlinging -> FRAME_MS
-            // Also watch mouse-lock changes while a finger is held still.
-            touchMouse.hasActiveGesture ->
-                touchMouse.longPressDeadline?.let { it - SystemClock.uptimeMillis() } ?: 50L
-            else -> return
-        }
-        postDelayed(touchTick, delay.coerceIn(1L, 50L))
-    }
+    fun updateTouchConfig(config: TouchMouseConfig) = touchMouse.updateTouchConfig(config)
 
-    private fun updateMenuScrollStep() {
-        val scale = currentViewport?.displayScale ?: 1f
-        touchMouse.menuScrollStep = (MENU_SCROLL_GUI_PX / touchConfig.menuScrollSpeed) * menuGuiScale * scale
-    }
-
-    /** Matches menu wheel notches to Minecraft list scrolling at the effective GUI scale. */
-    fun setMenuGuiScale(scale: Int) {
-        menuGuiScale = scale.coerceAtLeast(1)
-        updateMenuScrollStep()
-    }
+    private val nativeTouch = SdlTouchInput(
+        surface = this,
+        viewport = { currentViewport.takeIf { renderSurfaceAttached } },
+        dispatch = { super.onTouch(this, it) },
+    )
 
     override fun onTouch(view: View, event: MotionEvent): Boolean {
         if (!acceptsGameInput) return true
         if (handleHardwareMouse(event, captured = false)) return true
+        // Read SDL here too so a gesture never follows stale HUD polling state.
+        when (touchRouter.route(isInRelativeMouseMode, event.actionMasked == MotionEvent.ACTION_DOWN)) {
+            TouchRouter.Route.IGNORE -> return true
+            TouchRouter.Route.SDL -> return nativeTouch.handle(event)
+            TouchRouter.Route.MOUSE -> Unit
+        }
         if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
             releaseTouch()
             return true
@@ -168,28 +166,15 @@ class AnmicanSurface @JvmOverloads constructor(
         ) {
             return super.onTouch(view, event)
         }
-        val relative = SDLActivity.getMotionListener().inRelativeMode()
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             onTouchActivity?.invoke()
             hardwareMouse.release()
             parent?.requestDisallowInterceptTouchEvent(true)
         }
-        touchMouse.event(
-            event.actionMasked, event.getPointerId(index),
-            (0 until event.pointerCount).map {
-                TouchMouse.Finger(
-                    event.getPointerId(it),
-                    event.getX(it),
-                    event.getY(it)
-                )
-            },
-            event.eventTime, relative
-        )
-        scheduleTouchTick()
+        touchMouse.handle(event)
         if (event.actionMasked == MotionEvent.ACTION_UP) parent?.requestDisallowInterceptTouchEvent(
             false
         )
-        // Do not also send native touch: SDL touch-to-mouse emulation would duplicate clicks.
         return true
     }
 
@@ -199,12 +184,12 @@ class AnmicanSurface @JvmOverloads constructor(
         !acceptsGameInput || handleHardwareMouse(event, captured = true)
 
     private fun handleHardwareMouse(event: MotionEvent, captured: Boolean): Boolean {
-        if (event.pointerCount == 0) return false
         if (!captured && !event.isFromSource(InputDevice.SOURCE_MOUSE) &&
             !event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) &&
-            event.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE
+            (event.pointerCount == 0 || event.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE)
         ) return false
-        if (touchMouse.hasActiveGesture || touchMouse.isFlinging) releaseTouch()
+        if (event.pointerCount == 0 && event.actionMasked != MotionEvent.ACTION_CANCEL) return false
+        if (touchMouse.active) releaseTouch()
         when (event.actionMasked) {
             MotionEvent.ACTION_SCROLL -> hardwareMouse.scroll(
                 event.getAxisValue(MotionEvent.AXIS_HSCROLL),
@@ -239,16 +224,9 @@ class AnmicanSurface @JvmOverloads constructor(
         if (!hasCapture) hardwareMouse.release()
     }
 
-    fun updateTouchConfig(config: TouchMouseConfig) {
-        touchConfig = config
-        touchMouse.holdTimeout = config.holdTimeoutMs
-        touchMouse.lookScale = LOOK_COUNTS_PER_DP * config.lookSensitivity / density
-        updateMenuScrollStep()
-    }
-
     fun moveOverlayCursor(x: Float, y: Float) {
         if (isInRelativeMouseMode) return
-        if (touchMouse.hasActiveGesture || touchMouse.isFlinging) releaseTouch()
+        if (touchMouse.active) releaseTouch()
         val vp = currentViewport
         val surfaceX = vp?.displayToViewX(x) ?: x
         val surfaceY = vp?.displayToViewY(y) ?: y
@@ -268,7 +246,7 @@ class AnmicanSurface @JvmOverloads constructor(
     }
 
     fun releaseTouch() {
-        removeCallbacks(touchTick)
+        nativeTouch.cancel()
         touchMouse.cancel()
         parent?.requestDisallowInterceptTouchEvent(false)
     }
@@ -278,6 +256,11 @@ class AnmicanSurface @JvmOverloads constructor(
         releaseOverlayMouse()
         releaseTouch()
         super.handlePause()
+    }
+
+    override fun onDetachedFromWindow() {
+        nativeTouch.cancel()
+        super.onDetachedFromWindow()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -348,7 +331,9 @@ class AnmicanSurface @JvmOverloads constructor(
     private val firstRenderSurfaceRequest = AtomicReference<((Long) -> Unit)?>(null)
     var onFirstRenderSurfaceRequest: ((Long) -> Unit)?
         get() = firstRenderSurfaceRequest.get()
-        set(value) { firstRenderSurfaceRequest.set(value) }
+        set(value) {
+            firstRenderSurfaceRequest.set(value)
+        }
     var onViewportChanged: ((ViewportTransform) -> Unit)? = null
     var onAbsoluteCursorChanged: ((surfaceX: Float, surfaceY: Float) -> Unit)? = null
     var onHardwareMouseActivity: (() -> Unit)? = null
@@ -486,21 +471,11 @@ class AnmicanSurface @JvmOverloads constructor(
         }
         currentViewport = vp
         renderSize = WindowSize(vp.renderWidth, vp.renderHeight)
-        updateMenuScrollStep()
+        touchMouse.updateMenuScrollStep(vp.displayScale)
         onViewportChanged?.invoke(vp)
         super.surfaceChanged(holder, format, vp.renderWidth, vp.renderHeight)
-        // Keep SDLSurface's View dimensions for fallback stylus touch normalization.
+        // SDL reports the render size to the game, but normalizes touch in View coordinates.
         mWidth = vp.viewWidth.toFloat()
         mHeight = vp.viewHeight.toFloat()
-    }
-
-    private companion object {
-        /** Relative mouse counts per dp at sensitivity 1.0 (scaled up for responsive mobile turning). */
-        const val LOOK_COUNTS_PER_DP = 4.5f
-        const val HOTBAR_SCROLL_DP = 48f
-        /** Minecraft lists scroll itemHeight / 2 per notch; 16 GUI px sits between 25 and 36 px rows. */
-        const val MENU_SCROLL_GUI_PX = 16f
-        const val FLING_MIN_DP_PER_MS = 0.3f
-        const val FRAME_MS = 16L
     }
 }

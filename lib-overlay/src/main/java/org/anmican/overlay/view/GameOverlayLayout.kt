@@ -65,6 +65,8 @@ class GameOverlayLayout(
     private val initialDisplayConstraints: OverlayDisplayConstraints = OverlayDisplayConstraints(),
     private val initialSettingsTriggerX: Float? = null,
     private val initialSettingsTriggerY: Float? = null,
+    initialTouchPassthrough: Boolean = false,
+    private val onTouchPassthroughChanged: (Boolean) -> Unit = {},
 ) : FrameLayout(context) {
 
     private data class MountedAclWidget(
@@ -75,6 +77,7 @@ class GameOverlayLayout(
     private var resolvedWidgets: List<ResolvedAclWidget> = layout.resolveWidgets()
     private val mountedWidgets = mutableListOf<MountedAclWidget>()
     private var activeJoystickKeys: Set<String> = emptySet()
+    private var touchPassthrough = initialTouchPassthrough
     private var currentControlOpacity: Float = initialControlSettings.clamped().opacity
     private val baseOpacityByView = mutableMapOf<View, Float>()
 
@@ -156,7 +159,8 @@ class GameOverlayLayout(
         isFocusable = false
         isFocusableInTouchMode = false
 
-        buildFromLayout(layout)
+        addGameplayControls(layout)
+        addLauncherControls()
         syncAllVisibility(immediate = true)
     }
 
@@ -170,7 +174,7 @@ class GameOverlayLayout(
         addView(content, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
-    private fun buildFromLayout(initialLayout: AclControlLayout) {
+    private fun addGameplayControls(initialLayout: AclControlLayout) {
         // 1. Built-in hotbar
         if (hotbarConfig.enabled) {
             val hotbar = HotbarOverlayView(
@@ -234,6 +238,9 @@ class GameOverlayLayout(
         floatingCursorView = cursorOverlay
         addView(cursorOverlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
+    }
+
+    private fun addLauncherControls() {
         // 5. Built-in keyboard toggle button
         val keyboardBtn = OverlayButtonView.createKeyboardToggle(
             context = context,
@@ -255,6 +262,17 @@ class GameOverlayLayout(
             initialTouchSettings = initialTouchSettings,
             initialDisplaySettings = initialDisplaySettings,
             initialDisplayConstraints = initialDisplayConstraints,
+            initialTouchPassthrough = touchPassthrough,
+            onTouchPassthroughChanged = { enabled ->
+                touchPassthrough = enabled
+                if (enabled && currentState.inGameplay) {
+                    releaseAllActiveControls()
+                    hideOnboarding()
+                    dismissInventoryExitHint()
+                }
+                syncAllVisibility(immediate = true)
+                onTouchPassthroughChanged(enabled)
+            },
             onControlPreview = { settings ->
                 setControlOpacity(settings.opacity)
                 onControlSettingsPreview?.invoke(settings)
@@ -601,7 +619,7 @@ class GameOverlayLayout(
             previous.mouseConnected != newState.mouseConnected ||
             previous.gamepadConnected != newState.gamepadConnected
         ) {
-            syncAllVisibility(immediate = false)
+            syncAllVisibility(immediate = touchPassthrough && previous.inGameplay != newState.inGameplay)
         }
         keyboardButtonView?.isAccentHighlighted = newState.textInputActive && newState.imeVisible
         updateHotbarGeometry()
@@ -836,18 +854,19 @@ class GameOverlayLayout(
     }
 
     private fun syncAllVisibility(immediate: Boolean) {
-        val touchControlsAllowed = !currentState.keyboardConnected &&
+        val direct = touchPassthrough && currentState.inGameplay
+        val touchControlsAllowed = !direct && !currentState.keyboardConnected &&
             !currentState.mouseConnected &&
             !currentState.gamepadConnected
 
         mountedWidgets.forEach { (resolved, view) ->
-            setControlVisible(view, resolved.visibleWhen.matches(currentState), immediate)
+            setControlVisible(view, !direct && resolved.visibleWhen.matches(currentState), immediate)
         }
         joystickView?.let {
             setControlVisible(it, currentState.inGameplay && touchControlsAllowed, immediate)
         }
         hotbarView?.let {
-            setControlVisible(it, hotbarConfig.enabled && currentState.inGameplay, immediate)
+            setControlVisible(it, !direct && hotbarConfig.enabled && currentState.inGameplay, immediate)
         }
         floatingMouseView?.let {
             setControlVisible(it, isFloatingMouseAllowed(), immediate)

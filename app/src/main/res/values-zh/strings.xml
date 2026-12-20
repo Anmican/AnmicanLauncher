@@ -783,4 +783,6 @@
     <string name="landscape_save_failed">无法保存风景图。请选择可读取且不超过 128 MB 的图片，或重试。</string>
     <string name="landscape_image_unavailable">导入的图片不可用，已显示默认风景图。</string>
     <string name="game_curtain_waiting">正在等待游戏画面···</string>
+    <string name="touch_passthrough">世界内触摸直通</string>
+    <string name="touch_passthrough_hint">鼠标锁定时，隐藏内置游戏控件，将触摸直接交给 TouchController 等模组。打开背包或菜单后，自动恢复触摸鼠标。此处修改下次启动生效，游戏中可通过悬浮球即时切换。</string>
 </resources>

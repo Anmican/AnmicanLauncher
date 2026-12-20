@@ -10,10 +10,6 @@
 - [ ] 提供默认关闭、带反作弊与崩溃日志风险提示的可选 Java Agent 开关（启动前检查 JRE 是否包含 `java.instrument` / `libinstrument.so`）。
 - [ ] 对接独立开源的只读状态桥接 Mod（Fabric / NeoForge 26.3+，可发布至 Modrinth），与 Java Agent 复用同一套 Unix Domain Socket 协议。
 
-## 适配 TouchController
-
-- [ ] 适配 TouchController 模组作为带模组加载器场景下的可选触控与 Overlay 方案，并在合适位置向有需要的玩家提供引导。
-
 ## 跨实例共享原版客户端
 
 - [ ] 考虑将同版本的原版 `client.jar` 放到公共目录供多个实例共享，以节省存储空间。

@@ -45,6 +45,8 @@ internal class OverlaySettingsPanelView(
     initialTouchSettings: OverlayTouchSettings,
     initialDisplaySettings: OverlayDisplaySettings = OverlayDisplaySettings(),
     initialDisplayConstraints: OverlayDisplayConstraints = OverlayDisplayConstraints(),
+    initialTouchPassthrough: Boolean = false,
+    private val onTouchPassthroughChanged: (Boolean) -> Unit = {},
     private val onControlPreview: (OverlayControlSettings) -> Unit = {},
     private val onControlCommit: (OverlayControlSettings) -> Unit = {},
     private val onControlLayoutSelected: (String) -> Unit = {},
@@ -372,13 +374,37 @@ internal class OverlaySettingsPanelView(
             })
         }
 
-        touchContent = LinearLayout(context).apply {
+        val mouseControls = LinearLayout(context).apply {
             orientation = VERTICAL
             isFocusable = false
             addView(lookHolder.row)
             addView(holdHolder.row)
             addView(scrollHolder.row)
             addView(gestureSection)
+        }
+
+        val passthrough = android.widget.CheckBox(context).apply {
+            setText(R.string.overlay_touch_passthrough)
+            setTextColor(OverlayStyle.TEXT_PRIMARY_COLOR)
+            textSize = 14f
+            isFocusable = false
+            isChecked = initialTouchPassthrough
+            setOnCheckedChangeListener { _, enabled ->
+                mouseControls.visibility = if (enabled) GONE else VISIBLE
+                onTouchPassthroughChanged(enabled)
+            }
+        }
+        mouseControls.visibility = if (initialTouchPassthrough) GONE else VISIBLE
+        touchContent = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(passthrough)
+            addView(TextView(context).apply {
+                setText(R.string.overlay_touch_passthrough_hint)
+                setTextColor(OverlayStyle.TEXT_MUTED_COLOR)
+                textSize = 12f
+                setPadding(0, 0, 0, dp(10f))
+            })
+            addView(mouseControls)
         }
 
         // --- Display Tab ---
@@ -490,6 +516,7 @@ internal class OverlaySettingsPanelView(
                     onControlCommit(defaults)
                 }
                 Tab.TOUCH -> {
+                    passthrough.isChecked = false
                     val defaults = OverlayTouchSettings()
                     currentTouch = defaults
                     syncTouchControls()
@@ -541,7 +568,7 @@ internal class OverlaySettingsPanelView(
         addView(footerSection, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         applyEdgePadding()
-        selectTab(Tab.CONTROLS)
+        selectTab(if (initialTouchPassthrough) Tab.TOUCH else Tab.CONTROLS)
         syncControlSettingsUi()
         rebuildControlLayoutList()
         syncTouchControls()

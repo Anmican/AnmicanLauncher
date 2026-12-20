@@ -10,7 +10,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -26,10 +25,10 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import java.io.IOException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -44,7 +43,7 @@ import org.anmican.launcher.utils.SidePadding
 import org.libsdl.app.AnmicanSurface
 import org.libsdl.app.SDLActivity
 import org.libsdl.app.SDLSurface
-import org.libsdl.app.anmican.TouchMouseConfig
+import java.io.IOException
 
 /** SDL invokes main() on its game thread after the Surface is ready. */
 class GameActivity : SDLActivity() {
@@ -77,7 +76,7 @@ class GameActivity : SDLActivity() {
         session.installCrashHandler(request.onlineSession?.accessToken)
         request.curtain?.let { appearance ->
             val colors = if (appearance.darkTheme) DarkColorScheme else LightColorScheme
-            window.setBackgroundDrawable(ColorDrawable(colors.background.toArgb()))
+            window.setBackgroundDrawable(colors.background.toArgb().toDrawable())
             launchCurtain = GameCurtainHost(
                 context = this,
                 sessionId = launchSessionId,
@@ -244,6 +243,9 @@ class GameActivity : SDLActivity() {
             session.prepareLaunch(launchRequest())
             nativeSetenv("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight")
             nativeSetenv("SDL_ENABLE_SCREEN_KEYBOARD", if (session.gameSettings.autoShowKeyboard) "1" else "0")
+            // The launcher routes touch and mouse input separately.
+            nativeSetenv("SDL_TOUCH_MOUSE_EVENTS", "0")
+            nativeSetenv("SDL_MOUSE_TOUCH_EVENTS", "0")
         } finally {
             startupTrace(launchSessionId, "loadLibraries finished")
         }
@@ -252,8 +254,6 @@ class GameActivity : SDLActivity() {
     override fun createSDLSurface(context: Context): SDLSurface =
         AnmicanSurface(
             context,
-            TouchMouseConfig(),
-            renderScale = session.gameSettings.effectiveRenderScale,
             awaitInitialInsets = session.gameSettings.sidePadding is SidePadding.Auto && !isInMultiWindowMode,
         ).also { surface ->
             gameSurface = surface

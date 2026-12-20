@@ -8,14 +8,17 @@ package org.anmican.launcher.game
 
 import android.graphics.Color
 import android.os.Build
+import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,7 +85,17 @@ internal class GameOverlayBinding(
     private var latestInsets: WindowInsets? = null
     private var viewportView: FrameLayout? = null
 
-    fun attach(view: View, runtimeSettings: RuntimeGameSettingsData): View {
+    private val instanceSettings get() = session.instanceSettings
+    private var touchPassthrough = false
+
+    suspend fun attach(view: View, runtimeSettings: RuntimeGameSettingsData): View {
+        touchPassthrough = try {
+            withContext(Dispatchers.IO) { instanceSettings.data.first().touchPassthrough }
+        } catch (error: IOException) {
+            Log.e("GameOverlay", "Could not read touch passthrough", error)
+            false
+        }
+        gameSurface.setTouchPassthrough(touchPassthrough)
         backKeyMode = runtimeSettings.backKeyMode
         applyBackPath(GameBackPolicy.resolvePath(Build.VERSION.SDK_INT, backKeyMode))
         menuOnboardingDone = runtimeSettings.menuOnboardingDone
@@ -201,6 +214,18 @@ internal class GameOverlayBinding(
             initialDisplayConstraints = buildDisplayConstraints(initialInsets),
             initialSettingsTriggerX = runtimeSettings.settingsTriggerX,
             initialSettingsTriggerY = runtimeSettings.settingsTriggerY,
+            initialTouchPassthrough = touchPassthrough,
+            onTouchPassthroughChanged = { enabled ->
+                touchPassthrough = enabled
+                gameSurface.setTouchPassthrough(enabled)
+                overlayScope.launch(Dispatchers.IO) {
+                    try {
+                        instanceSettings.updateData { it.copy(touchPassthrough = enabled) }
+                    } catch (error: IOException) {
+                        Log.e("GameOverlay", "Could not save touch passthrough", error)
+                    }
+                }
+            },
         ).apply {
             updateState(overlayState)
             onControlSettingsCommit = { control ->
@@ -330,7 +355,7 @@ internal class GameOverlayBinding(
         }
         overlayLayout.attachGameContent(viewport)
         root.addView(overlayLayout)
-        if (!menuOnboardingDone) {
+        if (!overlayState.inGameplay && !menuOnboardingDone) {
             showOnboardingStage(OnboardingStage.MENU)
         }
         return root
@@ -353,7 +378,7 @@ internal class GameOverlayBinding(
         statePollJob?.cancel()
         statePollJob = overlayScope.launch {
             while (isActive) {
-                val inGameplay = gameSurface.isInRelativeMouseMode
+                val inGameplay = gameSurface.syncTouchMode()
                 if (inGameplay != overlayState.inGameplay) {
                     val refreshed = if (inGameplay) {
                         withContext(Dispatchers.IO) {
@@ -375,7 +400,7 @@ internal class GameOverlayBinding(
                             forceUnicodeFont = hud?.forceUnicodeFont ?: current.forceUnicodeFont,
                         )
                     }
-                    if (inGameplay && !gameplayOnboardingDone) {
+                    if (inGameplay && !touchPassthrough && !gameplayOnboardingDone) {
                         showOnboardingStage(OnboardingStage.GAMEPLAY)
                     } else if (inGameplay) {
                         maybeShowBackTest()

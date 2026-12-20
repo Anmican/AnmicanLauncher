@@ -388,6 +388,12 @@ private fun InstanceSettingsPanel(
             options?.autoCheckVanillaUpdates, enabled,
             { enabled -> save(rescan = true) { it.copy(autoCheckVanillaUpdates = enabled) } },
         )
+        InstanceSwitch(
+            stringResource(R.string.touch_passthrough),
+            options?.touchPassthrough, enabled,
+            { enabled -> save { it.copy(touchPassthrough = enabled) } },
+        )
+        Text(stringResource(R.string.touch_passthrough_hint), style = MaterialTheme.typography.bodySmall)
         if (setting?.isFailure == true) {
             Text(
                 stringResource(R.string.cannot_read_instance_settings),
