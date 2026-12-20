@@ -99,11 +99,10 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         if (state.value.versionBusy) return
         if (formState.value.installTarget?.id == version.id) return
         installer.clearMessage()
-        formState.update {
+        updateLoaderForm {
             it.copy(
                 installTarget = version,
                 loaderBuild = null,
-                instanceName = version.id.orEmpty(),
                 formMessage = null,
                 formError = null,
             )
@@ -195,9 +194,7 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         val versions = manifest.versions.orEmpty()
         val previousGame = formState.value.installTarget?.id
         formState.update { current ->
-            val target = versions.firstOrNull { it.id == previousGame }
-                ?: versions.firstOrNull { it.type == "release" }
-                ?: versions.firstOrNull()
+            val target = VersionChannel.preferred(versions, previousGame)
             current.copy(
                 versions = versions,
                 installTarget = target,

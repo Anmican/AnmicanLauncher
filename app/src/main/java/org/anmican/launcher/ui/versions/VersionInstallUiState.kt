@@ -14,6 +14,19 @@ import org.anmican.launcher.version.loader.LoaderBuild
 import org.anmican.launcher.version.loader.ModLoaderProvider
 import org.anmican.launcher.version.metadata.VersionManifest
 
+internal enum class VersionChannel(val type: String) {
+    RELEASE("release"), SNAPSHOT("snapshot");
+
+    fun versionsIn(versions: List<VersionManifest.VersionSummary>) = versions.filter { it.type == type }
+
+    companion object {
+        fun preferred(versions: List<VersionManifest.VersionSummary>, previousId: String?) =
+            versions.firstOrNull { previousId != null && it.id == previousId }
+                ?: versions.firstOrNull { it.type == RELEASE.type }
+                ?: versions.firstOrNull { it.type == SNAPSHOT.type }
+    }
+}
+
 sealed interface LoaderCatalogue {
     data object Loading : LoaderCatalogue
     data class Available(val builds: List<LoaderBuild>) : LoaderCatalogue

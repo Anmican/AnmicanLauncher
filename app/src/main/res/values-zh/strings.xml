@@ -511,6 +511,11 @@
     <string name="version_lookup_log">版本查询日志</string>
     <string name="install_this_version">安装此版本</string>
     <string name="grant_file_access">授予文件访问权限</string>
+    <string name="install_releases">正式版</string>
+    <string name="install_snapshots">快照版</string>
+    <string name="install_loader">模组加载器</string>
+    <string name="install_summary">确认安装</string>
+    <string name="install_game_step">游戏版本</string>
     <string name="select_minecraft_version">选择 Minecraft 版本</string>
     <string name="loading_versions">正在读取 %1$s 版本</string>
     <string name="failed_to_load_versions">读取 %1$s 版本失败：%2$s</string>

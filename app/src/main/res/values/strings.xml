@@ -513,6 +513,11 @@
     <string name="version_lookup_log">Version lookup log</string>
     <string name="install_this_version">Install version</string>
     <string name="grant_file_access">Grant file access</string>
+    <string name="install_releases">Releases</string>
+    <string name="install_snapshots">Snapshots</string>
+    <string name="install_loader">Mod loader</string>
+    <string name="install_summary">Review</string>
+    <string name="install_game_step">Game version</string>
     <string name="select_minecraft_version">Select Minecraft version</string>
     <string name="loading_versions">Loading %1$s versions</string>
     <string name="failed_to_load_versions">Failed to load %1$s versions: %2$s</string>
