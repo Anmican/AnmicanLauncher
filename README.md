@@ -18,7 +18,7 @@ The launcher follows the device language and supports English and Simplified Chi
 
 On first setup, the launcher sets the default game language to `zh_cn` for Chinese system locales and `en_us` for all others. Changing the system or launcher language later leaves this setting and existing game options intact.
 
-See the [player guide](docs/player-guide.md) for more help. The detailed guides and module documentation are in Chinese.
+The [player guide](docs/EN/player-guide.md) covers setup, touch gestures, control layouts and troubleshooting.
 
 ## Requirements
 
@@ -47,7 +47,7 @@ The `-noJRE` and `-noNatives` suffixes indicate that the runtime or native libra
 
 **Uninstalling the launcher or clearing its data deletes the default instance folder**, including worlds and mods.
 
-Instances live in `/sdcard/Android/data/org.anmican.launcher/files/versions/`. Back up worlds outside app storage before clearing data or uninstalling. Previously configured external folders stay on disk and are no longer scanned. See [storage, backups and logs](docs/player-guide.md#4-存档位置备份与日志排查).
+Instances live in `/sdcard/Android/data/org.anmican.launcher/files/versions/`. Back up worlds outside app storage before clearing data or uninstalling. Previously configured external folders stay on disk and are no longer scanned. See [storage, backups and logs](docs/EN/player-guide.md#4-worlds-backups-and-logs).
 
 ## Known issues
 

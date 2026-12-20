@@ -10,7 +10,7 @@
 
 ## 快速上手（玩家向）
 
-如果你是第一次使用，建议直接看完整的 [玩家上手指南](docs/player-guide.md)。
+[玩家上手指南](docs/player-guide.md) 介绍了首次启动、触摸手势、控制布局和常见问题排查。
 
 1. **选包安装**：普通玩家直接下载 `Anmican.apk`（已内置 OpenJDK 25 与 LWJGL）；骁龙设备若系统驱动异常，换用 `Anmican-withTurnip.apk`。
 2. **安装版本**：在「版本库」安装 **MC 26.3 Snapshot 4 及以上版本**（支持原版 / Fabric / NeoForge，国内可在「设置 → 启动器设置」切 BMCLAPI）。
