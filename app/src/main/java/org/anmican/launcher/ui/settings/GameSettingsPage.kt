@@ -110,7 +110,6 @@ import org.anmican.launcher.settings.sidePadding
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.utils.DeviceMemory
 import org.anmican.launcher.utils.SidePadding
-import org.anmican.launcher.version.GameDirectory
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionRuleContext
@@ -162,16 +161,18 @@ private data class InstanceEditor(
 )
 
 @Composable
-internal fun InstanceSettingsPage(versionId: String) {
-    val app = LocalContext.current.applicationContext
-    val pages = remember(versionId) {
+internal fun InstanceSettingsPage(instance: GameInstance?) {
+    if (instance == null) {
+        SettingsUnavailable(null)
+        return
+    }
+    val versionId = instance.id
+    val pages = remember(instance) {
         flow {
-            val root = GameDirectory.resolve(app, Settings.data.first().version.gameDirectory)
-            val instance = root.manager().get(versionId)
             val version = runCatching { instance.requireVersion() }.getOrNull()
             val minJavaMajor = version?.javaVersion?.majorVersion ?: version?.let { 25 }
             val minecraftVersion = MinecraftVersion.parse(version?.minecraftVersion)
-            val local = InstanceSettings.get(instance.directory)
+            val local = instance.settings
             val settingsFlow = local.data.distinctUntilChanged()
             val defaults = Settings.data.map { it.game }.distinctUntilChanged()
             emitAll(combine(settingsFlow, defaults) { raw, global ->
@@ -186,7 +187,7 @@ internal fun InstanceSettingsPage(versionId: String) {
                 )
             })
         }.flowOn(Dispatchers.IO).map { Result.success(it) }.catch { error ->
-            if (error !is IllegalArgumentException && error !is IllegalStateException) throw error
+            if (error !is Exception || error is kotlinx.coroutines.CancellationException) throw error
             emit(Result.failure(error))
         }
     }

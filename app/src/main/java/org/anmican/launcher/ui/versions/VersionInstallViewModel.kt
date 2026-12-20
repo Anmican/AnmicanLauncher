@@ -30,14 +30,14 @@ import org.anmican.launcher.version.VersionInstallTaskState
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.instanceNameMessageRes
 import org.anmican.launcher.version.loader.LoaderBuild
-import org.anmican.launcher.version.loader.ModLoader
+import org.anmican.launcher.version.loader.ModLoaderProvider
 import org.anmican.launcher.version.metadata.VersionManifest
 
 /** Owns the version-installation form state and exposes combined install/lock state to the UI. */
 class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
     private val anmican = app as AnmicanApplication
     private val installer = anmican.versionInstaller
-    private val operations = anmican.instanceOperations
+    private val operations = anmican.instanceManager
     private val formState = MutableStateFlow(FormState())
     private var refreshJob: Job? = null
     private var loaderJob: Job? = null
@@ -111,7 +111,7 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         loadLoader(refresh = false)
     }
 
-    fun selectLoader(loader: ModLoader?) {
+    fun selectLoader(loader: ModLoaderProvider?) {
         if (state.value.versionBusy || formState.value.loader == loader) return
         updateLoaderForm { it.copy(loader = loader, loaderBuild = null) }
         loadLoader(refresh = false)
@@ -195,7 +195,9 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         val versions = manifest.versions.orEmpty()
         val previousGame = formState.value.installTarget?.id
         formState.update { current ->
-            val target = versions.firstOrNull { it.id == previousGame } ?: versions.firstOrNull()
+            val target = versions.firstOrNull { it.id == previousGame }
+                ?: versions.firstOrNull { it.type == "release" }
+                ?: versions.firstOrNull()
             current.copy(
                 versions = versions,
                 installTarget = target,
@@ -238,7 +240,7 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
     private data class FormState(
         val versions: List<VersionManifest.VersionSummary> = emptyList(),
         val installTarget: VersionManifest.VersionSummary? = null,
-        val loader: ModLoader? = null,
+        val loader: ModLoaderProvider? = null,
         val loaderCatalogue: LoaderCatalogue? = null,
         val loaderBuild: LoaderBuild? = null,
         val instanceName: String = "",

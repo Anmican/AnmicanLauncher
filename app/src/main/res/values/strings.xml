@@ -288,7 +288,7 @@
     <string name="missing_native_libraries_title">Missing compatible Android native libraries</string>
     <string name="repair_queued">Repair queued</string>
     <string name="installer_busy_try_again_later">Installer busy. Try again later.</string>
-    <string name="reopen_instance_management">Instance folder changed. Reopen instance management.</string>
+    <string name="reopen_instance_management">Instance changed. Reopen version management.</string>
     <string name="rename_while_busy">Finish or cancel installation or repair before renaming</string>
     <string name="delete_while_busy">Finish or cancel installation or repair before deleting</string>
     <string name="launch_while_busy">Finish or cancel installation or repair before launching</string>
@@ -303,7 +303,6 @@
     <string name="unknown_vulkan_driver">Unknown Vulkan driver</string>
     <string name="unknown_driver_warning">This driver is not on the known driver list. The launcher cannot guarantee its safety or stability. Verify its source. By continuing, you accept the risks and responsibility for any consequences.</string>
     <string name="accept_risk_and_import">Accept risk and import</string>
-    <string name="grant_launcher_file_access">Allow all files access for Anmican Launcher in system settings</string>
     <string name="loading_records">Loading records…</string>
     <string name="checking_progress">Checking…</string>
     <string name="import_in_progress">Importing</string>
@@ -364,7 +363,7 @@
     <string name="on">On</string>
     <string name="version_default">Version default</string>
     <string name="custom_jvm_arguments">Custom JVM arguments</string>
-    <string name="reset_all_version_settings">Reset all version settings</string>
+    <string name="reset_all_version_settings">Reset launch settings</string>
     <string name="launch_settings">Launch settings</string>
     <string name="show_keyboard_automatically_in_game">Show keyboard automatically in game</string>
     <string name="render_scale">Render scale</string>
@@ -433,16 +432,12 @@
     <string name="refresh_file_status">Refresh file status</string>
     <string name="external_app_storage_unavailable">External app storage unavailable</string>
     <string name="instance_folder">Instance folder</string>
-    <string name="instance_folder_hint">Instance folder (leave blank for app storage)</string>
     <string name="default_instance_path">Default: %1$s/versions</string>
-    <string name="instance_folder_warning">A custom folder holds instances directly. Switching folders does not move files. Libraries and assets stay in app storage. Uninstalling deletes saves in the default folder.</string>
-    <string name="custom_instance_folder">Custom instance folder</string>
-    <string name="allow_all_files_access">Allow all files access</string>
     <string name="quick_start_and_troubleshooting">Quick start and troubleshooting</string>
-    <string name="quick_start_accounts">1. Install Minecraft 26.3+ (vanilla, Fabric or NeoForge) under Versions. Add an offline or Microsoft account on Home. In China, try BMCLAPI under Launcher settings for faster downloads.</string>
+    <string name="quick_start_accounts">1. Install Minecraft 26.3 Snapshot 4+ (vanilla, Fabric or NeoForge) under Versions. Add an offline or Microsoft account on Home. In China, try BMCLAPI under Launcher settings for faster downloads.</string>
     <string name="quick_start_environment">2. Check and select a Java runtime and Vulkan driver before your first launch. If the system driver fails, try the Turnip APK or import a driver.</string>
     <string name="quick_start_touch">3. Adjust side padding in Global game settings if corners or camera cutouts obscure the game. Open Touch settings in game for sensitivity and gestures.</string>
-    <string name="quick_start_logs">4. Find logs/latest.log and crash-reports/ in the instance folder. Uninstalling deletes the default folder. Use a custom folder for important saves.</string>
+    <string name="quick_start_logs">4. Find logs/latest.log and crash-reports/ in the instance folder. Back up worlds outside app storage before clearing data or uninstalling.</string>
     <string name="tutorial_reset">Touch tutorial will appear on next launch</string>
     <string name="reset_touch_tutorial">Reset touch tutorial</string>
     <string name="fill_in_game_options">Fill in game options</string>
@@ -530,8 +525,6 @@
     <string name="loading_version_manifest">Loading version manifest</string>
     <string name="background_progress_hint">Task running in background. Check progress in the sidebar.</string>
     <string name="view_background_tasks">View background tasks</string>
-    <string name="app_storage_restricted">System file manager cannot open app storage directly: %1$s</string>
-    <string name="allow_all_files_access_first">Allow all files access first</string>
     <string name="version_folder_missing">Version folder missing</string>
     <string name="no_file_manager">No file manager can open this folder: %1$s</string>
     <string name="verifying_files">Verifying files %1$s / %2$s</string>
@@ -619,9 +612,6 @@
     <string name="average">average %1$s</string>
     <string name="invalid_sha1_for">Invalid SHA-1 for %1$s</string>
     <string name="game_directory_not_readable_or_writable">Game directory not readable or writable: %1$s</string>
-    <string name="custom_folder_permission_required">Custom instance folders require all files access</string>
-    <string name="instance_folder_path_must_be_absolute">Instance folder path must be absolute</string>
-    <string name="instance_folder_inside_app">Choose a separate instance folder outside app storage</string>
     <string name="loader_version_mismatch">Loader configuration does not match vanilla version</string>
     <string name="loader_file_name_mismatch">Loader configuration does not match filename</string>
     <string name="vanilla_client_override">Loader configuration cannot replace vanilla client</string>
@@ -675,8 +665,8 @@
     <string name="read_only_version_argument">VersionArgument only supports deserialization. Edit the original JsonObject.</string>
     <string name="invalid_maven_coordinates">Invalid Maven coordinates: %1$s</string>
     <string name="manifest_missing_version">Manifest missing version %1$s</string>
-    <string name="only_stable_releases_are_supported">Only stable releases are supported</string>
-    <string name="invalid_release_number">Invalid release number: %1$s</string>
+    <string name="invalid_version_type">Version type does not match the Minecraft version number</string>
+    <string name="invalid_version_number">Invalid Minecraft version number: %1$s</string>
     <string name="version_is_unsupported_minimum">Version %1$s is unsupported (minimum %2$s)</string>
     <string name="metadata_url_missing">Metadata URL missing</string>
     <string name="metadata_sha1_missing">Metadata SHA-1 missing</string>

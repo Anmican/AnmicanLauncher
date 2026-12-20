@@ -47,13 +47,13 @@ import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.settings.LandscapeImage
 import org.anmican.launcher.ui.home.formatResourceIssueSummary
 import org.anmican.launcher.ui.landscape.rememberLandscapeImage
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 internal fun GameRunningScreen(
     state: LauncherRunState,
-    instance: InstalledInstance?,
+    instance: GameInstance?,
     fallbackInstanceId: String?,
     instanceDataReady: Boolean,
     windowInsets: WindowInsets?,
@@ -105,12 +105,12 @@ internal fun GameRunningScreen(
     }
     GameCurtainContent(
         instanceId = resolvedId,
-        minecraftVersion = instance?.minecraftVersion,
+        minecraftVersion = instance?.minecraftVersion?.id,
         loaderName = instance?.loaderName,
-        loaderVersion = instance?.loaderVersion,
+        loaderLabel = instance?.loader?.label,
         hasVersion = instance != null,
         image = if (instance == null && !instanceDataReady) LandscapeImage.LoadingSettings
-            else rememberLandscapeImage(instance?.directory),
+            else rememberLandscapeImage(instance),
         windowInsets = windowInsets,
         status = progress ?: if (canTapToResume) stringResource(R.string.game_running_tap_to_return) else null,
         showProgress = progress != null,

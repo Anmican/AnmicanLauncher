@@ -32,7 +32,8 @@ import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.ui.versions.VersionInstallUiState
 import org.anmican.launcher.ui.versions.VersionRoute
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.instanceFixture
+import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.InstanceLock
 import org.anmican.launcher.version.VersionInstallTaskState
@@ -51,7 +52,7 @@ class LauncherUiStateTest : StringResourceTest() {
         settingsReady = true,
         installedVersionsReady = true,
         selectedInstanceId = "26.3",
-        versionDirectory = InstanceDirectorySnapshot(listOf(InstalledInstance("26.3", "26.3", java.nio.file.Path.of("26.3")))),
+        versionDirectory = InstanceDirectorySnapshot(listOf(instanceFixture("26.3"))),
         gameSidePaddingPx = 0,
     )
     private val readyJava = JreState(loaded = true, initializing = false, environment = "device",
@@ -70,7 +71,6 @@ class LauncherUiStateTest : StringResourceTest() {
 
     private fun gate(
         ui: LauncherUiState = readyState,
-        storageAccess: Boolean = true,
         instanceLocks: Map<String, InstanceLock> = emptyMap(),
         tasks: List<TaskSnapshot> = emptyList(),
         hasAccountCatalog: Boolean = true,
@@ -81,7 +81,6 @@ class LauncherUiStateTest : StringResourceTest() {
         natives: ComponentReadiness = RuntimeNativePackages.launchReadiness(false, emptyList(), null),
     ) = evaluateLaunchGate(
         ui = ui,
-        storageAccess = storageAccess,
         instanceLocks = instanceLocks,
         tasks = tasks,
         hasAccountCatalog = hasAccountCatalog,
@@ -332,7 +331,6 @@ class LauncherUiStateTest : StringResourceTest() {
         // Deleted manual pin routes its fix button directly to instance launch settings.
         val missingPinnedJreGate = evaluateLaunchGate(
             ui = readyState,
-            storageAccess = true,
             instanceLocks = emptyMap(),
             tasks = emptyList(),
             hasAccountCatalog = true,
@@ -392,15 +390,15 @@ class LauncherUiStateTest : StringResourceTest() {
     @Test fun savedSelectionRequiresLocallyInstalledVersion() {
         val state = LauncherUiState(settingsReady = true, selectedInstanceId = "26.3")
         assertNull(state.launchVersionId)
-        val installed = state.copy(versionDirectory = InstanceDirectorySnapshot(listOf(InstalledInstance("26.3", "26.3", java.nio.file.Path.of("26.3")))))
+        val installed = state.copy(versionDirectory = InstanceDirectorySnapshot(listOf(instanceFixture("26.3"))))
         assertEquals("26.3", installed.launchVersionId)
         assertNull(installed.copy(versionDirectory = InstanceDirectorySnapshot()).launchVersionId)
-        assertNull(installed.copy(versionDirectory = InstanceDirectorySnapshot(listOf(InstalledInstance("26.3", "26.3", java.nio.file.Path.of("26.3"), configurationError = "缺少版本 JSON")))).launchVersionId)
+        assertNull(installed.copy(versionDirectory = InstanceDirectorySnapshot(listOf(instanceFixture("26.3", false)))).launchVersionId)
     }
 
     @Test fun downloadSelectionNeverBecomesLaunchSelection() {
         val launcher = LauncherUiState(settingsReady = true, selectedInstanceId = "26.3",
-            versionDirectory = InstanceDirectorySnapshot(listOf(InstalledInstance("26.3", "26.3", java.nio.file.Path.of("26.3")))))
+            versionDirectory = InstanceDirectorySnapshot(listOf(instanceFixture("26.3"))))
         val downloads = VersionInstallUiState(settingsReady = true,
             installTarget = VersionManifest.VersionSummary(id = "26.4"))
         assertEquals("26.4", downloads.installTarget?.id)

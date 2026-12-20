@@ -91,8 +91,8 @@ class NeoForgeTest : StringResourceTest() {
         Files.writeString(directory.resolve("vanilla.json"), text)
         Files.write(directory.resolve(NeoForge.configFileName), NeoForge.resolveProfile("26.3", build, session))
         val instance = manager.get("NeoTest")
-        assertEquals(NeoForge, instance.modLoader)
-        assertEquals(build, instance.loaderVersion)
+        assertEquals(NeoForge, instance.loader?.provider)
+        assertEquals(build, instance.loader?.version)
         val files = instance.files().copy(clientPath = root.resolve("client.jar"))
         assertEquals(VersionJson.fromJsonObject(base).downloads!!.client!!.sha1, Sha1.ofFile(files.clientPath.toFile()))
         val plan = testPlan(ResolvedGameVersion.forInstance(instance, root))
@@ -160,7 +160,7 @@ class NeoForgeTest : StringResourceTest() {
               ]
             }
         """.trimIndent())
-        val instance = InstanceManager(root).create("NeoUnit")
+        val instance = InstanceManager(root).createEmpty("NeoUnit")
         instance.save(raw)
         val files = instance.files()
 

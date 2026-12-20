@@ -19,7 +19,6 @@ internal data class GameRequest(
     val components: RuntimeComponents,
     val gameSettings: GameSettingsData,
     val onlineSession: OnlineGameSession? = null,
-    val versionsRoot: String = "$gameRoot/versions",
     val customJvmArgs: List<String> = emptyList(),
     val sessionId: String = "",
     val curtain: GameCurtainAppearance? = null,
@@ -29,7 +28,7 @@ internal data class GameRequest(
 internal data class GameCurtainAppearance(
     val minecraftVersion: String?,
     val loaderName: String?,
-    val loaderVersion: String?,
+    val loaderLabel: String?,
     val imageId: String?,
     val darkTheme: Boolean,
 ) : Parcelable

@@ -9,7 +9,7 @@ Run Minecraft Java Edition on ARM64 Android devices with **native Vulkan**.
 ## Quick start
 
 1. Install `Anmican.apk`. It includes OpenJDK 25 and LWJGL. On a compatible Snapdragon device, try `Anmican-withTurnip.apk` if the system driver fails.
-2. Open **Versions** and install a stable **Minecraft 26.3 or later** release. Choose vanilla, Fabric or NeoForge. In China, you can switch to BMCLAPI under **Settings → Launcher settings**.
+2. Open **Versions** and install **Minecraft 26.3 Snapshot 4 or later**. Choose vanilla, Fabric or NeoForge. In China, you can switch to BMCLAPI under **Settings → Launcher settings**.
 3. Add an offline or Microsoft account on **Home**.
 4. Under **Settings → Native libraries**, import the bundled LWJGL package and select **Download JNA**. You can also import a compatible JNA ZIP.
 5. Follow the prompts on Home. Under **Settings**, check and select a **Java runtime** and a **Vulkan driver**, then launch the game.
@@ -25,7 +25,7 @@ See the [player guide](docs/player-guide.md) for more help. The detailed guides 
 | Component | Requirement | Notes |
 | --- | --- | --- |
 | Android | 11 or later | ARM64 (`arm64-v8a`) |
-| Minecraft Java Edition | Stable releases from 26.3 | Minecraft introduced Vulkan in 26.2 and switched from GLFW to SDL3 in 26.3, making Android integration easier. |
+| Minecraft Java Edition | From 26.3 Snapshot 4 | Minecraft introduced Vulkan in 26.2 and switched from GLFW to SDL3 in 26.3 Snapshot 4, making Android integration easier. |
 | Java | 25 | Required since Minecraft 26.1. |
 | Vulkan | Compatible GPU and driver | Check the system driver or a custom driver under **Settings → Vulkan drivers**. |
 
@@ -47,7 +47,7 @@ The `-noJRE` and `-noNatives` suffixes indicate that the runtime or native libra
 
 **Uninstalling the launcher or clearing its data deletes the default instance folder**, including worlds and mods.
 
-The default path is `/sdcard/Android/data/org.anmican.launcher/files/versions/`. To keep worlds outside app storage, grant all files access and set a custom folder under **Settings → About → Instance folder**. Changing folders does not move existing files. See [storage, backups and logs](docs/player-guide.md#4-存档位置备份与日志排查).
+Instances live in `/sdcard/Android/data/org.anmican.launcher/files/versions/`. Back up worlds outside app storage before clearing data or uninstalling. Previously configured external folders stay on disk and are no longer scanned. See [storage, backups and logs](docs/player-guide.md#4-存档位置备份与日志排查).
 
 ## Known issues
 

@@ -73,7 +73,7 @@ class GameActivity : SDLActivity() {
         }
         launchSessionId = request.sessionId
         startupTrace(launchSessionId, "GameActivity.onCreate")
-        session = GameSession(this, request.gameSettings, launchSessionId)
+        session = GameSession(this, request)
         session.installCrashHandler(request.onlineSession?.accessToken)
         request.curtain?.let { appearance ->
             val colors = if (appearance.darkTheme) DarkColorScheme else LightColorScheme

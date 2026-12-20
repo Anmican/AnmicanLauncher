@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.ui
 
+import org.anmican.launcher.settings.InstanceSettingsData
 import android.app.Application
 import android.net.Uri
 import android.util.Log
@@ -55,19 +56,16 @@ import org.anmican.launcher.settings.sidePadding
 import org.anmican.launcher.ui.landscape.LandscapeEditStatus
 import org.anmican.launcher.ui.settings.DriverRiskPrompt
 import org.anmican.launcher.ui.settings.SettingsRoute
-import org.anmican.launcher.ui.versions.VersionFolderOpener
+import org.anmican.launcher.settings.LandscapeImages
 import org.anmican.launcher.ui.versions.VersionRoute
 import org.anmican.launcher.utils.SidePadding
-import org.anmican.launcher.version.GameDirectory
-import org.anmican.launcher.version.InstalledInstance
-import org.anmican.launcher.version.InstanceDirectorySnapshot
+import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.instanceNameMessageRes
 import org.anmican.launcher.version.metadata.MinecraftVersion
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val mutableState = MutableStateFlow(LauncherUiState())
     private val defaultGameSidePadding = MutableStateFlow(0)
-    private val storageAccessState = MutableStateFlow(false)
     val state = mutableState.asStateFlow()
     private val anmican = app as AnmicanApplication
     private val gameRun = anmican.gameRun
@@ -79,11 +77,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         isGameActive = { gameRun.syncWithGameProcess().isGameActive },
     )
     private val scanRequests = MutableStateFlow(0L)
-    private val operations = anmican.instanceOperations
+    private val manager = anmican.instanceManager
     private val installer = anmican.versionInstaller
     private val jre = JreComponentManager.get(app)
     private val vulkan = VulkanComponentManager.get(app)
-    private val instances = LauncherInstances(app)
     private val mutableLandscapeEditStatus = MutableStateFlow(LandscapeEditStatus.Idle)
     internal val landscapeEditStatus = mutableLandscapeEditStatus.asStateFlow()
     private val launchPreparation = GameLaunchPreparation(anmican, jre, vulkan)
@@ -96,13 +93,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val curtainReady = MutableStateFlow<CurtainReady?>(null)
 
     private val instanceRequirements = MutableStateFlow<InstanceRequirementsState>(InstanceRequirementsState.None)
-
-    private val effectiveStorageAccess = combine(
-        storageAccessState,
-        Settings.data.map { it.version.gameDirectory.isNullOrBlank() }.distinctUntilChanged(),
-    ) { granted, useInternal -> granted || useInternal }
-        .onStart { emit(storageAccessState.value) }
-        .distinctUntilChanged()
 
     private val readinessInputs = combine(
         jre.state,
@@ -139,17 +129,15 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     internal val launchGate: StateFlow<LaunchGateState> = combine(
         state,
-        effectiveStorageAccess,
-        combine(operations.locks, tasks.tasks) { locks, taskList -> locks to taskList },
+        combine(manager.locks, tasks.tasks) { locks, taskList -> locks to taskList },
         combine(
             AccountManager.catalog.map<AccountCatalog, AccountCatalog?> { it }.onStart { emit(null) },
             AccountManager.operation,
         ) { catalog, op -> catalog to op },
         readinessInputs,
-    ) { ui, storage, (locks, taskList), (catalog, accountOp), readiness ->
+    ) { ui, (locks, taskList), (catalog, accountOp), readiness ->
         evaluateLaunchGate(
             ui = ui,
-            storageAccess = storage,
             instanceLocks = locks,
             tasks = taskList,
             hasAccountCatalog = catalog != null,
@@ -185,8 +173,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 ui.installedVersions.firstOrNull { it.id == ui.launchVersionId }
                     ?.takeIf { ui.instanceSelectionReady && !ui.scanningInstalled }
             }.distinctUntilChanged()
-            combine(selected, effectiveStorageAccess, operations.verificationRevision) { instance, storage, _ ->
-                instance.takeIf { storage }
+            combine(selected, manager.verificationRevision) { instance, _ ->
+                instance
             }.collect { instance ->
                 if (instance != null) prepareResources(instance)
             }
@@ -242,26 +230,23 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun observeInstanceRequirements() {
-        val directories = Settings.data.map { it.version.gameDirectory }.distinctUntilChanged()
-        val selectedIds = state.map { it.launchVersionId }.distinctUntilChanged()
-        combine(selectedIds, effectiveStorageAccess, directories, operations.revision) { id, storage, directory, _ ->
-            Triple(id, storage, directory)
-        }.collectLatest { (instanceId, storage, directory) ->
-            if (instanceId == null || !storage) {
+        state.map { ui -> ui.installedVersions.firstOrNull { it.id == ui.launchVersionId } }
+            .distinctUntilChanged().collectLatest { instance ->
+            if (instance == null) {
                 instanceRequirements.value = InstanceRequirementsState.None
                 return@collectLatest
             }
+            val instanceId = instance.id
             instanceRequirements.value = InstanceRequirementsState.Loading(instanceId)
             try {
                 val (base, localSettings) = withContext(Dispatchers.IO) {
-                    val instance = GameDirectory.resolve(getApplication(), directory).manager().get(instanceId)
                     val version = instance.requireVersion()
                     InstanceLaunchRequirements(
                         instanceId = instanceId,
                         minJavaMajor = version.javaVersion?.majorVersion ?: 25,
                         minecraftVersion = MinecraftVersion.parse(version.minecraftVersion),
-                        nativeRequirements = instance.nativeRequirements,
-                    ) to InstanceSettings.get(instance.directory)
+                        nativeRequirements = version.nativeRequirements,
+                    ) to instance.settings
                 }
                 localSettings.data.map { it.jreId to it.vulkanId }.distinctUntilChanged().collect { (jreId, vulkanId) ->
                     instanceRequirements.value = InstanceRequirementsState.Ready(
@@ -280,32 +265,25 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun observeInstalledVersions() {
-        val directories = Settings.data
-            .map { it.version.gameDirectory }.distinctUntilChanged()
-        combine(directories, operations.revision, scanRequests) { directory, _, _ ->
-            directory
-        }.collectLatest { directory ->
-            mutableState.update { it.copy(scanningInstalled = true) }
-            try {
-                val installed = instances.scan(directory)
-                mutableState.update {
-                    it.copy(
-                        scanningInstalled = false,
-                        installedVersionsReady = true,
-                        versionDirectory = installed
-                    )
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                manager.instances.collect { list ->
+                    if (list != null) mutableState.update {
+                        it.copy(installedVersionsReady = true, versionDirectory = manager.snapshot(list))
+                    }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                mutableState.update {
-                    it.copy(
-                        versionDirectory = InstanceDirectorySnapshot(),
-                        scanningInstalled = false,
-                        installedVersionsReady = true,
-                    )
+            }
+            combine(manager.revision, scanRequests) { _, _ -> Unit }.collect {
+                mutableState.update { it.copy(scanningInstalled = true) }
+                try {
+                    manager.refresh()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    fail(error)
+                } finally {
+                    mutableState.update { it.copy(scanningInstalled = false, installedVersionsReady = true) }
                 }
-                fail(error)
             }
         }
     }
@@ -324,10 +302,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         defaultGameSidePadding.value = value
     }
 
-    fun setStorageAccess(granted: Boolean) {
-        storageAccessState.value = granted
-    }
-
     fun repairVersion(id: String) {
         if (!canMutateLauncher) return
         val accepted = installer.repair(id)
@@ -339,33 +313,17 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal fun setAutoCheckVanillaUpdates(instance: InstalledInstance, enabled: Boolean) {
-        if (!canMutateLauncher || state.value.scanningInstalled) return
-        viewModelScope.launch {
-            try {
-                operations.withLock(instance.id, labelRes = R.string.instance_lock_settings) {
-                    instances.setAutoCheck(instance, enabled)
-                }
-                installer.requestUpdateScan()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                fail(error)
-            }
-        }
-    }
-
     internal fun clearLandscapeEditError() {
         mutableLandscapeEditStatus.compareAndSet(LandscapeEditStatus.Failed, LandscapeEditStatus.Idle)
     }
 
-    internal fun setLandscape(instance: InstalledInstance, uri: Uri?) {
+    internal fun setLandscape(instance: GameInstance, uri: Uri?) {
         if (!canMutateLauncher || mutableLandscapeEditStatus.value == LandscapeEditStatus.Saving) return
         mutableLandscapeEditStatus.value = LandscapeEditStatus.Saving
         viewModelScope.launch {
             try {
-                operations.withLock(instance.id, labelRes = R.string.landscape_edit) {
-                    instances.setLandscape(instance, uri)
+                withContext(Dispatchers.IO) {
+                    LandscapeImages.update(anmican, manager.requireCurrent(instance), uri)
                 }
                 mutableLandscapeEditStatus.value = LandscapeEditStatus.Idle
             } catch (cancelled: CancellationException) {
@@ -378,27 +336,18 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openVersionFolder(folder: java.nio.file.Path) {
-        try {
-            VersionFolderOpener.open(getApplication(), folder)
-        } catch (error: Exception) {
-            fail(error)
-        }
-    }
-
-    fun renameVersion(old: String, name: String, onRenamed: (String) -> Unit) {
+    fun renameVersion(instance: GameInstance, name: String, onRenamed: (String) -> Unit) {
+        val old = instance.id
         if (!canMutateLauncher) return
         if (old == name) return onRenamed(name)
-        if (operations.isBusy(old)) {
+        if (manager.isBusy(old)) {
             mutableState.update { it.copy(message = getApplication<Application>().getString(R.string.rename_while_busy)) }
             return
         }
         viewModelScope.launch {
             var renamed = false
             try {
-                operations.withLock(old, name, labelRes = R.string.instance_lock_renaming) {
-                    instances.rename(old, name)
-                }
+                manager.rename(instance, name)
                 renamed = true
                 replaceSelection(old, name)
             } catch (cancelled: CancellationException) {
@@ -408,22 +357,22 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 if (renamed) {
                     onRenamed(name)
-                    refreshInstalledVersions()
                 }
             }
         }
     }
 
-    fun deleteVersion(id: String, onDeleted: () -> Unit) {
+    fun deleteVersion(instance: GameInstance, onDeleted: () -> Unit) {
+        val id = instance.id
         if (!canMutateLauncher || state.value.scanningInstalled) return
-        if (operations.isBusy(id)) {
+        if (manager.isBusy(id)) {
             mutableState.update { it.copy(message = getApplication<Application>().getString(R.string.delete_while_busy)) }
             return
         }
         viewModelScope.launch {
             try {
-                operations.withLock(id, labelRes = R.string.instance_lock_deleting) {
-                    instances.delete(id)
+                manager.delete(instance) { image ->
+                    LandscapeImages.removeForDeletedInstance(anmican, instance.directory, image)
                 }
                 replaceSelection(id, null)
                 onDeleted()
@@ -431,8 +380,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 throw cancelled
             } catch (error: Exception) {
                 fail(error)
-            } finally {
-                refreshInstalledVersions()
             }
         }
     }
@@ -455,7 +402,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         mutableState.update { it.copy(runState = gameRun.state.value) }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                operations.withLock(versionId, labelRes = R.string.instance_lock_preparing, forLaunch = true) {
+                manager.withLock(versionId, labelRes = R.string.instance_lock_preparing, forLaunch = true) {
                     val resources = checkNotNull(prepareResources(instance))
                     val session = AccountManager.sessions.prepare(account)
                     var online = coroutineScope {
@@ -503,8 +450,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         job.start()
     }
 
-    private fun prepareResources(instance: InstalledInstance) =
-        operations.verifyResources(instance, anmican.backgroundScope) { launchPreparation.verifyResources(instance) }
+    private fun prepareResources(instance: GameInstance) =
+        manager.verifyResources(instance, anmican.backgroundScope) { launchPreparation.verifyResources(instance) }
 
     internal fun reportCurtainReady(sessionId: String, owner: MainActivity, appearance: GameCurtainAppearance) {
         if (mutableLaunchPresentation.value?.sessionId == sessionId &&
@@ -555,8 +502,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
 internal data class LaunchPresentation(
     val sessionId: String,
-    val instance: InstalledInstance,
-    val swipeVersions: List<InstalledInstance>,
+    val instance: GameInstance,
+    val swipeVersions: List<GameInstance>,
 )
 
 private data class ReadinessInputs(

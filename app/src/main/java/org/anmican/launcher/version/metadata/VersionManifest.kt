@@ -50,20 +50,17 @@ data class VersionManifest(
 
 /** Single policy for the catalogue, installation and local launch checks. */
 object SupportedVersions {
-    const val MIN_YEAR = 26
-    const val MIN_MINOR = 3
-    const val RANGE = "26.3+"
+    val minimum = MinecraftVersion(26, 3, stage = MinecraftVersion.Stage.SNAPSHOT, number = 4)
 
-    enum class Rejection { NOT_RELEASE, INVALID_VERSION_ID, BELOW_MINIMUM }
+    enum class Rejection { INVALID_TYPE, INVALID_VERSION_ID, BELOW_MINIMUM }
+
+    fun isSupported(version: MinecraftVersion): Boolean = version >= minimum
 
     fun rejection(id: String?, type: String?): Rejection? {
-        if (type != "release") return Rejection.NOT_RELEASE
-        val parts = id?.split('.') ?: return Rejection.INVALID_VERSION_ID
-        if (parts.size < 2 || parts.any { it.isEmpty() || it.any { c -> c !in '0'..'9' } })
-            return Rejection.INVALID_VERSION_ID
-        val numbers = parts.map { it.toIntOrNull() ?: return Rejection.INVALID_VERSION_ID }
-        return if (numbers[0] < MIN_YEAR || numbers[0] == MIN_YEAR && numbers[1] < MIN_MINOR)
-            Rejection.BELOW_MINIMUM else null
+        val version = MinecraftVersion.parse(id) ?: return Rejection.INVALID_VERSION_ID
+        val expectedType = if (version.stage == MinecraftVersion.Stage.RELEASE) "release" else "snapshot"
+        if (type != expectedType) return Rejection.INVALID_TYPE
+        return if (isSupported(version)) null else Rejection.BELOW_MINIMUM
     }
 
     fun isSupported(version: VersionManifest.VersionSummary) =
@@ -78,9 +75,9 @@ object SupportedVersions {
     fun unsupportedReason(version: VersionJson) = reason(version.minecraftVersion, version.type)
     private fun reason(id: String?, type: String?): String? = when (rejection(id, type)) {
         null -> null
-        Rejection.NOT_RELEASE -> appString(R.string.only_stable_releases_are_supported)
-        Rejection.INVALID_VERSION_ID -> appString(R.string.invalid_release_number, id ?: "?")
-        Rejection.BELOW_MINIMUM -> appString(R.string.version_is_unsupported_minimum, id, RANGE)
+        Rejection.INVALID_TYPE -> appString(R.string.invalid_version_type)
+        Rejection.INVALID_VERSION_ID -> appString(R.string.invalid_version_number, id ?: "?")
+        Rejection.BELOW_MINIMUM -> appString(R.string.version_is_unsupported_minimum, id, minimum.id)
     }
 
     fun filter(versions: List<VersionManifest.VersionSummary>) = versions.filter(::isSupported)

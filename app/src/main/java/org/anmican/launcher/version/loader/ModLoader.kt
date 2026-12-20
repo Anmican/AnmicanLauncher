@@ -18,23 +18,25 @@ import org.anmican.launcher.version.metadata.VersionJson
 @Serializable
 data class LoaderBuild(val version: String, val stable: Boolean)
 
-/** File resolution still consumes the full document, including loader-specific extensions. */
-data class LoaderProfile(
-    val fileMetadata: JsonObject,
-    val vanilla: VersionJson,
-    val mainClass: String?,
-    val arguments: VersionJson.Arguments?,
-)
+/** Loader selected by one instance. Providers remain stateless across instances. */
+data class ModLoader(val provider: ModLoaderProvider, val version: String?) {
+    val id get() = provider.id
+    val displayName get() = provider.displayName
+    val label get() = provider.displayText(version)
+}
 
 /** Each loader resolves its own profile and prepares loader-specific files. */
-interface ModLoader {
+interface ModLoaderProvider {
     val id: String
     val configFileName: String get() = "$id.json"
     val displayName: String
+    fun displayText(version: String?): String =
+        if (version.isNullOrBlank()) displayName else "$displayName $version"
+
     fun matches(version: VersionJson): Boolean
     fun version(version: VersionJson): String?
 
-    fun parseProfile(vanilla: JsonObject, bytes: ByteArray): LoaderProfile {
+    fun parseProfile(vanilla: JsonObject, bytes: ByteArray): JsonObject {
         val profile = VersionJson.parseRaw(bytes.decodeToString(throwOnInvalidSequence = true))
         val base = VersionJson.fromJsonObject(vanilla)
         val overlay = VersionJson.fromJsonObject(profile)
@@ -46,7 +48,7 @@ interface ModLoader {
         require((merged["downloads"] as? JsonObject)?.get("client") == vanillaClient) {
             appString(R.string.vanilla_client_override)
         }
-        return LoaderProfile(merged, base, overlay.mainClass, overlay.arguments)
+        return merged
     }
 
     suspend fun builds(
@@ -68,6 +70,6 @@ interface ModLoader {
 }
 
 object ModLoaders {
-    val adapters: List<ModLoader> = listOf(Fabric, NeoForge)
-    fun detect(version: VersionJson): ModLoader? = adapters.firstOrNull { it.matches(version) }
+    val adapters: List<ModLoaderProvider> = listOf(Fabric, NeoForge)
+    fun detect(version: VersionJson): ModLoaderProvider? = adapters.firstOrNull { it.matches(version) }
 }

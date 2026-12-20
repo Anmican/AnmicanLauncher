@@ -47,7 +47,7 @@ class FabricLoaderTest : StringResourceTest() {
         assertEquals(base["arguments"]!!.jsonObject["hooks"], arguments["hooks"])
         assertEquals(profile["libraries"]!!.jsonArray.first().jsonObject["sha512"],
             merged["libraries"]!!.jsonArray.first().jsonObject["sha512"])
-        val instance = InstanceManager(temporary.root.toPath()).create("我的 Fabric")
+        val instance = InstanceManager(temporary.root.toPath()).createEmpty("我的 Fabric")
         instance.save(merged.toString())
         val version = instance.requireVersion()
         assertEquals("26.3", version.minecraftVersion)
@@ -67,7 +67,7 @@ class FabricLoaderTest : StringResourceTest() {
         assertTrue(launch.classpath.last().endsWith("我的 Fabric.jar"))
         assertEquals(instance.directory.toString(), launch.workingDir)
         assertFalse(Files.exists(instance.directory.resolve(".anmican-fabric")))
-        InstanceManager(instance.root).rename(instance.instanceId, "改名")
+        InstanceManager(instance.root).renameFixture(instance.id, "改名")
         assertEquals(merged, json(Files.readString(InstanceManager(instance.root).get("改名").jsonPath)))
     }
 
@@ -90,7 +90,7 @@ class FabricLoaderTest : StringResourceTest() {
 
     @Test fun `conflicting loader files and wrong inheritance are rejected`() {
         val manager = InstanceManager(temporary.root.toPath())
-        val directory = manager.create("分离配置").directory
+        val directory = manager.createEmpty("分离配置").directory
         Files.writeString(directory.resolve("vanilla.json"), base())
         val fabric = directory.resolve(Fabric.configFileName)
         Files.writeString(fabric, profile().replace("26.3", "26.4"))
@@ -145,18 +145,14 @@ class FabricLoaderTest : StringResourceTest() {
                 .body(bytes.toResponseBody()).build()
         }.build()
         val root = temporary.newFolder("files").toPath()
-        val custom = temporary.newFolder("instances").toPath()
-        val layout = GameDirectory.layout(root, custom.toString())
-        val instances = layout.manager()
+        val instances = InstanceManager(root)
         val installer = InstanceInstaller(instances, VersionSettingsData())
-        assertEquals(root.resolve("versions"), GameDirectory.layout(root, null).versions)
-        assertFails { GameDirectory.layout(root, root.resolve("libraries").toString()) }
         fun operation() = DownloadSession(cacheDir = root.resolve("cache"),
             engine = DownloadEngine(client, attempts = 1))
         val summary = VersionManifest.VersionSummary("26.3", "release", "https://test.invalid/version.json",
             sha1 = Sha1.hex(base().toByteArray()))
         assertFails { installer.install(summary, "无效配置", Fabric, "0.0.0", operation()) }
-        assertFalse(Files.exists(instances.get("无效配置").jsonPath))
+        assertFalse(Files.exists(instances.instanceDir("无效配置")))
         assertFalse(instances.scan().isNameOccupied("无效配置"))
         assertTrue(installer.install(summary, "模组世界", Fabric, "0.20.1", operation()).ok)
         val instance = instances.get("模组世界")
@@ -167,18 +163,18 @@ class FabricLoaderTest : StringResourceTest() {
         assertEquals(summary.sha1, instance.vanillaSha1())
         assertEquals("client.jar", instance.clientPath.fileName.toString())
         assertEquals(profile(), Files.readString(instance.directory.resolve(Fabric.configFileName)))
-        assertEquals(VersionJsonMerge.merge(json(base()), json(profile())), instance.rawJson)
+        assertEquals(VersionJsonMerge.merge(json(base()), json(profile())), instance.readVersionJson())
         val splitPlan = testPlan(ResolvedGameVersion.forInstance(instance, temporary.root.toPath()))
         assertEquals(1, splitPlan.gameArgs.count { it == "--fabric" })
         assertTrue(splitPlan.gameArgs.indexOf("--fabric") < splitPlan.gameArgs.indexOf("--gameDir"))
         assertEquals(1, splitPlan.jvmArgs.count { it.contains("FabricMcEmu") })
-        assertNotNull(instances.installation(instance.instanceId))
-        assertEquals(custom.resolve(instance.instanceId), instance.directory)
-        assertTrue(VersionFileResolver.classpath(instance.files()).contains(instance.clientPath.toString()))
+        assertNotNull(instances.installation(instance.id))
+        assertEquals(root.resolve("versions").resolve(instance.id), instance.directory)
+        assertTrue(VersionFileResolver.classpath(instance.files()).contains(root.resolve(instance.clientPath).toString()))
         VersionResources.verify(instance.files())
         requests.clear()
         offline = true
-        val reused = installer.repair(instance.instanceId, operation())
+        val reused = installer.repair(instance.id, operation())
         assertTrue(reused.ok)
         assertEquals(0, reused.clientAndLibs.downloadedCount)
         assertTrue(requests.isEmpty())
@@ -190,8 +186,8 @@ class FabricLoaderTest : StringResourceTest() {
         Files.write(root.resolve(instance.clientPath), "bad".toByteArray())
         val objectPath = root.resolve("assets/objects/${assetHash.take(2)}/$assetHash")
         Files.delete(objectPath)
-        assertNotNull(instances.installation(instance.instanceId))
-        val result = installer.repair(instance.instanceId, operation())
+        assertNotNull(instances.installation(instance.id))
+        val result = installer.repair(instance.id, operation())
         assertTrue(result.ok)
         assertEquals(1, result.clientAndLibs.downloadedCount)
         assertContentEquals(jar, Files.readAllBytes(root.resolve(instance.clientPath)))
@@ -202,24 +198,24 @@ class FabricLoaderTest : StringResourceTest() {
         val vanilla = instances.get("已有原版")
         requests.clear()
         assertTrue(installer.installLoader(vanilla, Fabric, "0.20.1", operation()).ok)
-        assertEquals(Fabric, instances.get(vanilla.instanceId).modLoader)
+        assertEquals(Fabric, instances.get(vanilla.id).loader?.provider)
         assertTrue(installer.installLoader(instance, Fabric, "0.20.2", operation()).ok)
-        val upgraded = instances.get(instance.instanceId)
+        val upgraded = instances.get(instance.id)
         val overlayPath = upgraded.directory.resolve(Fabric.configFileName)
         val overlay = Files.readAllBytes(overlayPath)
-        assertEquals(VersionJsonMerge.merge(json(base()), json(profile().replace("0.20.1", "0.20.2"))), upgraded.rawJson)
-        assertEquals(2, upgraded.versionJson?.libraries?.size)
-        assertEquals("0.20.2", upgraded.loaderVersion)
+        assertEquals(VersionJsonMerge.merge(json(base()), json(profile().replace("0.20.1", "0.20.2"))), upgraded.readVersionJson())
+        assertEquals(2, upgraded.requireVersion().libraries?.size)
+        assertEquals("0.20.2", upgraded.loader?.version)
         assertEquals(saved, Files.readString(upgraded.jsonPath))
         assertFailsWith<IllegalArgumentException> {
             installer.installLoader(upgraded, org.anmican.launcher.version.loader.NeoForge, "ignored", operation())
         }
         assertTrue(requests.none { it.endsWith("version.json") })
 
-        val legacy = instances.create("单文件").also { it.save(base()) }
+        val legacy = instances.createEmpty("单文件").also { it.save(base()) }
         Files.write(legacy.directory.resolve("client.jar"), jar)
         assertEquals("client.jar", legacy.clientPath.fileName.toString())
-        assertTrue(installer.repair(legacy.instanceId, operation()).ok)
+        assertTrue(installer.repair(legacy.id, operation()).ok)
 
         remote = base().replace("client.jar", "updated.jar").replaceFirst(digest, Sha1.hex(newJar))
             .replace("\n", "\r\n").encodeToByteArray()
@@ -227,7 +223,7 @@ class FabricLoaderTest : StringResourceTest() {
         val manifest = VersionManifest(versions = listOf(latest))
         val updates = instances.findVanillaUpdates(manifest)
         assertEquals(setOf("已有原版", "模组世界"), updates.map { it.instanceId }.toSet())
-        val update = updates.single { it.instanceId == instance.instanceId }
+        val update = updates.single { it.instanceId == instance.id }
         val instanceSettings = org.anmican.launcher.settings.InstanceSettings.prepareSettingsFile(instance.directory)
         assertFalse(Files.exists(instanceSettings))
         Files.writeString(instanceSettings, """{"autoCheckVanillaUpdates":false}""")
@@ -241,57 +237,57 @@ class FabricLoaderTest : StringResourceTest() {
         assertEquals("""{"autoCheckVanillaUpdates":false}""", Files.readString(instanceSettings))
         assertContentEquals(overlay, Files.readAllBytes(overlayPath))
         failClient = false
-        val repaired = installer.repair(instance.instanceId, operation())
+        val repaired = installer.repair(instance.id, operation())
         assertTrue(repaired.ok, repaired.toString())
         assertContentEquals(newJar, Files.readAllBytes(root.resolve(upgraded.clientPath)))
         assertEquals(listOf("已有原版"), instances.findVanillaUpdates(manifest).map { it.instanceId })
 
-        instances.rename(instance.instanceId, "vanilla")
+        instances.renameFixture(instance.id, "vanilla")
         val renamed = instances.get("vanilla")
         assertEquals(latest.sha1, renamed.vanillaSha1())
         assertEquals("client.jar", renamed.clientPath.fileName.toString())
         assertContentEquals(overlay, Files.readAllBytes(renamed.directory.resolve(Fabric.configFileName)))
-        instances.rename("vanilla", "新名称")
+        instances.renameFixture("vanilla", "新名称")
         val finalInstance = instances.get("新名称")
         assertEquals(latest.sha1, finalInstance.vanillaSha1())
-        assertEquals("0.20.2", finalInstance.loaderVersion)
+        assertEquals("0.20.2", finalInstance.loader?.version)
 
         Files.move(legacy.directory.resolve("client.jar"), legacy.directory.resolve("单文件.jar"))
-        instances.rename(legacy.instanceId, "vanilla")
+        instances.renameFixture(legacy.id, "vanilla")
         val renamedLegacy = instances.get("vanilla")
         assertNull(renamedLegacy.vanillaSha1())
         assertEquals("vanilla.jar", renamedLegacy.clientPath.fileName.toString())
-        assertTrue(installer.repair(renamedLegacy.instanceId, operation()).ok)
-        instances.rename("vanilla", "旧版原版")
+        assertTrue(installer.repair(renamedLegacy.id, operation()).ok)
+        instances.renameFixture("vanilla", "旧版原版")
 
         assertTrue(installer.install(latest, "vanilla", Fabric, "0.20.2", operation()).ok)
         val newVanilla = instances.get("vanilla")
         assertEquals(latest.sha1, newVanilla.vanillaSha1())
         assertEquals("client.jar", newVanilla.clientPath.fileName.toString())
-        assertEquals(Fabric, newVanilla.modLoader)
+        assertEquals(Fabric, newVanilla.loader?.provider)
         assertFalse(Files.exists(newVanilla.directory.resolve(".split-metadata")))
     }
 
     @Test fun `malformed metadata cannot overwrite a saved instance`() {
-        val instance = InstanceManager(temporary.root.toPath()).create("保留")
+        val instance = InstanceManager(temporary.root.toPath()).createEmpty("保留")
         instance.save(base())
         assertFails { instance.save("{") }
         assertFails { instance.save("{}") }
         assertEquals(base(), Files.readString(instance.jsonPath))
-        assertEquals("26.3", instance.versionJson?.id)
+        assertEquals("26.3", instance.requireVersion().id)
     }
 
     @Test fun `instance keeps its resolved root and identity independently of metadata`() {
         val firstRoot = temporary.newFolder("first").toPath()
         val secondRoot = temporary.newFolder("second").toPath()
-        val first = InstanceManager(firstRoot).create("相同名称")
+        val first = InstanceManager(firstRoot).createEmpty("相同名称")
         first.save(base())
-        val second = InstanceManager(secondRoot).create("相同名称")
+        val second = InstanceManager(secondRoot).createEmpty("相同名称")
         second.save(VersionJsonMerge.merge(json(base()), json(profile())).toString())
         assertEquals(firstRoot.resolve("versions/相同名称"), first.directory)
-        assertEquals("26.3", first.versionJson!!.id)
-        assertEquals("fabric-loader-0.20.1-26.3", second.versionJson!!.id)
-        assertEquals(first.instanceId, second.instanceId)
+        assertEquals("26.3", first.requireVersion().id)
+        assertEquals("fabric-loader-0.20.1-26.3", second.requireVersion().id)
+        assertEquals(first.id, second.id)
         assertNotEquals(first.directory, second.directory)
         assertTrue(InstanceManager(firstRoot).scan().versions.single().launchable)
         assertNull(InstanceManager(firstRoot).scan().versions.single().configurationError)

@@ -9,10 +9,10 @@ Kotlin 源码位于 `src/main/java/org/anmican/launcher/`，可按下面的入�
 | 流程 | 入口 | 继续追踪 |
 | --- | --- | --- |
 | 页面切换与状态 | [MainActivity](src/main/java/org/anmican/launcher/ui/MainActivity.kt#L49) | [LauncherApp](src/main/java/org/anmican/launcher/ui/LauncherApp.kt#L43)、[LauncherViewModel](src/main/java/org/anmican/launcher/ui/LauncherViewModel.kt#L31) |
-| 本地版本管理 | [VersionsPage](src/main/java/org/anmican/launcher/ui/versions/VersionsPage.kt#L57) | [实例扫描与完整性检查](src/main/java/org/anmican/launcher/version/VersionInstance.kt) |
+| 本地版本管理 | [VersionsPage](src/main/java/org/anmican/launcher/ui/versions/VersionsPage.kt#L57) | [实例扫描与完整性检查](src/main/java/org/anmican/launcher/version/GameInstance.kt) |
 | 安装与修复 | [VersionInstallRepository](src/main/java/org/anmican/launcher/install/VersionInstallRepository.kt#L91) | [VersionResources.prepare](src/main/java/org/anmican/launcher/version/VersionResources.kt) → [DownloadEngine](src/main/java/org/anmican/launcher/download/DownloadEngine.kt) → [FileTransfer](src/main/java/org/anmican/launcher/download/FileTransfer.kt) |
 | 游戏启动 | [LauncherViewModel.launchGame](src/main/java/org/anmican/launcher/ui/LauncherViewModel.kt) | [GameLaunchPreparation](src/main/java/org/anmican/launcher/game/launch/GameLaunchPreparation.kt) → [GameActivity.start](src/main/java/org/anmican/launcher/game/GameActivity.kt) → [GameSession](src/main/java/org/anmican/launcher/game/GameSession.kt) |
-| 路径与配置 | [GameDirectory](src/main/java/org/anmican/launcher/version/GameDirectory.kt) | [Settings](src/main/java/org/anmican/launcher/Settings.kt#L73) |
+| 路径与配置 | [InstanceManager](src/main/java/org/anmican/launcher/version/InstanceManager.kt) | [Settings](src/main/java/org/anmican/launcher/Settings.kt#L73) |
 | 组件导入与检测 | [JreComponentManager](src/main/java/org/anmican/launcher/components/jre/JreComponentManager.kt) / [VulkanComponentManager](src/main/java/org/anmican/launcher/components/vulkan/VulkanComponentManager.kt) | [组件管理页](src/main/java/org/anmican/launcher/ui/settings/ComponentManagementLayout.kt)、[独立检测服务](src/main/java/org/anmican/launcher/components/common/probe/ComponentProbeService.kt) |
 
 ## 界面与任务状态
@@ -28,7 +28,7 @@ Microsoft 登录使用授权码和 PKCE。Entra 应用注册的「身份验证�
 安装版本子页面负责在线清单、下载源设置入口、待安装版本、名称和任务进度，保留独立 VersionInstallViewModel 与 VersionInstallUiState。
 每个本地版本提供“管理”入口，管理页显示 Minecraft 版本和目录，可改名、修复并一键打开版本文件夹。
 打开目录使用系统文件管理器支持的目录 document URI；没有支持的处理程序时显示错误与完整路径。
-[VersionFolderOpener](src/main/java/org/anmican/launcher/ui/versions/VersionFolderOpener.kt) 负责打开实例目录。
+
 
 ### JRE 与 Vulkan 管理
 
@@ -52,7 +52,7 @@ VersionInstallRepository 独立持有任务和协程；管理页通过模块命�
 
 进入启动 / 版本页和返回前台时重新扫描游戏目录，不依赖在线清单。
 启动器设置仅保存选中的本地实例 ID，版本列表从磁盘扫描。
-扫描通过本地版本 JSON 判定安装状态，元数据有效且基于当前支持的 Minecraft 正式版的实例可选。
+扫描通过本地版本 JSON 判定安装状态，元数据有效且基于当前支持的 Minecraft 版本的实例可选。
 启动准备与安装、修复共用文件校验和补全流程，校验补全失败时不启动 JVM。
 组件管理和默认游戏语言位于设置页。
 系统栏默认隐藏，边缘滑动可临时显示；内容避让刘海和软键盘。
@@ -97,35 +97,20 @@ VersionInstallRepository 独立持有任务和协程；管理页通过模块命�
 
 ### 存储职责
 
-`version/GameDirectory` 仅负责共享游戏根目录、访问检查与目录准备；路径查询不创建目录。日志由安装和启动流程记录，授权页面跳转与打开文件夹由 `ui` 包负责。配置文件名、诊断记录版本、导入驱动目录与原生库布局由各自模块维护。应用初始化 `JreStorage` 的根目录，游戏启动时复用同一个 `JreImage` 配置链接器并启动 JVM。
+启动器进程通过 Application 持有一个 InstanceManager。游戏进程只打开启动请求指定的实例。两者共用应用专属外部存储根目录。卸载或清除应用数据前需要备份存档。
 
-### 授权与目录布局
-
-共享目录访问使用 `MANAGE_EXTERNAL_STORAGE`，检查入口见
-[GameDirectory.prepare](src/main/java/org/anmican/launcher/version/GameDirectory.kt)。
-主页提示和设置页均提供“授予权限”入口，跳转系统的应用专属所有文件访问设置；
-返回时重新检查授权。未授权时，安装 / 启动按钮引导授权，不访问共享游戏目录。
-安装和游戏进程准备阶段还会重新检查权限与共享存储的可写状态。
-
-[GameDirectory.resolve](src/main/java/org/anmican/launcher/version/GameDirectory.kt) 解析游戏根目录，启动请求将校验时使用的目录传给游戏进程。版本安装和启动模块负责解析根目录下的布局：
-
-- `versions/<版本名称>/<版本名称>.json` 与同名 JAR 保存版本元数据和客户端。
+- `versions/<版本名称>/` 下的 `vanilla.json` 和 `client.jar` 保存原版配置与客户端。加载器配置单独存放。
+- `.anmican/settings.json` 位于各实例目录下，由多进程 DataStore 管理。
 - `versions/<版本名称>/` 同时作为该版本的游戏目录与 JVM 工作目录；存档、options.txt、
   mods、config、资源包等彼此隔离。默认语言在该目录中初始化。
 - `libraries/`、`assets/` 在根目录共享，避免重复下载。
 
 ### 实例隔离与改名
 
-版本名称与 Minecraft 版本号分别处理；同一游戏版本可以用不同名称安装为原版或 Fabric 实例。
-JSON 的 `id` 是元数据配置标识，不用于定位实例；Fabric 合并后保留 profile 的 `id` 和 `inheritsFrom`。Minecraft 版本从 `inheritsFrom`（原版从 `id`）读取，客户端与配置按实例名称落盘。
-[VersionManager](src/main/java/org/anmican/launcher/version/VersionManager.kt) 接收操作入口解析好的游戏根目录，对外按 `instanceId` 获取实例。实例持有固定目录与 `versionJson`；JSON 模型不接收实例 ID。`gameDirectory` 未配置时沿用 `Anmican/.minecraft`。
-隔离沿用 PCL 的目录关系：`--gameDir` 与 JVM 工作目录均指向实例目录，
-`--version` 使用实例名称，classpath 使用实例的同名 JAR，依赖库与资源使用共享根目录的绝对路径。
-启动准备通过 [ResolvedGameVersion.forInstance](src/main/java/org/anmican/launcher/game/launch/ResolvedGameVersion.kt)
-统一生成这些路径；无法切入实例工作目录时停止启动。
-[改名操作](src/main/java/org/anmican/launcher/ui/LauncherViewModel.kt#L165) 同步移动版本目录与
-同名 JSON / JAR / 未完成 JAR，并更新启动选择，保留存档与配置。
-Fabric 随所选游戏版本查询官方 Meta。安装用原始 `JsonObject` 合并 profile 与原版 JSON：对象递归合并，所有数组按 Fabric 在前、原版在后直接拼接，其他值由 Fabric 覆盖；不去重，不移除 `inheritsFrom`，不添加版本标记。完整结果原子保存到实例的同名 JSON，不丢弃未建模字段。
+目录名是实例 ID，与 Minecraft 版本号分开。刷新时按 ID 排序，配置不完整的实例仍可查看和删除。
+创建期间的目录在初始化成功后才加入列表，失败时回滚。改名和删除前检查实例对象是否仍是当前对象，关闭设置并等待正在提交的更新完成。改名后返回新实例，旧引用失效。
+
+读取时优先验证 `vanilla.json`，缺失时才读取旧格式的同名 JSON。Fabric 与 NeoForge 配置不能同时存在。加载器配置和原版配置在内存中合并，保留未建模字段，加载器参数优先，库依赖沿用坐标去重规则。
 库条目保留原有格式；读取时兼容 Mojang `downloads.artifact` 与 Fabric Maven 坐标/仓库地址。缺失的 SHA-1 在准备阶段获取并缓存为共享库旁的 `.jar.sha1`，后续可离线校验。是否为 Fabric 实例由 `mainClass` 判断；Loader 版本从依赖坐标读取。不读取或迁移旧 `.anmican-fabric` 文件。
 Fabric Loader、ASM、Mixin 位于共享 `libraries/`；模组和 Fabric API 放在实例独立的 `mods/`。
 JRE、驱动和启动器配置仍保存在内部存储。需落盘的 JNI 库位于应用缓存
@@ -143,21 +128,14 @@ JRE、驱动和启动器配置仍保存在内部存储。需落盘的 JNI 库位
 
 ### 元数据与文件计划
 
-- [VersionManager](src/main/java/org/anmican/launcher/version/VersionManager.kt) 按实例 ID 定位目录，负责创建、扫描、改名、删除及新版本安装入口。
-- [VersionInstance](src/main/java/org/anmican/launcher/version/VersionInstance.kt) 持有实例 ID、固定目录和版本 JSON，负责必要的元数据读取和保存，不组织下载任务。
+- [InstanceManager](src/main/java/org/anmican/launcher/version/InstanceManager.kt) 按实例 ID 定位目录，负责创建、扫描、改名、删除及新版本安装入口。
+- [GameInstance](src/main/java/org/anmican/launcher/version/GameInstance.kt) 持有实例 ID、固定目录、设置、游戏版本和加载器信息，负责必要的元数据读取和保存，不组织下载任务。
 - 安装和修复由 [VersionResources](src/main/java/org/anmican/launcher/version/files/VersionResources.kt) 准备资源。启动时由 [GameLaunchPreparation](src/main/java/org/anmican/launcher/game/launch/GameLaunchPreparation.kt) 合并原版和模组加载器的文件校验问题。
 - 资源索引按版本 JSON 的 `assetIndex.sha1` 保存为 `assets/indexes/<sha1>.json`，启动时将同一个哈希传给 `--assetIndex`。
-- [VersionJson](src/main/java/org/anmican/launcher/version/VersionJson.kt) 根据规则上下文解析参数，并按最后命中的规则把库放入通用组或 Linux 条件组。[VersionFileResolver](src/main/java/org/anmican/launcher/version/VersionFileResolver.kt) 处理 Linux 条件组中的 Android 原生组件替换，提供有序的 classpath 和资源文件清单。
-- [VersionManifest](src/main/java/org/anmican/launcher/version/VersionManifest.kt) 获取、解析和查找版本清单，集中管理版本支持范围及原版元数据校验。
+- [VersionJson](src/main/java/org/anmican/launcher/version/metadata/VersionJson.kt) 根据规则上下文解析参数，并按最后命中的规则把库放入通用组或 Linux 条件组。[VersionFileResolver](src/main/java/org/anmican/launcher/version/VersionFileResolver.kt) 处理 Linux 条件组中的 Android 原生组件替换，提供有序的 classpath 和资源文件清单。
+- [VersionManifest](src/main/java/org/anmican/launcher/version/metadata/VersionManifest.kt) 获取、解析和查找版本清单，集中管理版本支持范围及原版元数据校验。
 
-[ModLoader](src/main/java/org/anmican/launcher/version/ml/ModLoader.kt) 提供识别、版本列表及生成最终配置的接口。[Fabric](src/main/java/org/anmican/launcher/version/ml/Fabric.kt) 把 profile 合入原版 JSON。新安装先生成最终配置，通过 `VersionJson.validate()` 后原子保存，再调用 `VersionResources.prepare(instance)` 补全资源。版本列表根据本地 JSON 的解析和校验结果判定安装状态。
-
-已有实例可以直接更新 Fabric。
-
-```kotlin
-val instance = VersionManager().get(instanceId)
-Fabric.install(instance, loaderVersion)
-```
+[ModLoader](src/main/java/org/anmican/launcher/version/loader/ModLoader.kt) 提供加载器名称与版本。各加载器的实现负责识别配置、解析版本和合并原版 JSON。[InstanceInstaller](src/main/java/org/anmican/launcher/version/InstanceInstaller.kt) 负责安装和修复。
 
 相同 Loader 版本再次安装会校验补全。更换 Loader 版本时从原版元数据重新合并，生成有效的新配置后才替换原来的 JSON。最终 JSON 的 `inheritsFrom` 记录原版版本号。
 
@@ -180,7 +158,7 @@ Fabric 镜像规则依据 [BMCLAPI 文档](https://bmclapidoc.bangbang93.com/)�
 
 ### 参数与启动预检
 
-规则按 [linux / arm64](src/main/java/org/anmican/launcher/version/VersionJson.kt) 匹配，桌面原生制品不下载。
+规则按 [linux / arm64](src/main/java/org/anmican/launcher/version/metadata/VersionJson.kt) 匹配，桌面原生制品不下载。
 [JvmArguments.forAndroid](src/main/java/org/anmican/launcher/game/launch/JvmArguments.kt) 显式关闭 NUMA，
 避免官方 ZGC 默认参数触发受 seccomp 限制的 `get_mempolicy`。
 classpath 分隔符固定为冒号，见 [LaunchPlan](src/main/java/org/anmican/launcher/game/launch/LaunchPlan.kt)。
@@ -267,8 +245,8 @@ SDL 的桌面窗口样式请求不覆盖该布局。Activity 保持横屏（允�
 
 游戏日志由 Minecraft 自行管理，按需直接读取外部存储中的默认文件：
 
-- Minecraft 日志：`Anmican/.minecraft/versions/<实例 ID>/logs/latest.log`。
-- Minecraft 崩溃报告：`Anmican/.minecraft/versions/<实例 ID>/crash-reports/`。
+- Minecraft 日志：`Android/data/org.anmican.launcher/files/versions/<实例 ID>/logs/latest.log`。
+- Minecraft 崩溃报告：`Android/data/org.anmican.launcher/files/versions/<实例 ID>/crash-reports/`。
 
 启动器不收集或重定向游戏 stdout/stderr，不生成额外的游戏日志文件。
 SDL、驱动等原生日志需要时直接查看游戏进程的 logcat；

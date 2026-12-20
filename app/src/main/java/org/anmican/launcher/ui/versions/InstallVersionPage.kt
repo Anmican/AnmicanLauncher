@@ -65,8 +65,6 @@ import org.anmican.launcher.version.messageRes
 internal fun InstallVersionPage(
     directory: InstanceDirectorySnapshot,
     snapshotReady: Boolean,
-    storageAccess: Boolean,
-    onStoragePermission: () -> Unit,
     vm: VersionInstallViewModel = viewModel(),
     onDownloadSettings: () -> Unit,
     onOpenTasks: () -> Unit
@@ -77,7 +75,7 @@ internal fun InstallVersionPage(
         else -> GameInstance.validateName(state.instanceName)?.messageRes()
             ?: R.string.name_already_in_use.takeIf { directory.isNameOccupied(state.instanceName) }
     }
-    val onInstall: () -> Unit = { if (storageAccess) vm.install() else onStoragePermission() }
+    val onInstall: () -> Unit = { vm.install() }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val tasks by vm.tasks.collectAsState()
     val latest = tasks.lastOrNull { it.details is InstallTaskLog }
@@ -166,7 +164,7 @@ internal fun InstallVersionPage(
                 modifier = Modifier
                     .widthIn(min = 168.dp)
                     .heightIn(min = 48.dp)
-            ) { Text(if (storageAccess) stringResource(R.string.install_this_version) else stringResource(R.string.grant_file_access)) }
+            ) { Text(stringResource(R.string.install_this_version)) }
         }
     }
     if (choosing) AlertDialog(

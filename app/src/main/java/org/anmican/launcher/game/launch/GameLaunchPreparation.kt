@@ -20,8 +20,7 @@ import org.anmican.launcher.settings.GameSettings
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
-import org.anmican.launcher.version.GameDirectory
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.files.ResourceVerificationException
 import org.anmican.launcher.version.files.ResourceVerificationIssue
 import org.anmican.launcher.version.files.VersionResources
@@ -35,20 +34,16 @@ internal class GameLaunchPreparation(
     private val vulkan: VulkanComponentManager,
 ) {
     suspend fun prepare(
-        selected: InstalledInstance,
+        selected: GameInstance,
         account: LauncherAccount,
         onlineSession: MinecraftSession?,
         sessionId: String,
     ): GameRequest = withContext(Dispatchers.IO) {
         val settings = Settings.data.first()
         check(settings.account.entries.any { it.id == account.id }) { app.getString(R.string.account_removed) }
-        val root = GameDirectory.resolve(app, settings.version.gameDirectory)
-        root.prepare()
-
-        val instance = root.manager().get(selected.id)
-        check(instance.directory == selected.directory) { app.getString(R.string.reopen_instance_management) }
+        val instance = app.instanceManager.requireCurrent(selected)
         val version = instance.requireVersion()
-        val instanceSettings = InstanceSettings.get(instance.directory).data.first()
+        val instanceSettings = instance.settings.data.first()
         val overrides = instanceSettings.game
         val customJvmArgs = JvmArguments.parseCustomArgs(overrides.customJvmArgs)
         val runtime = RuntimeGameSettings.data.first()
@@ -62,7 +57,7 @@ internal class GameLaunchPreparation(
             resolvedSettings
         }
 
-        val natives = app.nativeComponents.prepareForLaunch(instance.nativeRequirements)
+        val natives = app.nativeComponents.prepareForLaunch(version.nativeRequirements)
         val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25, instanceSettings.jreId)
         val [driverId, driver] = vulkan.prepareForLaunch(
             checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { app.getString(R.string.unrecognized_version) },
@@ -72,8 +67,7 @@ internal class GameLaunchPreparation(
         val player = onlineSession?.account ?: account
         GameRequest(
             instanceId = selected.id,
-            gameRoot = root.root.toString(),
-            versionsRoot = root.versions.toString(),
+            gameRoot = instance.root.toString(),
             playerName = player.name,
             playerUuid = player.id,
             onlineSession = onlineSession?.let { OnlineGameSession(it.accessToken, it.xuid) },
@@ -86,10 +80,8 @@ internal class GameLaunchPreparation(
         )
     }
 
-    suspend fun verifyResources(selected: InstalledInstance) = withContext(Dispatchers.IO) {
-        val root = GameDirectory.resolve(app, Settings.data.first().version.gameDirectory)
-        val instance = root.manager().get(selected.id)
-        check(instance.directory == selected.directory) { app.getString(R.string.reopen_instance_management) }
+    suspend fun verifyResources(selected: GameInstance) = withContext(Dispatchers.IO) {
+        val instance = app.instanceManager.requireCurrent(selected)
         val files = instance.files()
         val issues = mutableListOf<ResourceVerificationIssue>()
         try {
@@ -98,7 +90,7 @@ internal class GameLaunchPreparation(
             issues += error.issues
         }
         try {
-            instance.modLoader?.verifyFiles(files)
+            instance.loader?.provider?.verifyFiles(files)
         } catch (error: ResourceVerificationException) {
             issues += error.issues
         }

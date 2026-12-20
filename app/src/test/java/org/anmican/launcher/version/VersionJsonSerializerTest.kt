@@ -21,10 +21,10 @@ class VersionJsonSerializerTest : StringResourceTest() {
         val parsed = VersionJson.parseRaw(source)
         val extended = JsonObject(parsed + ("customExtension" to JsonPrimitive("keep-me")))
         val manager = InstanceManager(temp.root.toPath())
-        val instance = manager.create("vanilla")
+        val instance = manager.createEmpty("vanilla")
         instance.save(extended)
         assertEquals(extended, MinecraftJson.parseToJsonElement(Files.readString(instance.jsonPath)).jsonObject)
-        assertEquals(extended, manager.get("vanilla").rawJson)
+        assertEquals(extended, manager.get("vanilla").readVersionJson())
     }
 
     @Test fun versionJsonViewIsReadOnlyForArguments() {

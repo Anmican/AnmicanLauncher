@@ -36,16 +36,14 @@ import org.anmican.launcher.download.DownloadTask
 import org.anmican.launcher.download.ExpectedHash
 import org.anmican.launcher.download.HashAlgorithm
 import org.anmican.launcher.settings.Settings
-import org.anmican.launcher.version.GameDirectory
-import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.loader.ModLoaders
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.R
 
-internal class InstanceMods(private val context: Context, private val selected: InstalledInstance) {
+internal class InstanceMods(private val context: Context, private val selected: GameInstance) {
     val cachedFiles get() = listings[selected.directory]
     val searchTarget = selected.minecraftVersion?.let { game ->
-        ModLoaders.adapters.find { it.displayName == selected.loaderName }?.let { ModTarget(game, it.id) }
+        selected.loader?.let { ModTarget(game.id, it.id) }
     }
 
     suspend fun list(): List<LocalMod> = withContext(Dispatchers.IO) {
@@ -176,20 +174,14 @@ internal class InstanceMods(private val context: Context, private val selected: 
         return HashAlgorithm.SHA1.ofFile(file.toFile(), checkActive = { job.ensureActive() })
     }
 
-    private suspend fun instance(): GameInstance {
-        val root = GameDirectory.resolve(context, Settings.data.first().version.gameDirectory)
-        return root.manager().get(selected.id).also {
-            check(it.directory == selected.directory.toAbsolutePath().normalize()) {
-                "游戏目录已变更，请重新打开实例"
-            }
-        }
-    }
+    private fun instance(): GameInstance =
+        (context.applicationContext as AnmicanApplication).instanceManager.requireCurrent(selected)
 
     private suspend fun <T> edit(
         taskId: TaskId? = null,
         action: suspend (InstanceModFiles, GameInstance) -> T,
     ): T =
-        (context.applicationContext as AnmicanApplication).instanceOperations
+        (context.applicationContext as AnmicanApplication).instanceManager
             .withLock(selected.id, labelRes = R.string.instance_lock_managing_mods, taskId = taskId) {
                 withContext(Dispatchers.IO) {
                     val instance = instance()
@@ -200,8 +192,8 @@ internal class InstanceMods(private val context: Context, private val selected: 
 
 private fun GameInstance.modTarget(): ModTarget? {
     val game = minecraftVersion ?: return null
-    val loader = modLoader ?: return null
-    return ModTarget(game, loader.id)
+    val loader = loader ?: return null
+    return ModTarget(game.id, loader.id)
 }
 
 private fun ModDownload.downloadTo(destination: Path): DownloadItem {

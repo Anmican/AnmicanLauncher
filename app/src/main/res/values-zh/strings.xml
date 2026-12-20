@@ -286,7 +286,7 @@
     <string name="missing_native_libraries_title">缺少适配的 Android 原生库</string>
     <string name="repair_queued">已提交修复任务</string>
     <string name="installer_busy_try_again_later">安装模块正忙，请稍后再试</string>
-    <string name="reopen_instance_management">实例目录已切换，请重新打开实例管理页</string>
+    <string name="reopen_instance_management">实例已变更，请重新打开版本管理页</string>
     <string name="rename_while_busy">此版本正在安装 / 修复，请完成或取消后再改名</string>
     <string name="delete_while_busy">此版本正在安装 / 修复，请完成或取消后再删除</string>
     <string name="launch_while_busy">此版本正在安装 / 修复，请完成或取消任务后再启动</string>
@@ -301,7 +301,6 @@
     <string name="unknown_vulkan_driver">未知 Vulkan 驱动</string>
     <string name="unknown_driver_warning">此驱动未列入已知驱动清单，启动器无法保证其安全性和稳定性。请确认文件来源。继续导入即表示你接受使用此驱动的风险，相关后果由你自行承担。</string>
     <string name="accept_risk_and_import">接受风险并导入</string>
-    <string name="grant_launcher_file_access">请在系统设置中为 Anmican Launcher 开启所有文件访问权限</string>
     <string name="loading_records">正在读取记录…</string>
     <string name="checking_progress">检测中…</string>
     <string name="import_in_progress">导入中</string>
@@ -362,7 +361,7 @@
     <string name="on">开启</string>
     <string name="version_default">跟随版本</string>
     <string name="custom_jvm_arguments">自定义 JVM 参数</string>
-    <string name="reset_all_version_settings">重置所有版本设置</string>
+    <string name="reset_all_version_settings">重置启动设置</string>
     <string name="launch_settings">启动设置</string>
     <string name="show_keyboard_automatically_in_game">游戏内自动弹出软键盘</string>
     <string name="render_scale">渲染分辨率比例</string>
@@ -431,16 +430,12 @@
     <string name="refresh_file_status">刷新文件状态</string>
     <string name="external_app_storage_unavailable">应用外部存储不可用</string>
     <string name="instance_folder">实例目录</string>
-    <string name="instance_folder_hint">实例目录（留空使用应用专属目录）</string>
     <string name="default_instance_path">默认位置：%1$s/versions</string>
-    <string name="instance_folder_warning">自定义路径直接存放实例，切换不会移动文件。依赖库与资源始终保存在应用目录。卸载会删除默认目录内的存档。</string>
-    <string name="custom_instance_folder">自定义实例目录</string>
-    <string name="allow_all_files_access">授予所有文件访问权限</string>
     <string name="quick_start_and_troubleshooting">快速上手与排查</string>
-    <string name="quick_start_accounts">1. 版本与账号：在「版本库」安装游戏（支持原版、Fabric 与 NeoForge，MC 26.3+），在首页添加离线或微软账号。国内下载慢可在「启动器设置」切换 BMCLAPI。</string>
+    <string name="quick_start_accounts">1. 版本与账号：在「版本库」安装游戏（支持原版、Fabric 与 NeoForge，MC 26.3 Snapshot 4+），在首页添加离线或微软账号。国内下载慢可在「启动器设置」切换 BMCLAPI。</string>
     <string name="quick_start_environment">2. 环境检测：首次使用需在「Java 运行时」与「Vulkan 驱动」中检测并选中可用项；若系统驱动异常，可使用带 Turnip 的安装包或导入外部驱动。</string>
     <string name="quick_start_touch">3. 画面与触控：如画面被挖孔/圆角遮挡，可在「全局游戏设置 → 游戏画面」微调留白；进游戏后点触控设置按钮可调灵敏度与查看手势说明。</string>
-    <string name="quick_start_logs">4. 日志与存档：游戏日志位于实例目录的 logs/latest.log 与 crash-reports/。默认实例目录随卸载清除，重要存档建议配置自定义实例目录。</string>
+    <string name="quick_start_logs">4. 在实例目录的 logs/latest.log 与 crash-reports/ 查看日志。清除应用数据或卸载前，请将存档备份到应用目录之外。</string>
     <string name="tutorial_reset">已重置：下次启动游戏时将重新显示触控引导</string>
     <string name="reset_touch_tutorial">重置游戏内触控引导</string>
     <string name="fill_in_game_options">自动填写游戏选项</string>
@@ -527,8 +522,6 @@
     <string name="loading_version_manifest">正在读取版本清单</string>
     <string name="background_progress_hint">任务在后台继续，可从侧栏查看进度。</string>
     <string name="view_background_tasks">查看后台任务</string>
-    <string name="app_storage_restricted">系统文件管理器无法直接访问应用专属目录：%1$s</string>
-    <string name="allow_all_files_access_first">请先授予所有文件访问权限</string>
     <string name="version_folder_missing">版本文件夹不存在</string>
     <string name="no_file_manager">未找到支持打开该文件夹的文件管理器：%1$s</string>
     <string name="verifying_files">校验已有文件 %1$s / %2$s</string>
@@ -616,9 +609,6 @@
     <string name="average">平均 %1$s</string>
     <string name="invalid_sha1_for">依赖 %1$s 的 SHA-1 无效</string>
     <string name="game_directory_not_readable_or_writable">游戏目录不可读写：%1$s</string>
-    <string name="custom_folder_permission_required">自定义实例目录需要所有文件访问权限</string>
-    <string name="instance_folder_path_must_be_absolute">实例目录必须是绝对路径</string>
-    <string name="instance_folder_inside_app">请选择应用目录以外的独立实例目录</string>
     <string name="loader_version_mismatch">加载器配置与原版版本不匹配</string>
     <string name="loader_file_name_mismatch">加载器配置与文件名不匹配</string>
     <string name="vanilla_client_override">加载器配置不能覆盖原版客户端</string>
@@ -672,8 +662,8 @@
     <string name="read_only_version_argument">VersionArgument 仅支持只读反序列化，请直接操作原始 JsonObject</string>
     <string name="invalid_maven_coordinates">无效的 Maven 坐标：%1$s</string>
     <string name="manifest_missing_version">版本清单里找不到 %1$s</string>
-    <string name="only_stable_releases_are_supported">仅支持正式版（release）</string>
-    <string name="invalid_release_number">无效的正式版版本号：%1$s</string>
+    <string name="invalid_version_type">版本类型与 Minecraft 版本号不匹配</string>
+    <string name="invalid_version_number">无效的 Minecraft 版本号：%1$s</string>
     <string name="version_is_unsupported_minimum">版本 %1$s 不在支持范围内（最低 %2$s）</string>
     <string name="metadata_url_missing">版本缺少元数据 URL</string>
     <string name="metadata_sha1_missing">版本缺少元数据 SHA-1</string>

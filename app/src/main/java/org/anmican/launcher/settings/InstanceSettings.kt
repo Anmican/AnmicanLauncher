@@ -15,14 +15,57 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-internal class InstanceSettings(private val store: DataStore<InstanceSettingsData>) {
-    val data: Flow<InstanceSettingsData> get() = store.data
+internal class InstanceSettings private constructor(
+    private val directory: Path?,
+    private var store: DataStore<InstanceSettingsData>?,
+) {
+    constructor(directory: Path) : this(directory, null)
+    internal constructor(store: DataStore<InstanceSettingsData>) : this(null, store)
+
+    private val gate = Mutex()
+    private var job: Job? = null
+    private var closed = false
+
+    private suspend fun open(): DataStore<InstanceSettingsData> {
+        check(!closed) { "Instance has been closed" }
+        return store ?: withContext(Dispatchers.IO) {
+            val path = checkNotNull(directory)
+            check(Files.isDirectory(path)) { "Missing instance directory: $path" }
+            val file = prepareSettingsFile(path).toFile()
+            val owner = SupervisorJob()
+            job = owner
+            MultiProcessDataStoreFactory.create(
+                serializer = InstanceSerializer,
+                scope = CoroutineScope(Dispatchers.IO + owner),
+            ) { file }.also { store = it }
+        }
+    }
+
+    val data: Flow<InstanceSettingsData> = flow {
+        emitAll(gate.withLock { open() }.data)
+    }
 
     suspend fun updateData(transform: suspend (InstanceSettingsData) -> InstanceSettingsData): InstanceSettingsData =
-        store.updateData(transform)
+        gate.withLock { open().updateData(transform) }
 
-    // One active store per canonical directory in each process.
+    // Serialize the entire cover commit (including cache and file cleanup) with disposal.
+    internal suspend fun <T> commitCover(action: suspend (DataStore<InstanceSettingsData>) -> T): T =
+        gate.withLock { action(open()) }
+
+    internal suspend fun close(): Unit = withContext(NonCancellable) {
+        gate.withLock {
+            closed = true
+            job?.cancelAndJoin()
+            job = null
+            store = null
+        }
+    }
+
     companion object {
         private const val DIRECTORY = ".anmican"
         private const val FILE_NAME = "settings.json"
@@ -53,31 +96,6 @@ If you switch to another launcher, you can delete the entire .anmican folder.
             }
         } catch (_: NoSuchFileException) {
             InstanceSerializer.defaultValue.autoCheckVanillaUpdates
-        }
-
-        private class Entry(val job: Job, val settings: InstanceSettings)
-        private val stores = mutableMapOf<Path, Entry>()
-
-        @Synchronized
-        fun get(directory: Path): InstanceSettings {
-            val path = directory.toRealPath()
-            check(Files.isDirectory(path))
-            return stores.getOrPut(path) {
-                val file = prepareSettingsFile(path).toFile()
-                val job = SupervisorJob()
-                val store = MultiProcessDataStoreFactory.create(
-                    serializer = InstanceSerializer,
-                    scope = CoroutineScope(Dispatchers.IO + job),
-                ) { file }
-                Entry(job, InstanceSettings(store))
-            }.settings
-        }
-
-        @Synchronized
-        fun close(directory: Path) {
-            stores.remove(directory.toFile().canonicalFile.toPath())?.let {
-                runBlocking { it.job.cancelAndJoin() }
-            }
         }
     }
 }

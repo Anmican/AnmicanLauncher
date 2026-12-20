@@ -45,7 +45,7 @@ import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
 
 /** Modern NeoForge client profile. Never execute downloaded installer processors. */
-object NeoForge : ModLoader {
+object NeoForge : ModLoaderProvider {
     override val id = "neoforge"
     override val displayName = "NeoForge"
     private const val MAVEN = "https://maven.neoforged.net/releases/net/neoforged/neoforge"

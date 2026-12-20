@@ -191,9 +191,7 @@ internal class InstallTaskRunner(
         action: suspend (InstanceInstaller) -> InstallSummary,
     ): InstallSummary = withContext(Dispatchers.IO) {
         val preferences = Settings.data.first().version
-        val root = GameDirectory.resolve(app, preferences.gameDirectory)
-        root.prepare()
-        val manager = root.manager()
+        val manager = app.instanceManager
         val directory = manager.instanceDir(name).toAbsolutePath().normalize()
         check(expectedDirectory == null || directory == expectedDirectory) { app.getString(R.string.check_instance_folder) }
         if (!newInstall || Files.notExists(directory)) details.directory = directory

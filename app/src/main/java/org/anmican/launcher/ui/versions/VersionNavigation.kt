@@ -22,7 +22,7 @@ import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.settings.InstanceSettingsPage
 import org.anmican.launcher.ui.settings.SettingsRoute
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.mods.InstanceMods
 
 internal sealed interface VersionRoute : Destination {
@@ -75,14 +75,11 @@ internal fun EntryProviderScope<Destination>.versionEntries(
     launcherState: State<LauncherUiState>,
     vm: LauncherViewModel,
     installationVm: VersionInstallViewModel,
-    storagePermission: State<Boolean>,
-    onStoragePermission: () -> Unit,
     onOpenPage: (Destination) -> Unit,
     onDeleted: (VersionRoute.Manage) -> Unit,
     onOpenTasks: () -> Unit,
 ) {
     val state by launcherState
-    val storageAccess by storagePermission
 
     entry<VersionRoute.Overview> {
         VersionsPage(
@@ -99,15 +96,14 @@ internal fun EntryProviderScope<Destination>.versionEntries(
         InstallVersionPage(
             state.versionDirectory,
             !state.scanningInstalled,
-            storageAccess,
-            onStoragePermission,
             vm = installationVm,
             onDownloadSettings = { onOpenPage(SettingsRoute.Downloads) },
             onOpenTasks = onOpenTasks,
         )
     }
     entry<VersionRoute.LaunchSettings> { route ->
-        InstanceSettingsPage(route.versionId)
+        val instance = state.installedVersions.firstOrNull { it.id == route.versionId }
+        key(instance) { InstanceSettingsPage(instance) }
     }
     entry<VersionRoute.Mods> { route ->
         InstanceModDestination(state, route.versionId) { instance, manager ->
@@ -152,7 +148,7 @@ internal fun EntryProviderScope<Destination>.versionEntries(
 private fun InstanceModDestination(
     state: LauncherUiState,
     versionId: String,
-    content: @Composable (InstalledInstance, InstanceMods) -> Unit,
+    content: @Composable (GameInstance, InstanceMods) -> Unit,
 ) {
     val instance = state.installedVersions.firstOrNull { it.id == versionId }
     if (instance == null) {
@@ -161,5 +157,5 @@ private fun InstanceModDestination(
     }
     val context = LocalContext.current.applicationContext
     val manager = remember(context, instance) { InstanceMods(context, instance) }
-    key(instance.directory.toString()) { content(instance, manager) }
+    key(instance) { content(instance, manager) }
 }

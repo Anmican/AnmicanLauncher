@@ -14,7 +14,6 @@ internal fun initialGameLanguage(locale: Locale): String =
 
 @Serializable
 data class VersionSettingsData(
-    val gameDirectory: String? = null,
     val selectedInstanceId: String? = null,
     val defaultGameLanguage: String = initialGameLanguage(Locale.getDefault()),
     val autoFillLanguage: Boolean = true,

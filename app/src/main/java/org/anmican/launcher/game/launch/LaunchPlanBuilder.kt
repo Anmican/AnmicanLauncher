@@ -27,21 +27,17 @@ internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
 
     fun build(windowSize: WindowSize, request: GameRequest, heap: JvmMemory.Heap): LaunchPlan {
         require(files.instanceId == request.instanceId)
-        // Single-file imports already contain their loader arguments.
-        val split = files.launchProfile
-        val version = split?.vanilla ?: files.version
-        val mainClass = split?.mainClass ?: version.mainClass ?: throw InvalidState(R.string.missing_mainclass_in_version_json)
+        val version = files.version
+        val mainClass = version.mainClass ?: throw InvalidState(R.string.missing_mainclass_in_version_json)
         val notes = mutableListOf<String>()
         val profile = files.profile
         val classpath = files.classpath.joinToString(":")
         val subs = substitutions(files, windowSize, request, classpath)
-        // Preserve loader priority within each group, with defaults before explicit JVM flags.
-        val sources = listOfNotNull(split?.arguments, version.arguments)
+        val arguments = version.arguments
         fun resolve(args: List<VersionArgument>) =
             version.resolveArguments(args, profile, notes).map { substitute(it, subs, notes) }
-        val versionJvm = resolve(sources.flatMap { it.defaultUserJvm.orEmpty() } +
-            sources.flatMap { it.jvm.orEmpty() })
-        val versionGame = resolve(sources.flatMap { it.game.orEmpty() })
+        val versionJvm = resolve(arguments?.defaultUserJvm.orEmpty() + arguments?.jvm.orEmpty())
+        val versionGame = resolve(arguments?.game.orEmpty())
 
         val jvmArgs = JvmArguments.build(
             versionArgs = versionJvm,

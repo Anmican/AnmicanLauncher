@@ -25,14 +25,14 @@ import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.InstallSummary
-import org.anmican.launcher.version.loader.ModLoader
+import org.anmican.launcher.version.loader.ModLoaderProvider
 import org.anmican.launcher.version.metadata.VersionManifest
 
 /** Coordinates background instance install, repair, and vanilla manifest updates. */
 internal class VersionInstallService(
     private val app: AnmicanApplication,
     private val tasks: TaskRegistry,
-    val operations: InstanceOperations,
+    val operations: InstanceManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow(VersionInstallOperationState())
@@ -68,7 +68,7 @@ internal class VersionInstallService(
     fun install(
         target: VersionManifest.VersionSummary,
         instanceName: String,
-        loader: ModLoader?,
+        loader: ModLoaderProvider?,
         loaderVersion: String?,
     ): Boolean {
         if (busy || operations.isBusy(instanceName)) return false

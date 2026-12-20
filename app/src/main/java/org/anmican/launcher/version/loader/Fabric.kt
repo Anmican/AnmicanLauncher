@@ -16,7 +16,7 @@ import org.anmican.launcher.version.files.InstallPhase
 import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
 
-object Fabric : ModLoader {
+object Fabric : ModLoaderProvider {
     override val id = "fabric"
     override val displayName = "Fabric"
     private val endpoint = "https://meta.fabricmc.net/v2/versions/loader".toHttpUrl()

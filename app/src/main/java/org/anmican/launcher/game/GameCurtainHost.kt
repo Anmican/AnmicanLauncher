@@ -138,7 +138,7 @@ internal class GameCurtainHost(
                     }
                     GameCurtainContent(
                         instanceId = instanceId, minecraftVersion = appearance.minecraftVersion,
-                        loaderName = appearance.loaderName, loaderVersion = appearance.loaderVersion,
+                        loaderName = appearance.loaderName, loaderLabel = appearance.loaderLabel,
                         hasVersion = true, image = image, windowInsets = insets,
                         status = stringResource(if (waitingLong) R.string.game_curtain_waiting else R.string.opening_game),
                         showProgress = true, actionLabel = stringResource(R.string.cancel),

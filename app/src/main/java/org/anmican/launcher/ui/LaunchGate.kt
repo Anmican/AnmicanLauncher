@@ -38,7 +38,6 @@ internal sealed interface InstanceRequirementsState {
 
 internal sealed interface LaunchFixAction {
     data class Navigate(val destination: Destination) : LaunchFixAction
-    data object GrantStorage : LaunchFixAction
     data object SelectVersion : LaunchFixAction
     data object OpenTasks : LaunchFixAction
 }
@@ -77,7 +76,6 @@ internal data class LaunchGateState(
 
 internal fun evaluateLaunchGate(
     ui: LauncherUiState,
-    storageAccess: Boolean,
     instanceLocks: Map<String, InstanceLock>,
     tasks: List<TaskSnapshot>,
     hasAccountCatalog: Boolean,
@@ -118,18 +116,6 @@ internal fun evaluateLaunchGate(
         )
     }
 
-    if (!storageAccess) {
-        items += LaunchCheckItem(
-            title = appString(R.string.launch_check_storage),
-            status = LaunchCheckStatus.Blocked(
-                summary = appString(R.string.grant_folder_access),
-                detail = appString(R.string.file_access_required),
-            ),
-            action = LaunchFixAction.GrantStorage,
-            actionLabel = appString(R.string.grant_folder_access),
-        )
-    }
-
     val targetId = ui.launchVersionId
     when {
         ui.scanningInstalled -> items += LaunchCheckItem(
@@ -142,7 +128,7 @@ internal fun evaluateLaunchGate(
             status = LaunchCheckStatus.Busy(appString(R.string.checking_environment)),
         )
 
-        targetId == null -> if (ui.settingsReady && storageAccess) {
+        targetId == null -> if (ui.settingsReady) {
             items += LaunchCheckItem(
                 title = appString(R.string.launch_check_instance),
                 status = LaunchCheckStatus.Blocked(appString(R.string.select_version)),

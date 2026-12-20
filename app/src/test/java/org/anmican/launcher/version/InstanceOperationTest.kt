@@ -20,8 +20,8 @@ import org.junit.Test
 
 class InstanceOperationTest : StringResourceTest() {
     @Test fun launchReservationReusesVerificationAndCancellingWaitDoesNotCancelIt() = runBlocking {
-        val operations = InstanceOperations()
-        val instance = InstalledInstance("demo", "1.21", Path.of("versions", "demo"))
+        val operations = InstanceManager(Path.of("."))
+        val instance = GameInstance(Path.of("."), "demo", Path.of("versions", "demo"))
         val finish = CompletableDeferred<Unit>()
         val waiting = CompletableDeferred<Unit>()
         val shared = checkNotNull(operations.verifyResources(instance, this) { finish.await() })
@@ -44,8 +44,8 @@ class InstanceOperationTest : StringResourceTest() {
     }
 
     @Test fun modificationInvalidatesEvenIfItFinishesBeforeTheOldVerifier() = runBlocking {
-        val operations = InstanceOperations()
-        val instance = InstalledInstance("demo", "1.21", Path.of("versions", "demo"))
+        val operations = InstanceManager(Path.of("."))
+        val instance = GameInstance(Path.of("."), "demo", Path.of("versions", "demo"))
         val started = CompletableDeferred<Unit>()
         val finishOld = CompletableDeferred<Unit>()
         val old = checkNotNull(operations.verifyResources(instance, this) {
@@ -72,7 +72,7 @@ class InstanceOperationTest : StringResourceTest() {
     }
 
     @Test fun instanceOperationsTrackCaseInsensitiveLocksAndRevision() = runBlocking {
-        val operations = InstanceOperations()
+        val operations = InstanceManager(Path.of("."))
         val installTask = TaskId(1L)
         assertTrue(operations.tryAcquire("install", labelRes = R.string.instance_lock_installing, taskId = installTask))
         assertTrue(operations.tryAcquire("old", "new", labelRes = R.string.instance_lock_renaming))

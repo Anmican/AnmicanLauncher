@@ -60,7 +60,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
-import org.anmican.launcher.settings.InstanceSettings
+import kotlinx.coroutines.launch
+import org.anmican.launcher.settings.InstanceSettingsData
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.Panel
@@ -68,7 +69,6 @@ import org.anmican.launcher.ui.Skeleton
 import org.anmican.launcher.ui.UiSection
 import org.anmican.launcher.ui.home.subtitle
 import org.anmican.launcher.version.GameInstance
-import org.anmican.launcher.version.InstalledInstance
 import org.anmican.launcher.version.messageRes
 
 @Composable
@@ -206,7 +206,7 @@ internal fun VersionsPage(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant
                             )
-                            version.configurationError?.let {
+                            (version.configurationError ?: version.unsupportedReason)?.let {
                                 Text(
                                     it,
                                     color = colors.error,
@@ -247,7 +247,7 @@ private fun VersionManagementPage(
     val operating = installation.isBusy(name)
     val canModify = !state.busy && !operating && !state.scanningInstalled && version != null
     org.anmican.launcher.ui.InstancePage(stringResource(R.string.manage_versions), name, rememberScrollState(), summary = {
-        org.anmican.launcher.ui.Panel {
+        Panel {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -256,10 +256,10 @@ private fun VersionManagementPage(
                 Column {
                     Text(name, style = MaterialTheme.typography.titleMedium)
                     version?.let {
-                        Text(
-                            it.subtitle(),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        Text(it.subtitle(), style = MaterialTheme.typography.bodyMedium)
+                        (it.configurationError ?: it.unsupportedReason)?.let { problem ->
+                            Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -272,9 +272,7 @@ private fun VersionManagementPage(
         }
     }) {
         if (version != null) {
-            key(version.directory) {
-                VanillaUpdateSetting(version, canModify) { vm.setAutoCheckVanillaUpdates(version, it) }
-            }
+            key(version) { InstanceSettingsPanel(version, canModify) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ManageAction(
@@ -285,9 +283,6 @@ private fun VersionManagementPage(
                 click = onSettings
             )
             ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify, click = onMods)
-            ManageAction(stringResource(R.string.open_version_folder), R.drawable.ic_folder, !state.busy && version != null) {
-                version?.let { vm.openVersionFolder(it.directory) }
-            }
             ManageAction(
                 stringResource(R.string.repair_version), R.drawable.ic_refresh,
                 !state.busy && !installation.versionBusy && version?.minecraftVersion != null
@@ -325,7 +320,7 @@ private fun VersionManagementPage(
                 TextButton(
                     enabled = canModify && editedName != name && nameError == null,
                     onClick = {
-                        vm.renameVersion(name, editedName) { renamed ->
+                        vm.renameVersion(checkNotNull(version), editedName) { renamed ->
                             showRename = false; onRenamed(renamed)
                         }
                     }) { Text(stringResource(R.string.save)) }
@@ -349,7 +344,7 @@ private fun VersionManagementPage(
                     enabled = canModify,
                     onClick = {
                         showDelete = false
-                        vm.deleteVersion(name, onDeleted)
+                        vm.deleteVersion(checkNotNull(version), onDeleted)
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) { Text(stringResource(R.string.delete)) }
@@ -359,33 +354,40 @@ private fun VersionManagementPage(
 }
 
 @Composable
-private fun VanillaUpdateSetting(
-    instance: InstalledInstance,
+private fun InstanceSettingsPanel(
+    instance: GameInstance,
     enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
 ) {
-    val setting by produceState<Result<Boolean>?>(null, instance.directory) {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as org.anmican.launcher.AnmicanApplication
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun save(rescan: Boolean = false, change: (InstanceSettingsData) -> InstanceSettingsData) {
+        scope.launch {
+            try {
+                instance.settings.updateData { change(it) }
+                if (rescan) app.versionInstaller.requestUpdateScan()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.widget.Toast.makeText(app, error.message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val setting by produceState<Result<InstanceSettingsData>?>(null, instance) {
         try {
-            val store = withContext(Dispatchers.IO) { InstanceSettings.get(instance.directory) }
-            store.data.collect { value = Result.success(it.autoCheckVanillaUpdates) }
+            instance.settings.data.collect { value = Result.success(it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             value = Result.failure(error)
         }
     }
-    val checked = setting?.getOrNull()
-    val label = stringResource(R.string.check_for_vanilla_updates_automatically)
+    val options = setting?.getOrNull()
     Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Switch(
-                checked = checked == true,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled && checked != null,
-                modifier = Modifier.semantics { contentDescription = label },
-            )
-        }
+        InstanceSwitch(
+            stringResource(R.string.check_for_vanilla_updates_automatically),
+            options?.autoCheckVanillaUpdates, enabled,
+            { enabled -> save(rescan = true) { it.copy(autoCheckVanillaUpdates = enabled) } },
+        )
         if (setting?.isFailure == true) {
             Text(
                 stringResource(R.string.cannot_read_instance_settings),
@@ -393,6 +395,19 @@ private fun VanillaUpdateSetting(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+@Composable
+private fun InstanceSwitch(label: String, checked: Boolean?, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Switch(
+            checked = checked == true,
+            onCheckedChange = onChange,
+            enabled = enabled && checked != null,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
     }
 }
 

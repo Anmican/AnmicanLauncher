@@ -49,7 +49,7 @@ import org.anmican.launcher.ui.landscapeScrim
 import org.anmican.launcher.ui.launcherSharedElement
 import org.anmican.launcher.ui.sharedLandscape
 import org.anmican.launcher.ui.versions.VersionIcon
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 
 internal fun swipeScrollPosition(currentPage: Int, offsetFraction: Float, count: Int): Float {
     if (count <= 1) return 0f
@@ -58,12 +58,12 @@ internal fun swipeScrollPosition(currentPage: Int, offsetFraction: Float, count:
 
 @Composable
 internal fun InstanceCover(
-    version: InstalledInstance?,
+    version: GameInstance?,
     modifier: Modifier,
     onClick: () -> Unit,
-    onEdit: ((InstalledInstance) -> Boolean)?,
+    onEdit: ((GameInstance) -> Boolean)?,
     instanceSelectionReady: Boolean,
-    choices: List<InstalledInstance> = emptyList(),
+    choices: List<GameInstance> = emptyList(),
     pager: PagerState? = null,
     swipeEnabled: Boolean = false,
 ) {
@@ -75,11 +75,11 @@ internal fun InstanceCover(
         val images = if (!instanceSelectionReady) {
             mapOf(0 to LandscapeImage.LoadingSettings)
         } else if (pager == null) {
-            mapOf(0 to rememberLandscapeImage(version?.directory))
+            mapOf(0 to rememberLandscapeImage(version))
         } else {
             val page = pager.currentPage.coerceIn(choices.indices)
             (maxOf(0, page - 1)..minOf(choices.lastIndex, page + 1)).associateWith {
-                rememberLandscapeImage(choices[it].directory)
+                rememberLandscapeImage(choices[it])
             }
         }
         val landscape = Modifier.matchParentSize().sharedLandscape(version?.id)
@@ -122,10 +122,10 @@ internal fun InstanceCover(
 
 @Composable
 private fun CoverActions(
-    version: InstalledInstance?,
+    version: GameInstance?,
     position: String?,
     onClick: () -> Unit,
-    onEdit: ((InstalledInstance) -> Boolean)?,
+    onEdit: ((GameInstance) -> Boolean)?,
     sharedCaption: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -167,7 +167,7 @@ private fun CoverActions(
 
 @Composable
 private fun CoverCaption(
-    version: InstalledInstance?,
+    version: GameInstance?,
     position: String?,
     shared: Boolean,
 ) {
@@ -191,7 +191,7 @@ private fun CoverCaption(
 
 @Composable
 internal fun VersionCaption(
-    version: InstalledInstance?,
+    version: GameInstance?,
     title: String,
     modifier: Modifier = Modifier,
     shared: Boolean = true,

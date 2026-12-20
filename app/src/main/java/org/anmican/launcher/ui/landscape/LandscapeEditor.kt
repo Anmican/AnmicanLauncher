@@ -43,15 +43,16 @@ import org.anmican.launcher.ui.EditorLandscapeRadius
 import org.anmican.launcher.ui.landscapeScrim
 import org.anmican.launcher.ui.sharedLandscape
 import org.anmican.launcher.utils.ScreenEdges
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 
 internal val LocalOpenLandscapeEditor =
-    staticCompositionLocalOf<((InstalledInstance) -> Boolean)?> { null }
+    staticCompositionLocalOf<((GameInstance) -> Boolean)?> { null }
 
 internal enum class LandscapeEditStatus { Idle, Saving, Failed }
 
 @Composable
 internal fun LandscapeEditor(
+    instance: GameInstance?,
     directory: Path,
     windowInsets: WindowInsets?,
     status: LandscapeEditStatus,
@@ -61,7 +62,7 @@ internal fun LandscapeEditor(
     onClose: () -> Unit,
 ) {
     val instanceId = directory.fileName.toString()
-    val image = rememberLandscapeImage(directory)
+    val image = rememberLandscapeImage(instance)
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) onSetImage(uri)
     }

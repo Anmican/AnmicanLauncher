@@ -53,7 +53,7 @@ class AssetIndexIsolationTest : StringResourceTest() {
     """.trimIndent()
 
     private fun save(root: Path, name: String, text: String, index: String): VersionJson {
-        InstanceManager(root).create(name).directory
+        InstanceManager(root).createEmpty(name).directory
         val instance = InstanceManager(root).get(name)
         instance.save(text)
         VersionFileResolver.plan(instance.files(), includeAssets = true).targets.forEach {
@@ -69,14 +69,14 @@ class AssetIndexIsolationTest : StringResourceTest() {
         val vanilla = save(root, "vanilla", versionText(oldIndex), oldIndex)
         val modded = save(root, "fabric", versionText(newIndex), newIndex)
         val fabric = InstanceManager(root).get("fabric")
-        val base = fabric.requireRawJson()
+        val base = fabric.readVersionJson()
         val overlay = VersionJson.parseRaw("""{"inheritsFrom":"26.3",
             "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient"}""")
         fabric.save(VersionJsonMerge.merge(base, overlay))
         assertNotEquals(vanilla.assetIndexName(), modded.assetIndexName())
         for (name in listOf("vanilla", "fabric")) {
             assertNotNull(InstanceManager(root).installation(name))
-            val loaded = assertNotNull(InstanceManager(root).get(name).versionJson)
+            val loaded = assertNotNull(InstanceManager(root).get(name).requireVersion())
             val launch = testPlan(ResolvedGameVersion.forInstance(InstanceManager(root).get(name), root.resolve("natives")))
             assertEquals(listOf("--assetIndex", loaded.assetIndex!!.sha1, "--width", "2176", "--height", "1080", "--graphicsBackend", "vulkan"), launch.gameArgs)
         }

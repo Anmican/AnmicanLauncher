@@ -29,7 +29,7 @@ import org.anmican.launcher.game.gameSessionOutcomeFile
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskRegistry
-import org.anmican.launcher.version.InstanceOperations
+import org.anmican.launcher.version.InstanceManager
 import org.anmican.launcher.version.VersionInstallService
 import org.anmican.launcher.version.metadata.VersionManifest
 import org.anmican.launcher.version.metadata.VersionManifestStore
@@ -44,8 +44,11 @@ class AnmicanApplication : Application() {
     }
     internal val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val networkMonitor by lazy { AndroidDownloadNetworkMonitor(this) }
-    internal val instanceOperations = InstanceOperations()
-    internal val versionInstaller by lazy { VersionInstallService(this, tasks, instanceOperations) }
+    internal val instanceManager by lazy {
+        check(getProcessName() == applicationInfo.processName)
+        InstanceManager(checkNotNull(getExternalFilesDir(null)).toPath())
+    }
+    internal val versionInstaller by lazy { VersionInstallService(this, tasks, instanceManager) }
     internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
     internal val nativeComponents by lazy { NativeComponentManager(runtimeNativePackages(), cacheDir.toPath(), backgroundScope) }
     internal val componentSettings by lazy { ComponentSettings(noBackupFilesDir) }

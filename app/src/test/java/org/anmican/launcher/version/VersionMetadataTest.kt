@@ -38,7 +38,10 @@ class VersionMetadataTest : StringResourceTest() {
         val manifest = VersionManifest.parse(resource("version_manifest_v2.json"))
         assertEquals("26.3", manifest.latest?.release)
         assertEquals("11f1aefe473eefba0af62e3286c33b692807b2eb", manifest.findVersion("26.3").sha1)
-        assertEquals(listOf("26.3"), SupportedVersions.filter(manifest.versions.orEmpty()).map { it.id })
+        assertEquals(
+            listOf("26.4-snapshot-4", "26.4-snapshot-3", "26.4-snapshot-2", "26.4-snapshot-1", "26.3", "26.3-rc-3"),
+            SupportedVersions.filter(manifest.versions.orEmpty()).map { it.id },
+        )
         assertFailsWith<IllegalStateException> { manifest.findVersion("missing") }
     }
 

@@ -82,7 +82,7 @@ internal class VanillaUpdateModal(
     val update: VanillaUpdate,
     val log: InstallTaskLog,
     val runner: InstallTaskRunner,
-    val operations: InstanceOperations,
+    val operations: InstanceManager,
     val onConfirm: () -> Unit,
     val onSkip: () -> Unit,
 ) : TaskModal

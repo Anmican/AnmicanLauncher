@@ -36,17 +36,17 @@ import androidx.compose.ui.window.DialogProperties
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.versions.VersionIcon
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 
 @Composable
-internal fun InstalledInstance.subtitle(): String {
-    val loader = loaderName?.let { "$it ${loaderVersion.orEmpty()}".trim() } ?: stringResource(R.string.vanilla)
-    return stringResource(R.string.minecraft_version, minecraftVersion ?: stringResource(R.string.unknown), loader)
+internal fun GameInstance.subtitle(): String {
+    val loader = this.loader?.label ?: stringResource(R.string.vanilla)
+    return stringResource(R.string.minecraft_version, minecraftVersion?.id ?: stringResource(R.string.unknown), loader)
 }
 
 @Composable
 internal fun InstancePicker(
-    state: LauncherUiState, storageAccess: Boolean, dismiss: () -> Unit,
+    state: LauncherUiState, dismiss: () -> Unit,
     select: (String) -> Unit, manage: () -> Unit, install: () -> Unit
 ) {
     val versions = state.installedVersions
@@ -77,10 +77,9 @@ internal fun InstancePicker(
                         .coerceAtLeast(0)),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (!storageAccess || versions.isEmpty()) item {
+                    if (versions.isEmpty()) item {
                         Text(
                             when {
-                                !storageAccess -> stringResource(R.string.grant_access_to_the_game_directory)
                                 state.scanningInstalled -> stringResource(R.string.scanning_versions)
                                 else -> stringResource(R.string.no_versions_installed)
                             }, Modifier.padding(8.dp)

@@ -51,24 +51,19 @@ internal fun EntryProviderScope<Destination>.homeEntries(
     launcherState: State<LauncherUiState>,
     catalog: State<AccountCatalog?>,
     vm: LauncherViewModel,
-    storagePermission: State<Boolean>,
     launchGate: State<LaunchGateState>,
-    onStoragePermission: () -> Unit,
     onOpenPage: (Destination) -> Unit,
     prepareInstall: () -> Unit,
     onOpenTasks: () -> Unit,
 ) {
     val state by launcherState
-    val storageAccess by storagePermission
 
     entry<HomeRoute.Overview> {
         HomePage(
             catalog = catalog.value,
             state = state,
-            storageAccess = storageAccess,
             launchGate = launchGate.value,
             onLaunch = vm::launchGame,
-            onStoragePermission = onStoragePermission,
             onSelectVersion = vm::selectInstalled,
             onInstall = {
                 prepareInstall()

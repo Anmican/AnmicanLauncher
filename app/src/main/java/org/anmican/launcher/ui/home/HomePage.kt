@@ -66,10 +66,8 @@ import org.anmican.launcher.ui.theme.success
 internal fun HomePage(
     catalog: AccountCatalog?,
     state: LauncherUiState,
-    storageAccess: Boolean,
     launchGate: LaunchGateState,
     onLaunch: () -> Unit,
-    onStoragePermission: () -> Unit,
     onSelectVersion: (String) -> Unit,
     onInstall: () -> Unit,
     onVersions: () -> Unit,
@@ -88,7 +86,6 @@ internal fun HomePage(
     val pick = { picking = true }
     if (picking) InstancePicker(
         state,
-        storageAccess,
         { picking = false },
         onSelectVersion,
         onVersions,
@@ -98,7 +95,6 @@ internal fun HomePage(
     val runFixAction: (LaunchFixAction) -> Unit = { action ->
         when (action) {
             is LaunchFixAction.Navigate -> onOpenPage(action.destination)
-            LaunchFixAction.GrantStorage -> onStoragePermission()
             LaunchFixAction.SelectVersion -> pick()
             LaunchFixAction.OpenTasks -> onOpenTasks()
         }
@@ -116,7 +112,7 @@ internal fun HomePage(
         val ids = remember(choices) { choices.map { it.id } }
         val selected = ids.indexOf(id)
         val hasPager = (state.instanceSelectionReady || launch != null) &&
-            selected >= 0 && choices.size > 1 && (storageAccess || launch != null)
+            selected >= 0 && choices.size > 1
         val swipe = hasPager && interactive && launch == null && !state.busy && !state.scanningInstalled
         val pager =
             key(ids) { rememberPagerState(initialPage = selected.coerceAtLeast(0)) { choices.size } }
@@ -326,5 +322,5 @@ internal fun AccountButton(
     }
 }
 
-internal fun swipeChoices(instances: List<org.anmican.launcher.version.InstalledInstance>) =
+internal fun swipeChoices(instances: List<org.anmican.launcher.version.GameInstance>) =
     instances.filter { it.launchable }

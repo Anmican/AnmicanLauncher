@@ -11,7 +11,7 @@ import org.anmican.launcher.version.VersionInstallTaskState
 import org.anmican.launcher.version.activeLock
 import org.anmican.launcher.version.isBusy
 import org.anmican.launcher.version.loader.LoaderBuild
-import org.anmican.launcher.version.loader.ModLoader
+import org.anmican.launcher.version.loader.ModLoaderProvider
 import org.anmican.launcher.version.metadata.VersionManifest
 
 sealed interface LoaderCatalogue {
@@ -23,7 +23,7 @@ sealed interface LoaderCatalogue {
 data class VersionInstallUiState(
     val versions: List<VersionManifest.VersionSummary> = emptyList(),
     val installTarget: VersionManifest.VersionSummary? = null,
-    val loader: ModLoader? = null,
+    val loader: ModLoaderProvider? = null,
     val loaderCatalogue: LoaderCatalogue? = null,
     val loaderBuild: LoaderBuild? = null,
     val instanceName: String = "",

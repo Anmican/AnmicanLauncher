@@ -44,7 +44,7 @@ internal fun GameCurtainContent(
     instanceId: String?,
     minecraftVersion: String?,
     loaderName: String?,
-    loaderVersion: String?,
+    loaderLabel: String?,
     hasVersion: Boolean,
     image: LandscapeImage,
     windowInsets: WindowInsets?,
@@ -73,7 +73,7 @@ internal fun GameCurtainContent(
     }
 
     val subtitle = if (hasVersion) {
-        val loader = loaderName?.let { "$it ${loaderVersion.orEmpty()}".trim() }
+        val loader = loaderLabel
             ?: stringResource(R.string.vanilla)
         stringResource(R.string.minecraft_version, minecraftVersion ?: stringResource(R.string.unknown), loader)
     } else null

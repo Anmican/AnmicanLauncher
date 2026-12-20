@@ -52,13 +52,13 @@ import kotlinx.coroutines.launch
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.ui.home.subtitle
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.mods.InstanceMods
 import org.anmican.launcher.version.mods.LocalMod
 
 @Composable
 internal fun InstanceModsPage(
-    instance: InstalledInstance,
+    instance: GameInstance,
     manager: InstanceMods,
     onDownload: () -> Unit,
     onOpenMod: (LocalMod) -> Unit,

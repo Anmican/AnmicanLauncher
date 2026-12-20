@@ -82,7 +82,6 @@ import org.anmican.launcher.settings.SettingsData
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
-import org.anmican.launcher.version.GameDirectory
 
 internal enum class SettingsCategory(@StringRes val titleRes: Int) {
     Game(R.string.global_game_settings),
@@ -98,8 +97,6 @@ internal enum class SettingsCategory(@StringRes val titleRes: Int) {
 internal fun SettingsPage(
     initial: SettingsCategory,
     vm: LauncherViewModel,
-    storageAccess: Boolean,
-    onStoragePermission: () -> Unit,
     calibrate: () -> Unit,
 ) {
     var category by rememberSaveable(initial) { mutableStateOf(initial) }
@@ -238,8 +235,6 @@ internal fun SettingsPage(
                             vm,
                             layoutManager,
                             natives,
-                            storageAccess,
-                            onStoragePermission,
                             calibrate
                         )
                     }
@@ -271,8 +266,6 @@ internal fun SettingsPage(
                             vm,
                             layoutManager,
                             natives,
-                            storageAccess,
-                            onStoragePermission,
                             calibrate
                         )
                     }
@@ -289,8 +282,6 @@ private fun SettingsCategoryBody(
     vm: LauncherViewModel,
     layoutManager: ControlLayoutManager,
     natives: NativePageActions,
-    storageAccess: Boolean,
-    onStoragePermission: () -> Unit,
     calibrate: () -> Unit,
 ) {
     state.SaveableStateProvider(category) {
@@ -301,85 +292,20 @@ private fun SettingsCategoryBody(
             SettingsCategory.Vulkan -> VulkanManagementPage(vm)
             SettingsCategory.Natives -> NativePackagesPage(natives)
             SettingsCategory.Settings -> DownloadSourceSettings()
-            SettingsCategory.About -> DirectorySettings(storageAccess, onStoragePermission)
+            SettingsCategory.About -> AboutSettings()
         }
     }
 }
 
 @Composable
-private fun DirectorySettings(storageAccess: Boolean, onStoragePermission: () -> Unit) {
+private fun AboutSettings() {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val saved = loadedSettings() ?: return@Column
         val scope = LocalLifecycleOwner.current.lifecycleScope
-        val root = LocalContext.current.getExternalFilesDir(null)?.toPath()
-        val current = saved.version.gameDirectory.orEmpty()
-        var path by rememberSaveable(current) { mutableStateOf(current) }
-        val error = if (root == null) stringResource(R.string.external_app_storage_unavailable) else runCatching {
-            GameDirectory.layout(root, path.trim())
-        }.exceptionOrNull()?.message
-
-        Panel {
-            Text(stringResource(R.string.instance_folder), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = path,
-                onValueChange = { path = it },
-                singleLine = true,
-                label = { Text(stringResource(R.string.instance_folder_hint)) },
-                supportingText = { Text(error ?: stringResource(R.string.default_instance_path, root.toString())) },
-                isError = error != null,
-                modifier = Modifier.fillMaxWidth(),
-                trailingIcon = {
-                    if (path != current) TextButton(enabled = error == null, onClick = {
-                        val directory = path.trim().ifEmpty { null }
-                        scope.launch {
-                            Settings.updateData {
-                                it.copy(
-                                    version = it.version.copy(
-                                        gameDirectory = directory,
-                                        selectedInstanceId = null
-                                    )
-                                )
-                            }
-                        }
-                    }) { Text(stringResource(R.string.save)) }
-                },
-            )
-            Text(
-                stringResource(R.string.instance_folder_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!storageAccess) {
-                Surface(
-                    onClick = onStoragePermission,
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.custom_instance_folder),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            stringResource(R.string.allow_all_files_access),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-        }
         Panel {
             val runtimeState by RuntimeGameSettings.data.collectAsState(initial = null)
             Text(stringResource(R.string.quick_start_and_troubleshooting), style = MaterialTheme.typography.titleMedium)

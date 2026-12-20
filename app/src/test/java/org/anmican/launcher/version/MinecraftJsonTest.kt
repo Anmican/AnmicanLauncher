@@ -9,7 +9,7 @@ import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionManifest
 
-class MinecraftJsonTest {
+class MinecraftJsonTest : org.anmican.launcher.StringResourceTest() {
     @Test
     fun `版本清单忽略未知字段并接受缺失和空字段`() {
         val manifest = MinecraftJson.decodeFromString(
@@ -56,12 +56,12 @@ class MinecraftJsonTest {
         try {
             val text = checkNotNull(javaClass.getResource("/version/26.3.json")).readText()
                 .replaceFirst("{", """{ "future": { "keep": true },""")
-            InstanceManager(dir).get("26.3").save(text)
+            InstanceManager(dir).createEmpty("26.3").save(text)
             assertEquals(text, Files.readString(InstanceManager(dir).get("26.3").jsonPath))
-            assertEquals("26.3", InstanceManager(dir).get("26.3").versionJson?.id)
-            assertNull(InstanceManager(dir).get("missing").versionJson)
+            assertEquals("26.3", InstanceManager(dir).get("26.3").requireVersion().id)
+            assertNull(InstanceManager(dir).installation("missing"))
             Files.writeString(InstanceManager(dir).get("26.3").jsonPath, "{")
-            assertNull(InstanceManager(dir).get("26.3").versionJson)
+            assertNull(InstanceManager(dir).installation("26.3"))
         } finally {
             dir.toFile().deleteRecursively()
         }

@@ -5,7 +5,8 @@ import java.nio.file.Paths
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.ui.home.formatResourceIssueSummary
 import org.anmican.launcher.ui.home.swipeChoices
-import org.anmican.launcher.version.InstalledInstance
+import org.anmican.launcher.version.instanceFixture
+import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.files.ResourceCategory
 import org.anmican.launcher.version.files.ResourceProblemKind
 import org.anmican.launcher.version.files.ResourceVerificationIssue
@@ -16,10 +17,10 @@ import org.junit.Test
 class HomeLayoutTest : StringResourceTest() {
     @Test fun swipeKeepsLibraryOrderAndSkipsUnavailableInstances() {
         val versions = listOf("B", "broken", "A").map {
-            InstalledInstance(it, "26.3", Paths.get(it), launchable = it != "broken")
+            instanceFixture(it, it != "broken")
         }
         assertEquals(listOf("B", "A"), swipeChoices(versions).map { it.id })
-        assertEquals(emptyList<InstalledInstance>(), swipeChoices(emptyList()))
+        assertEquals(emptyList<GameInstance>(), swipeChoices(emptyList()))
     }
 
     @Test fun titleProgressTracksScrollInBothDirections() {

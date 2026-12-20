@@ -13,7 +13,7 @@ class VersionJsonTest : StringResourceTest() {
         val digest = "a".repeat(40)
         val indexHash = org.anmican.launcher.download.Sha1.hex(
             """{"objects":{"test":{"hash":"$digest","size":3}}}""".toByteArray())
-        InstanceManager(root).get(id).save("""{
+        InstanceManager(root).createEmpty(id).save("""{
           "id":"$baseVersion", "type":"release", "arguments":{}, "mainClass":"net.minecraft.client.main.Main", "assets":"test",
           "downloads":{"client":{"url":"https://example.invalid/client", "sha1":"$digest", "size":3}},
           "assetIndex":{"id":"test", "url":"https://example.invalid/index", "sha1":"$indexHash"},
@@ -78,7 +78,7 @@ class VersionJsonTest : StringResourceTest() {
             }
             val versions = InstanceManager(root).installed()
             assertEquals(setOf("原版世界", "测试 世界"), versions.map { it.id }.toSet())
-            assertTrue(versions.all { it.minecraftVersion == "26.3" })
+            assertTrue(versions.all { it.minecraftVersion?.id == "26.3" })
             val plan = VersionFileResolver.plan(InstanceManager(root).get("原版世界").files())
             assertEquals(Path.of("versions/原版世界/原版世界.jar"),
                 plan.byKind(VersionFileKind.CLIENT_JAR).single().destination)
@@ -93,12 +93,12 @@ class VersionJsonTest : StringResourceTest() {
     @Test fun existingDirectoryNamesIncludeIncompleteVersionsAndCannotBeOverwritten() {
         val root = Files.createTempDirectory("version-names")
         try {
-            val folder = InstanceManager(root).create("26.3").directory
+            val folder = InstanceManager(root).createEmpty("26.3").directory
             put(folder, "options.txt", "lang:en_us")
             val snapshot = InstanceManager(root).scan()
             assertTrue(snapshot.isNameOccupied("26.3"))
             assertEquals("缺少版本 JSON", snapshot.versions.single().configurationError)
-            assertThrows(InstanceManager.NameOccupiedException::class.java) { InstanceManager(root).create("26.3") }
+            assertThrows(InstanceManager.NameOccupiedException::class.java) { InstanceManager(root).createEmpty("26.3") }
             assertEquals("lang:en_us", Files.readString(folder.resolve("options.txt")))
             Files.writeString(root.resolve("versions/reserved"), "file")
             assertTrue(InstanceManager(root).scan().isNameOccupied("RESERVED"))
@@ -113,15 +113,15 @@ class VersionJsonTest : StringResourceTest() {
             put(root, "versions/26.3/saves/world/level.dat", "world")
             put(root, "versions/26.3/options.txt", "lang:en_us")
             val original = Files.readAllBytes(InstanceManager(root).get("26.3").jsonPath)
-            InstanceManager(root).rename("26.3", "我的原版")
+            InstanceManager(root).renameFixture("26.3", "我的原版")
             assertFalse(Files.exists(root.resolve("versions/26.3")))
             assertNotNull(InstanceManager(root).installation("我的原版"))
             assertArrayEquals(original, Files.readAllBytes(InstanceManager(root).get("我的原版").jsonPath))
-            assertEquals("26.3", InstanceManager(root).get("我的原版").versionJson?.id)
+            assertEquals("26.3", InstanceManager(root).get("我的原版").requireVersion().id)
             assertEquals("world", Files.readString(root.resolve("versions/我的原版/saves/world/level.dat")))
             assertEquals("lang:en_us", Files.readString(root.resolve("versions/我的原版/options.txt")))
-            InstanceManager(root).create("占用名称").directory
-            assertThrows(InstanceManager.NameOccupiedException::class.java) { InstanceManager(root).rename("我的原版", "占用名称") }
+            InstanceManager(root).createEmpty("占用名称").directory
+            assertThrows(InstanceManager.NameOccupiedException::class.java) { InstanceManager(root).renameFixture("我的原版", "占用名称") }
             assertNotNull(InstanceManager(root).installation("我的原版"))
         } finally { root.toFile().deleteRecursively() }
     }

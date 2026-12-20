@@ -16,7 +16,7 @@ import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.files.InstallPhase
 import org.anmican.launcher.version.files.InstallSummary
 import org.anmican.launcher.version.files.VersionResources
-import org.anmican.launcher.version.loader.ModLoader
+import org.anmican.launcher.version.loader.ModLoaderProvider
 import org.anmican.launcher.version.metadata.SupportedVersions
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionManifest
@@ -29,67 +29,57 @@ class InstanceInstaller(
 ) {
     suspend fun install(
         summary: VersionManifest.VersionSummary, instanceId: String,
-        loader: ModLoader? = null, loaderVersion: String? = null,
+        loader: ModLoaderProvider? = null, loaderVersion: String? = null,
         operation: DownloadSession
     ): InstallSummary {
         SupportedVersions.unsupportedReason(summary)?.let { error(it) }
         if (loader != null && loaderVersion == null)
             throw InvalidInput(R.string.select_a_mod_loader_version)
         operation.checkActive()
-        manager.availableInstanceDir(instanceId)
-        operation.onPhase(InstallPhase.VERSION_JSON)
-        val bytes = VersionMetadata.fetchBytes(summary, operation)
-        val profile = loader?.resolveProfile(checkNotNull(summary.id), checkNotNull(loaderVersion), operation)
-        if (loader != null && profile != null) {
-            val merged = loader.parseProfile(GameInstance.parseMetadata(bytes), profile).fileMetadata
-            VersionJson.fromJsonObject(merged).validate()
-        }
-        operation.checkActive()
-        val directory = manager.create(instanceId).directory
-        try {
+        manager.create(instanceId) { instance ->
+            operation.onPhase(InstallPhase.VERSION_JSON)
+            val bytes = VersionMetadata.fetchBytes(summary, operation)
+            val profile = loader?.resolveProfile(checkNotNull(summary.id), checkNotNull(loaderVersion), operation)
+            operation.checkActive()
+            val directory = instance.directory
             if (loader != null && profile != null) directory.resolve(loader.configFileName).writeAtomically(profile)
             if (GameInstance.hasAmbiguousVanillaName(instanceId)) {
-                // The downloader verifies and replaces this empty target before launch.
                 Files.createFile(directory.resolve(GameInstance.CLIENT_JAR))
             }
             directory.resolve(GameInstance.VANILLA_JSON).writeAtomically(bytes)
-        } catch (error: Exception) {
-            runCatching { manager.delete(instanceId) }.exceptionOrNull()?.let(error::addSuppressed)
-            throw error
+            instance.requireVersion()
         }
         return repair(instanceId, operation)
     }
 
     suspend fun repair(instanceId: String, operation: DownloadSession): InstallSummary {
         val instance = manager.get(instanceId)
-        return prepare(instance, instance.modLoader, operation)
+        return prepare(instance, instance.loader?.provider, operation)
     }
 
     suspend fun installLoader(
         instance: GameInstance,
-        loader: ModLoader,
+        loader: ModLoaderProvider,
         loaderVersion: String,
         operation: DownloadSession,
     ): InstallSummary {
         operation.checkActive()
-        val current = manager.get(instance.instanceId)
-        if (current.directory != instance.directory)
-            throw InvalidState(R.string.instance_folder_changed)
+        val current = manager.requireCurrent(instance)
         val vanilla = current.readVanilla() ?: throw InvalidState(R.string.original_loader_required)
         current.requireVersion()
-        if (current.modLoader != null && current.modLoader != loader)
+        if (current.loader?.provider != null && current.loader?.provider != loader)
             throw InvalidInput(R.string.different_loader)
-        if (current.loaderVersion != loaderVersion || current.modLoader != loader) {
+        if (current.loader?.version != loaderVersion || current.loader?.provider != loader) {
             val base = GameInstance.parseMetadata(vanilla)
             val game = checkNotNull(VersionJson.fromJsonObject(base).id)
             val profile = loader.resolveProfile(game, loaderVersion, operation)
-            val merged = loader.parseProfile(base, profile).fileMetadata
+            val merged = loader.parseProfile(base, profile)
             VersionJson.fromJsonObject(merged).validate()
             operation.checkActive()
             current.directory.resolve(loader.configFileName).writeAtomically(profile)
         }
-        instance.reloadMetadata()
-        return prepare(instance, instance.modLoader, operation)
+        instance.load()
+        return prepare(instance, instance.loader?.provider, operation)
     }
 
     /** The caller holds the same instance lock across validation, replacement and repair. */
@@ -112,12 +102,13 @@ class InstanceInstaller(
             instance.validateVanillaReplacement(bytes)
             operation.checkActive()
             instance.jsonPath.writeAtomically(bytes)
+            instance.load()
         }
         return repair(update.instanceId, operation)
     }
 
     private suspend fun prepare(
-        instance: GameInstance, loader: ModLoader?, operation: DownloadSession,
+        instance: GameInstance, loader: ModLoaderProvider?, operation: DownloadSession,
     ): InstallSummary {
         operation.checkActive()
         val files = instance.files()

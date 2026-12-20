@@ -71,8 +71,6 @@ fun LauncherApp(
     modifier: Modifier = Modifier,
     vm: LauncherViewModel = viewModel(),
     windowInsets: WindowInsets? = null,
-    storageAccess: Boolean = false,
-    onStoragePermission: () -> Unit = {},
     onCalibrateGamePadding: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as Application
@@ -83,8 +81,6 @@ fun LauncherApp(
     val state by launcherState
     val settings =
         org.anmican.launcher.settings.Settings.data.collectAsStateWithLifecycle(initialValue = null)
-    val storagePermission =
-        rememberUpdatedState(storageAccess || settings.value?.version?.gameDirectory.isNullOrBlank())
     val catalog = AccountManager.catalog.collectAsStateWithLifecycle(initialValue = null)
     val taskState = taskRegistry.tasks.collectAsState()
     val tasks by taskState
@@ -163,9 +159,7 @@ fun LauncherApp(
                         launcherState,
                         catalog,
                         vm,
-                        storagePermission,
                         launchGate,
-                        onStoragePermission,
                         backStack::openPage,
                         installationVm::prepareInstallForm,
                         openTasks,
@@ -174,16 +168,12 @@ fun LauncherApp(
                         launcherState = launcherState,
                         vm = vm,
                         installationVm = installationVm,
-                        storagePermission = storagePermission,
-                        onStoragePermission = onStoragePermission,
                         onOpenPage = backStack::openPage,
                         onDeleted = { if (backStack.last() == it) backStack.back() },
                         onOpenTasks = openTasks,
                     )
                     settingsEntries(
                         vm = vm,
-                        storagePermission = storagePermission,
-                        onStoragePermission = onStoragePermission,
                         onCalibrateGamePadding = onCalibrateGamePadding,
                     )
                 },

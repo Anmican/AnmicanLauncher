@@ -7,6 +7,7 @@
 package org.anmican.launcher.settings
 
 import android.content.Context
+import org.anmican.launcher.version.GameInstance
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -64,8 +65,9 @@ internal object LandscapeImages {
         if (bitmap != null) LandscapeImage.Custom(id, bitmap) else LandscapeImage.Unavailable(id)
     }
 
-    fun observe(context: Context, directory: Path) = flow<LandscapeImage> {
-        InstanceSettings.get(directory).data
+    fun observe(context: Context, instance: GameInstance) = flow<LandscapeImage> {
+        val directory = instance.directory
+        instance.settings.data
             .map { it.landscapeImageId }
             .distinctUntilChanged()
             .collect { id ->
@@ -91,12 +93,12 @@ internal object LandscapeImages {
             }
     }.catch { failure ->
         if (failure !is Exception || failure is CancellationException) throw failure
-        cache.remove(directory)
+        cache.remove(instance.directory)
         emit(LandscapeImage.Unavailable(null))
     }.flowOn(Dispatchers.IO)
 
-    suspend fun update(context: Context, directory: Path, uri: Uri?) {
-        val settings = InstanceSettings.get(directory)
+    suspend fun update(context: Context, instance: GameInstance, uri: Uri?) {
+        val directory = instance.directory
         val id = uri?.let { UUID.randomUUID().toString() }
         val file = imageFile(context, id)
         var staged: File? = null
@@ -132,14 +134,16 @@ internal object LandscapeImages {
                 else LandscapeImage.Generated
             if (image is LandscapeImage.Custom) preparedImages[image.id] = image
             withContext(NonCancellable) {
-                var previous: String? = null
-                settings.updateData {
-                    previous = it.landscapeImageId
-                    it.copy(landscapeImageId = id)
+                instance.settings.commitCover { settings ->
+                    var previous: String? = null
+                    settings.updateData {
+                        previous = it.landscapeImageId
+                        it.copy(landscapeImageId = id)
+                    }
+                    committed = true
+                    cache.put(directory, image)
+                    removeFile(context, previous)
                 }
-                committed = true
-                cache.put(directory, image)
-                removeFile(context, previous)
             }
         } finally {
             if (id != null) preparedImages.remove(id)

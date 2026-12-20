@@ -55,16 +55,12 @@ internal val settingsRouteSerializers = SerializersModule {
 
 internal fun EntryProviderScope<Destination>.settingsEntries(
     vm: LauncherViewModel,
-    storagePermission: State<Boolean>,
-    onStoragePermission: () -> Unit,
     onCalibrateGamePadding: () -> Unit,
 ) {
     entry<SettingsRoute.Overview> {
         SettingsPage(
             SettingsCategory.Game,
             vm,
-            storagePermission.value,
-            onStoragePermission,
             onCalibrateGamePadding
         )
     }
@@ -72,8 +68,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
         SettingsPage(
             SettingsCategory.Java,
             vm,
-            storagePermission.value,
-            onStoragePermission,
             onCalibrateGamePadding
         )
     }
@@ -81,8 +75,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
         SettingsPage(
             SettingsCategory.Vulkan,
             vm,
-            storagePermission.value,
-            onStoragePermission,
             onCalibrateGamePadding
         )
     }
@@ -90,8 +82,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
         SettingsPage(
             SettingsCategory.Natives,
             vm,
-            storagePermission.value,
-            onStoragePermission,
             onCalibrateGamePadding
         )
     }
@@ -99,8 +89,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
         SettingsPage(
             SettingsCategory.Game,
             vm,
-            storagePermission.value,
-            onStoragePermission,
             onCalibrateGamePadding
         )
     }
@@ -108,8 +96,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
         SettingsPage(
             SettingsCategory.Settings,
             vm,
-            storagePermission.value,
-            onStoragePermission,
             onCalibrateGamePadding
         )
     }
@@ -117,8 +103,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
         SettingsPage(
             SettingsCategory.Controls,
             vm,
-            storagePermission.value,
-            onStoragePermission,
             onCalibrateGamePadding
         )
     }

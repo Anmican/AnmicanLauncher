@@ -29,23 +29,23 @@ import org.anmican.launcher.utils.DeviceMemory
 import org.anmican.launcher.utils.WindowSize
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.GameOptions
-import org.anmican.launcher.version.InstanceManager
-import org.anmican.launcher.version.metadata.VersionJson
+import org.anmican.launcher.version.files.VersionFiles
 import org.anmican.vulkan.VulkanDriver
 
 /** 一次游戏会话的生命周期：从组件准备、JVM 运行到 Activity 销毁的清理都由它持有。 */
 internal class GameSession(
     private val context: Context,
-    val gameSettings: GameSettingsData,
-    private val sessionId: String,
+    request: GameRequest,
 ) {
+    val gameSettings = request.gameSettings
+    private val sessionId = request.sessionId
 
     private val outcomeStore by lazy { FileGameSessionOutcomeStore(gameSessionOutcomeFile(context)) }
     private val outcomeLock = Any()
     private var cancelledByUser = false
     private var fatalRecorded = false
     private var accessToken: String? = null
-    private lateinit var version: VersionJson
+    private lateinit var versionFiles: VersionFiles
     private lateinit var instance: GameInstance
     private lateinit var jre: JreImage
     private lateinit var vulkanDriver: VulkanDriver
@@ -78,8 +78,10 @@ internal class GameSession(
         if (::nativeRuntime.isInitialized) return
         val app = context.applicationContext as AnmicanApplication
         try {
-            instance = InstanceManager(Path.of(request.gameRoot), Path.of(request.versionsRoot)).get(request.instanceId)
-            version = instance.requireVersion()
+            val root = Path.of(request.gameRoot)
+            require(GameInstance.validateName(request.instanceId) == null)
+            instance = GameInstance(root, request.instanceId, root.resolve("versions").resolve(request.instanceId))
+            versionFiles = instance.files()
             val components = request.components
             val packages = context.runtimeNativePackages()
             startupTrace(sessionId, "Native verification started")
@@ -156,7 +158,7 @@ internal class GameSession(
 
     fun buildLaunchPlan(request: GameRequest, windowSize: WindowSize): LaunchPlan {
         val extractionDirectory = Files.createDirectories(context.cacheDir.toPath().resolve("game-natives"))
-        val files = ResolvedGameVersion.forInstance(instance, extractionDirectory, version)
+        val files = ResolvedGameVersion.forInstance(instance, extractionDirectory, versionFiles)
         files.requireClasspathFiles()
         val heap = JvmMemory.resolve(gameSettings.memory, DeviceMemory.readRam(context)) {
             DeviceMemory.readSwapFreeMb()
@@ -170,6 +172,8 @@ internal class GameSession(
         plan.notes.filter { it.contains(context.getString(R.string.unresolved_argument_prefix)) }.forEach { Log.w(TAG, "[plan] $it") }
         return plan
     }
+
+    val instanceSettings get() = instance.settings
 
     fun readHudOptions(): GameOptions.HudOptions =
         if (::instance.isInitialized) GameOptions.readHudOptions(instance.directory)

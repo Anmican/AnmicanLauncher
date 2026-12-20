@@ -102,15 +102,12 @@ private sealed interface LauncherScene {
 class MainActivity : ComponentActivity() {
     private val launcherVm: LauncherViewModel by viewModels()
     private val gameRun get() = (application as AnmicanApplication).gameRun
-    private var storageAccess by mutableStateOf(false)
     private var launcherInsets by mutableStateOf<android.view.WindowInsets?>(null)
     private var curtainActionBounds: Rect? = null
 
     override fun onResume() {
         super.onResume()
         applyImmersiveWindow()
-        storageAccess = android.os.Environment.isExternalStorageManager()
-        launcherVm.setStorageAccess(storageAccess)
         if (gameRun.syncWithGameProcess() is LauncherRunState.Idle) {
             launcherVm.refreshInstalledVersions()
         }
@@ -141,8 +138,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         gameRun.syncWithGameProcess()
-        storageAccess = android.os.Environment.isExternalStorageManager()
-        launcherVm.setStorageAccess(storageAccess)
         enableEdgeToEdge()
         applyImmersiveWindow()
         if (savedInstanceState == null) receiveSharedImport(intent)
@@ -214,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val selectedLandscape = SelectedLandscape(
                     selectedInstance?.directory,
-                    rememberLandscapeImage(selectedInstance?.directory),
+                    rememberLandscapeImage(selectedInstance),
                 )
                 val curtainImage by rememberUpdatedState(selectedLandscape.image)
                 val curtainDarkTheme by rememberUpdatedState(isSystemInDarkTheme())
@@ -267,9 +262,9 @@ class MainActivity : ComponentActivity() {
                                         launcherVm.reportCurtainReady(
                                             launch.sessionId, this@MainActivity,
                                             GameCurtainAppearance(
-                                                launch.instance.minecraftVersion,
+                                                launch.instance.minecraftVersion?.id,
                                                 launch.instance.loaderName,
-                                                launch.instance.loaderVersion,
+                                                launch.instance.loader?.label,
                                                 (curtainImage as? LandscapeImage.Custom)?.id,
                                                 curtainDarkTheme,
                                             ),
@@ -373,6 +368,7 @@ class MainActivity : ComponentActivity() {
                                             it.directory == displayedScene.directory
                                         }
                                         LandscapeEditor(
+                                            instance = instance,
                                             directory = displayedScene.directory,
                                             windowInsets = launcherInsets,
                                             status = editStatus,
@@ -392,8 +388,6 @@ class MainActivity : ComponentActivity() {
                                                         .imePadding(),
                                                     windowInsets = launcherInsets,
                                                     vm = launcherVm,
-                                                    storageAccess = storageAccess,
-                                                    onStoragePermission = ::requestStorageAccess,
                                                     onCalibrateGamePadding = {
                                                         focusManager.clearFocus(force = true)
                                                         keyboard?.hide()
@@ -490,17 +484,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestStorageAccess() {
-        try {
-            GameAccessSettings.open(this)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(
-                this,
-                getString(R.string.grant_launcher_file_access),
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
+
 }
 
 @Composable

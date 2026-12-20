@@ -17,17 +17,18 @@ class InstanceSettingsStoreTest {
     @Test fun reopeningKeepsSettingsAndCoordinationFilesInsideInstanceFolder() = runBlocking {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val path = Files.createTempDirectory(cache.toPath(), "instance-settings")
+        var store = InstanceSettings(path)
         try {
-            val store = InstanceSettings.get(path)
             assertEquals(InstanceSettingsData(), store.data.first())
             val saved = store.updateData { it.copy(autoCheckVanillaUpdates = false) }
             repeat(2) {
-                InstanceSettings.close(path)
-                assertEquals(saved, InstanceSettings.get(path).data.first())
+                store.close()
+                store = InstanceSettings(path)
+                assertEquals(saved, store.data.first())
                 assertEquals(listOf(".anmican"), path.toFile().list()!!.toList())
             }
         } finally {
-            InstanceSettings.close(path)
+            store.close()
             path.toFile().deleteRecursively()
         }
     }

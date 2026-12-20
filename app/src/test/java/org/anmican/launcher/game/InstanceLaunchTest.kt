@@ -1,5 +1,9 @@
 package org.anmican.launcher.game
 
+import org.anmican.launcher.version.renameFixture
+
+import org.anmican.launcher.version.createEmpty
+
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
@@ -22,7 +26,7 @@ class InstanceLaunchTest : StringResourceTest() {
 
     private fun install(root: Path, name: String): VersionJson {
         val version = VersionJson.parse(json)
-        InstanceManager(root).create(name).directory
+        InstanceManager(root).createEmpty(name).directory
         InstanceManager(root).get(name).save(json)
         VersionFileResolver.classpath(InstanceManager(root).get(name).files()).forEach { file ->
                 val path = Path.of(file)
@@ -60,9 +64,9 @@ class InstanceLaunchTest : StringResourceTest() {
         val before = launch(root, "26.3")
         val options = root.resolve("versions/26.3/options.txt")
         Files.write(options, "lang:en_us\n".toByteArray())
-        InstanceManager(root).rename("26.3", "独立存档")
+        InstanceManager(root).renameFixture("26.3", "独立存档")
         val after = launch(root, "独立存档")
-        assertEquals("26.3", InstanceManager(root).get("独立存档").versionJson!!.id)
+        assertEquals("26.3", InstanceManager(root).get("独立存档").requireVersion().id)
         assertTrue(after.classpath.all { Files.isRegularFile(Path.of(it)) })
         assertEquals(before.classpath.dropLast(1), after.classpath.dropLast(1))
         assertEquals(before.argument("--assetsDir"), after.argument("--assetsDir"))

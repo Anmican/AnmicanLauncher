@@ -42,14 +42,14 @@ internal data class SelectedLandscape(val directory: Path?, val image: Landscape
 internal val LocalSelectedLandscape = staticCompositionLocalOf<SelectedLandscape?> { null }
 
 @Composable
-internal fun rememberLandscapeImage(directory: Path?): LandscapeImage {
-    if (directory == null) return LandscapeImage.Generated
+internal fun rememberLandscapeImage(instance: org.anmican.launcher.version.GameInstance?): LandscapeImage {
+    val directory = instance?.directory ?: return LandscapeImage.Generated
     val selected = LocalSelectedLandscape.current
     if (directory == selected?.directory) return selected.image
     val context = LocalContext.current.applicationContext
-    return key(directory) {
+    return key(instance) {
         produceState(LandscapeImages.cached(directory) ?: LandscapeImage.LoadingSettings, directory) {
-            LandscapeImages.observe(context, directory).collect { value = it }
+            LandscapeImages.observe(context, instance).collect { value = it }
         }.value
     }
 }

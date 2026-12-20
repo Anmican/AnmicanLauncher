@@ -11,7 +11,6 @@ import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.files.VersionFileResolver
-import org.anmican.launcher.version.loader.LoaderProfile
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
 
@@ -25,7 +24,6 @@ internal data class ResolvedGameVersion(
     val classpath: List<String>,
     val instanceId: String,
     val librariesDir: String? = null,
-    val launchProfile: LoaderProfile? = null,
 ) {
     fun requireClasspathFiles() {
         val missing = classpath.filterNot { java.nio.file.Files.isRegularFile(Path.of(it)) }
@@ -38,20 +36,19 @@ internal data class ResolvedGameVersion(
         fun forInstance(
             instance: GameInstance,
             nativesDir: Path,
-            version: VersionJson = instance.requireVersion(),
+            files: org.anmican.launcher.version.files.VersionFiles = instance.files(),
         ): ResolvedGameVersion {
             val profile = VersionRuleContext.ANDROID_ARM64_GAME
             val sharedRoot = instance.root
             val directory = instance.directory
             return ResolvedGameVersion(
-                version = version,
-                launchProfile = instance.launchProfile,
+                version = files.version,
                 profile = profile,
                 gameDir = directory.toString(),
                 assetsDir = sharedRoot.resolve("assets").toString(),
                 nativesDir = nativesDir.toAbsolutePath().normalize().toString(),
-                classpath = VersionFileResolver.classpath(instance.files(version), profile),
-                instanceId = instance.instanceId,
+                classpath = VersionFileResolver.classpath(files, profile),
+                instanceId = instance.id,
                 librariesDir = sharedRoot.resolve("libraries").toString(),
             )
         }

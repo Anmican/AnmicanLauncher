@@ -1,5 +1,7 @@
 package org.anmican.launcher.game
 
+import org.anmican.launcher.version.createEmpty
+
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -311,7 +313,7 @@ class ClasspathTest : StringResourceTest() {
     @Test
     fun `classpath preserves library order excludes other resources and ends with instance client`() {
         val root = temporary.root.toPath()
-        val instance = org.anmican.launcher.version.InstanceManager(root).create("test-instance")
+        val instance = org.anmican.launcher.version.InstanceManager(root).createEmpty("test-instance")
         val raw = org.anmican.launcher.version.metadata.MinecraftJson.parseToJsonElement(
             javaClass.getResource("/version/26.3.json")!!.readText()) as kotlinx.serialization.json.JsonObject
         val libraries = org.anmican.launcher.version.metadata.MinecraftJson.parseToJsonElement(

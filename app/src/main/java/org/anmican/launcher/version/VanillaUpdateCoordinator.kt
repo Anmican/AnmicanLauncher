@@ -32,7 +32,7 @@ import org.anmican.launcher.version.metadata.VersionManifest
 internal class VanillaUpdateCoordinator(
     private val app: AnmicanApplication,
     private val tasks: TaskRegistry,
-    private val operations: InstanceOperations,
+    private val operations: InstanceManager,
     private val scope: CoroutineScope,
     private val runner: InstallTaskRunner,
 ) {
@@ -44,20 +44,20 @@ internal class VanillaUpdateCoordinator(
 
     fun observe() {
         scope.launch {
-            val directories = Settings.data.map { it.version.gameDirectory }.distinctUntilChanged()
-            combine(app.manifestStore.manifest, directories, updateScanRequests) { manifest, directory, _ ->
-                manifest to directory
-            }.collectLatest { (manifest, directory) ->
+            combine(app.manifestStore.manifest, app.instanceManager.instances, updateScanRequests) { manifest, instances, _ ->
+                manifest to instances
+            }.collectLatest { (manifest, instances) ->
+                if (instances == null) return@collectLatest
                 latestManifest = manifest
                 val previousOffers = pendingUpdates.keys.toSet()
                 val (updates, existingOffers) = withContext(Dispatchers.IO) {
                     try {
-                        val gameDirectory = GameDirectory.resolve(app, directory)
-                        val versions = gameDirectory.versions.toAbsolutePath().normalize()
+                        val manager = app.instanceManager
+                        val versions = manager.versions.toAbsolutePath().normalize()
                         val existing = previousOffers.filterTo(mutableSetOf()) {
                             it.parent == versions && Files.isDirectory(it)
                         }
-                        gameDirectory.manager().findVanillaUpdates(manifest) to existing
+                        manager.findVanillaUpdates(manifest) to existing
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         Log.w("AnmicanLauncher", app.getString(R.string.cannot_check_for_vanilla_updates), error)
