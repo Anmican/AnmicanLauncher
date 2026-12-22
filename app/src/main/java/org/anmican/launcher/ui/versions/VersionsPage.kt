@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -57,41 +56,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.anmican.launcher.R
 import kotlinx.coroutines.launch
+import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.R
 import org.anmican.launcher.settings.InstanceSettingsData
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.ui.Skeleton
+import org.anmican.launcher.ui.SceneAlertDialog
 import org.anmican.launcher.ui.UiSection
 import org.anmican.launcher.ui.home.subtitle
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.messageRes
-
-@Composable
-internal fun ManageVersionPage(
-    state: LauncherUiState,
-    vm: LauncherViewModel,
-    versionId: String,
-    installationVm: VersionInstallViewModel,
-    onSettings: (String) -> Unit,
-    onMods: (String) -> Unit,
-    onOpenTasks: () -> Unit,
-    onDeleted: () -> Unit,
-) {
-    val installation by installationVm.state.collectAsState()
-    var managedName by rememberSaveable(versionId) { mutableStateOf(versionId) }
-    VersionManagementPage(
-        state, vm, managedName, installation, installationVm::cancelInstall, onOpenTasks,
-        onSettings = { onSettings(managedName) },
-        onMods = { onMods(managedName) },
-        onRenamed = { managedName = it },
-        onDeleted = onDeleted,
-    )
-}
 
 // Reserve room for controls and padding, then scale the title space with the font.
 internal fun versionColumns(widthDp: Float, fontScale: Float): Int =
@@ -100,8 +77,9 @@ internal fun versionColumns(widthDp: Float, fontScale: Float): Int =
 @Composable
 internal fun VersionsPage(
     state: LauncherUiState, vm: LauncherViewModel,
-    onInstall: () -> Unit, onManage: (String) -> Unit
 ) {
+    val navigator = LocalNavigator.current
+    val onInstall = { navigator.open(VersionRoute.Install) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         org.anmican.launcher.ui.PageHeader(true, 104) { roomy ->
             val enabled = !state.busy && !state.scanningInstalled
@@ -195,7 +173,7 @@ internal fun VersionsPage(
                                     Modifier.size(18.dp), tint = colors.primary
                                 )
                                 IconButton(
-                                    onClick = { onManage(version.id) },
+                                    onClick = { navigator.open(VersionRoute.Manage(version.id)) },
                                     enabled = !state.busy
                                 ) {
                                     Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.manage_version, version.id))
@@ -222,18 +200,15 @@ internal fun VersionsPage(
 }
 
 @Composable
-private fun VersionManagementPage(
+internal fun ManageVersionPage(
     state: LauncherUiState,
     vm: LauncherViewModel,
-    name: String,
-    installation: VersionInstallUiState,
-    onCancel: () -> Unit,
-    onOpenTasks: () -> Unit,
-    onSettings: () -> Unit,
-    onMods: () -> Unit,
-    onRenamed: (String) -> Unit,
-    onDeleted: () -> Unit
+    versionId: String,
+    installationVm: VersionInstallViewModel,
 ) {
+    val navigator = LocalNavigator.current
+    val installation by installationVm.state.collectAsState()
+    var name by rememberSaveable(versionId) { mutableStateOf(versionId) }
     val version = state.installedVersions.firstOrNull { it.id == name }
     var showRename by rememberSaveable(name) { mutableStateOf(false) }
     var showDelete by rememberSaveable(name) { mutableStateOf(false) }
@@ -280,9 +255,11 @@ private fun VersionManagementPage(
                 R.drawable.ic_tune,
                 canModify,
                 first = true,
-                click = onSettings
+                click = { navigator.open(VersionRoute.LaunchSettings(name)) }
             )
-            ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify, click = onMods)
+            ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify) {
+                navigator.open(VersionRoute.Mods(name))
+            }
             ManageAction(
                 stringResource(R.string.repair_version), R.drawable.ic_refresh,
                 !state.busy && !installation.versionBusy && version?.minecraftVersion != null
@@ -294,8 +271,7 @@ private fun VersionManagementPage(
         }
         if (installation.lastOperationInstance == name) VersionInstallStatus(
             installation,
-            onCancel,
-            onOpenTasks
+            installationVm::cancelInstall,
         )
         ManageAction(
             stringResource(R.string.delete_version),
@@ -307,7 +283,7 @@ private fun VersionManagementPage(
         ) { showDelete = true }
     }
     if (showRename) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { showRename = false }, title = { Text(stringResource(R.string.rename_version)) },
             text = {
                 OutlinedTextField(
@@ -321,14 +297,15 @@ private fun VersionManagementPage(
                     enabled = canModify && editedName != name && nameError == null,
                     onClick = {
                         vm.renameVersion(checkNotNull(version), editedName) { renamed ->
-                            showRename = false; onRenamed(renamed)
+                            showRename = false
+                            name = renamed
                         }
                     }) { Text(stringResource(R.string.save)) }
             },
             dismissButton = { TextButton(onClick = { showRename = false }) { Text(stringResource(R.string.cancel)) } })
     }
     if (showDelete) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { showDelete = false }, title = { Text(stringResource(R.string.confirm_version_deletion)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,7 +321,9 @@ private fun VersionManagementPage(
                     enabled = canModify,
                     onClick = {
                         showDelete = false
-                        vm.deleteVersion(checkNotNull(version), onDeleted)
+                        vm.deleteVersion(checkNotNull(version)) {
+                            navigator.popIfCurrent(VersionRoute.Manage(versionId))
+                        }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) { Text(stringResource(R.string.delete)) }

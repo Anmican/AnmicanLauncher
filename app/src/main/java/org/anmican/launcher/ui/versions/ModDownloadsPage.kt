@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
+import org.anmican.launcher.ui.LocalNavigator
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.PageHeader
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +54,7 @@ import org.anmican.launcher.version.mods.ModQuery
 import org.anmican.launcher.version.mods.Modrinth
 
 @Composable
-internal fun ModDownloadsPage(manager: InstanceMods, onOpenMod: (String) -> Unit) {
+internal fun ModDownloadsPage(manager: InstanceMods, instanceId: String) {
     var target by remember(manager) { mutableStateOf(manager.searchTarget) }
     var error by remember(manager) { mutableStateOf<String?>(null) }
     LaunchedEffect(manager) {
@@ -71,12 +72,13 @@ internal fun ModDownloadsPage(manager: InstanceMods, onOpenMod: (String) -> Unit
         if (target == null) ModPageHeader("Modrinth")
         val compatible = target
         if (compatible == null) ModPageStatus(null, error)
-        else ModSearchResults(compatible, onOpenMod)
+        else ModSearchResults(compatible, instanceId)
     }
 }
 
 @Composable
-private fun ModSearchResults(target: ModTarget, onOpenMod: (String) -> Unit) {
+private fun ModSearchResults(target: ModTarget, instanceId: String) {
+    val navigator = LocalNavigator.current
     val focus = LocalFocusManager.current
     var query by rememberSaveable(target.minecraft, target.loader) { mutableStateOf("") }
     var submitted by rememberSaveable(target.minecraft, target.loader) { mutableStateOf("") }
@@ -174,7 +176,9 @@ private fun ModSearchResults(target: ModTarget, onOpenMod: (String) -> Unit) {
             val entry = Mcmod.cached(hit.id)
             Panel(
                 Modifier.clip(MaterialTheme.shapes.medium)
-                    .clickable(onClickLabel = "打开模组详情") { onOpenMod(hit.id) },
+                    .clickable(onClickLabel = "打开模组详情") {
+                        navigator.open(VersionRoute.ModDetail(instanceId, ModDetailSource.Online(hit.id)))
+                    },
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ModIcon(hit.title, hit.iconUrl)

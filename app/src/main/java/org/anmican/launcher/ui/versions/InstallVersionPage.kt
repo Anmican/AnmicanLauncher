@@ -26,7 +26,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.ui.settings.SettingsRoute
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -65,9 +67,8 @@ internal fun InstallVersionPage(
     directory: InstanceDirectorySnapshot,
     snapshotReady: Boolean,
     vm: VersionInstallViewModel = viewModel(),
-    onDownloadSettings: () -> Unit,
-    onOpenTasks: () -> Unit
 ) {
+    val navigator = LocalNavigator.current
     val state by vm.state.collectAsState()
     val nameError = when {
         !snapshotReady -> R.string.reading_existing_version_names
@@ -137,9 +138,9 @@ internal fun InstallVersionPage(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    VersionInstallStatus(state, vm::cancelInstall, onOpenTasks, vm::continueActiveOnMetered)
+                    VersionInstallStatus(state, vm::cancelInstall, vm::continueActiveOnMetered)
                     FlowRow {
-                        TextButton(onClick = onDownloadSettings) { Text(stringResource(R.string.download_source)) }
+                        TextButton(onClick = { navigator.open(SettingsRoute.Downloads) }) { Text(stringResource(R.string.download_source)) }
                         if (latest != null) {
                             TextButton(onClick = { vm.reopenModal(latest.id) }) { Text(stringResource(R.string.task_log)) }
                         }
@@ -156,7 +157,7 @@ internal fun InstallVersionPage(
             }
         }
     }
-    if (showLog) AlertDialog(
+    if (showLog) SceneAlertDialog(
         onDismissRequest = { showLog = false },
         title = { Text(stringResource(R.string.version_lookup_log), style = MaterialTheme.typography.titleMedium) },
         text = {
@@ -382,7 +383,6 @@ private fun LoaderBuildPicker(state: VersionInstallUiState, vm: VersionInstallVi
 internal fun VersionInstallStatus(
     state: VersionInstallUiState,
     onCancel: () -> Unit,
-    onOpenTasks: () -> Unit,
     onContinueOnMetered: () -> Unit = {},
 ) {
     when (val task = state.task) {
@@ -407,7 +407,7 @@ internal fun VersionInstallStatus(
                 if (task.pausedForMetered) {
                     TextButton(onClick = onContinueOnMetered) { Text(stringResource(R.string.continue_on_metered)) }
                 }
-                TextButton(onClick = onOpenTasks) { Text(stringResource(R.string.view_background_tasks)) }
+                TextButton(onClick = LocalNavigator.current::openTasks) { Text(stringResource(R.string.view_background_tasks)) }
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel_task)) }
             }
         }

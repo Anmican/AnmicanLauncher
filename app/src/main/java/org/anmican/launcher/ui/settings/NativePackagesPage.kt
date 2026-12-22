@@ -17,7 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -133,12 +133,12 @@ internal fun NativePackagesPage(actions: NativePageActions) {
 
     when (val current = dialog) {
         null -> Unit
-        is NativeDialog.Notice -> AlertDialog(
+        is NativeDialog.Notice -> SceneAlertDialog(
             onDismissRequest = dismiss,
             text = { Text(current.text, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.ok)) } },
         )
-        NativeDialog.Download -> AlertDialog(
+        NativeDialog.Download -> SceneAlertDialog(
             onDismissRequest = dismiss,
             title = { Text(stringResource(R.string.download_jna)) },
             text = {
@@ -181,7 +181,7 @@ internal fun NativePackagesPage(actions: NativePageActions) {
             },
             confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } },
         )
-        is NativeRemovalTarget -> AlertDialog(
+        is NativeRemovalTarget -> SceneAlertDialog(
             onDismissRequest = dismiss,
             title = { Text(current.title) },
             text = { Text(stringResource(R.string.library_removal_warning)) },
@@ -249,7 +249,7 @@ private fun NativeLibraryItem(
             }
         }
     }
-    if (details) AlertDialog(
+    if (details) SceneAlertDialog(
         onDismissRequest = { details = false },
         title = { Text(title) },
         text = {
@@ -277,7 +277,7 @@ internal fun NativeReplacementDialog(
     onDismiss: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    AlertDialog(
+    SceneAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.remove_older_libraries)) },
         text = {

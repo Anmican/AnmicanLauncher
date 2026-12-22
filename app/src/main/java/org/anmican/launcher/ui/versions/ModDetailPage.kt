@@ -24,7 +24,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.foundation.clickable
 import org.anmican.launcher.version.mods.ModDependency
 import androidx.compose.runtime.setValue
@@ -47,7 +48,8 @@ private data class ResolvedMod(val project: ModrinthProject, val installed: Modr
 private data class CompatibleVersions(val target: ModTarget, val versions: List<ModVersion>)
 
 @Composable
-internal fun ModDetailPage(manager: InstanceMods, source: ModDetailSource, onOpenMod: (String) -> Unit) {
+internal fun ModDetailPage(manager: InstanceMods, instanceId: String, source: ModDetailSource) {
+    val navigator = LocalNavigator.current
     val local = (source as? ModDetailSource.Local)?.let { LocalMod(it.filename) }
     var details by remember(manager, source) { mutableStateOf<Result<ResolvedMod?>?>(null) }
     var compatible by remember(manager, source) { mutableStateOf<Result<CompatibleVersions?>?>(null) }
@@ -126,7 +128,7 @@ internal fun ModDetailPage(manager: InstanceMods, source: ModDetailSource, onOpe
                 pending = null
                 manager.startInstall(available.target, version, project.title, includeRequired)
             }
-            AlertDialog(
+            SceneAlertDialog(
                 onDismissRequest = { pending = null },
                 title = { Text("安装 ${project.title}") },
                 text = {
@@ -245,7 +247,9 @@ internal fun ModDetailPage(manager: InstanceMods, source: ModDetailSource, onOpe
                                 val linked = id != null && id != project.id
                                 Text(
                                     "$prefix · ${dependency.label(projects)}$pin",
-                                    modifier = if (linked) Modifier.clickable { onOpenMod(checkNotNull(id)) } else Modifier,
+                                    modifier = if (linked) Modifier.clickable {
+                                        navigator.open(VersionRoute.ModDetail(instanceId, ModDetailSource.Online(checkNotNull(id))))
+                                    } else Modifier,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

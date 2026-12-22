@@ -48,9 +48,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.ui.LocalNavigator
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
-import org.anmican.launcher.ui.Destination
 import org.anmican.launcher.ui.LaunchActionButton
 import org.anmican.launcher.ui.LaunchCheckStatus
 import org.anmican.launcher.ui.LaunchFixAction
@@ -69,11 +69,8 @@ internal fun HomePage(
     launchGate: LaunchGateState,
     onLaunch: () -> Unit,
     onSelectVersion: (String) -> Unit,
-    onInstall: () -> Unit,
-    onVersions: () -> Unit,
-    onOpenPage: (Destination) -> Unit,
-    onOpenTasks: () -> Unit,
 ) {
+    val navigator = LocalNavigator.current
     val openLandscapeEditor = LocalOpenLandscapeEditor.current
     val launch = LocalLaunchPresentation.current
     val interactive = LocalSceneInteractive.current
@@ -88,15 +85,13 @@ internal fun HomePage(
         state,
         { picking = false },
         onSelectVersion,
-        onVersions,
-        onInstall
     )
 
     val runFixAction: (LaunchFixAction) -> Unit = { action ->
         when (action) {
-            is LaunchFixAction.Navigate -> onOpenPage(action.destination)
+            is LaunchFixAction.Navigate -> navigator.open(action.destination)
             LaunchFixAction.SelectVersion -> pick()
-            LaunchFixAction.OpenTasks -> onOpenTasks()
+            LaunchFixAction.OpenTasks -> navigator.openTasks()
         }
     }
 
@@ -160,7 +155,7 @@ internal fun HomePage(
                             .fillMaxWidth()
                             .height(148.dp * scale.coerceAtLeast(1f))
                     )
-                    AccountButton(catalog, Modifier.fillMaxWidth(), tight) { onOpenPage(HomeRoute.Accounts) }
+                    AccountButton(catalog, Modifier.fillMaxWidth(), tight) { navigator.open(HomeRoute.Accounts) }
                     val primary = launchGate.primaryBlocker
                     val [statusText, isError] = when {
                         primary != null -> primary.status.summary to (primary.status is LaunchCheckStatus.Blocked)

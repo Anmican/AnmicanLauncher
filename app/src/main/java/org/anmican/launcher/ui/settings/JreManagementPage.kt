@@ -13,7 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.items
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,7 +51,7 @@ internal fun rememberJreImporter(vm: LauncherViewModel, busy: Boolean): () -> Un
         }
     }
     importUri?.let { uri ->
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { importUri = null },
             title = { Text(stringResource(R.string.import_jre)) },
             text = {

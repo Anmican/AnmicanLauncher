@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -204,7 +204,7 @@ private fun ControlLayoutItem(
             }.trim()
         }
         val exportLabel = if (item.builtIn || item.resourceFileCount > 0) stringResource(R.string.export_zip) else stringResource(R.string.export_json)
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = dismiss,
             title = { Text(item.displayName) },
             text = {
@@ -227,7 +227,7 @@ private fun ControlLayoutItem(
     }
 
     if (dialog == LayoutDialog.Rename) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = dismiss,
             title = { Text(stringResource(R.string.rename_layout_folder)) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
@@ -245,7 +245,7 @@ private fun ControlLayoutItem(
     }
 
     if (dialog == LayoutDialog.Delete) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = dismiss,
             title = { Text(stringResource(R.string.delete_control_layout)) },
             text = { Text(stringResource(R.string.delete_layout_warning, item.displayName)) },

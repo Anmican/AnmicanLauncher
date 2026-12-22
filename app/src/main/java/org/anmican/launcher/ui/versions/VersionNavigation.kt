@@ -21,7 +21,6 @@ import org.anmican.launcher.ui.Destination
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.settings.InstanceSettingsPage
-import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.mods.InstanceMods
 
@@ -75,9 +74,6 @@ internal fun EntryProviderScope<Destination>.versionEntries(
     launcherState: State<LauncherUiState>,
     vm: LauncherViewModel,
     installationVm: VersionInstallViewModel,
-    onOpenPage: (Destination) -> Unit,
-    onDeleted: (VersionRoute.Manage) -> Unit,
-    onOpenTasks: () -> Unit,
 ) {
     val state by launcherState
 
@@ -85,11 +81,6 @@ internal fun EntryProviderScope<Destination>.versionEntries(
         VersionsPage(
             state = state,
             vm = vm,
-            onInstall = {
-                installationVm.prepareInstallForm()
-                onOpenPage(VersionRoute.Install)
-            },
-            onManage = { onOpenPage(VersionRoute.Manage(it)) },
         )
     }
     entry<VersionRoute.Install> {
@@ -97,8 +88,6 @@ internal fun EntryProviderScope<Destination>.versionEntries(
             state.versionDirectory,
             !state.scanningInstalled,
             vm = installationVm,
-            onDownloadSettings = { onOpenPage(SettingsRoute.Downloads) },
-            onOpenTasks = onOpenTasks,
         )
     }
     entry<VersionRoute.LaunchSettings> { route ->
@@ -107,27 +96,17 @@ internal fun EntryProviderScope<Destination>.versionEntries(
     }
     entry<VersionRoute.Mods> { route ->
         InstanceModDestination(state, route.versionId) { instance, manager ->
-            InstanceModsPage(
-                instance, manager,
-                onDownload = { onOpenPage(VersionRoute.ModDownloads(route.versionId)) },
-                onOpenMod = { mod ->
-                    onOpenPage(VersionRoute.ModDetail(route.versionId, ModDetailSource.Local(mod.filename)))
-                },
-            )
+            InstanceModsPage(instance, manager)
         }
     }
     entry<VersionRoute.ModDownloads> { route ->
-        InstanceModDestination(state, route.versionId) { _, manager ->
-            ModDownloadsPage(manager) { projectId ->
-                onOpenPage(VersionRoute.ModDetail(route.versionId, ModDetailSource.Online(projectId)))
-            }
+        InstanceModDestination(state, route.versionId) { instance, manager ->
+            ModDownloadsPage(manager, instance.id)
         }
     }
     entry<VersionRoute.ModDetail> { route ->
-        InstanceModDestination(state, route.versionId) { _, manager ->
-            ModDetailPage(manager, route.source) { projectId ->
-                onOpenPage(VersionRoute.ModDetail(route.versionId, ModDetailSource.Online(projectId)))
-            }
+        InstanceModDestination(state, route.versionId) { instance, manager ->
+            ModDetailPage(manager, instance.id, route.source)
         }
     }
     entry<VersionRoute.Manage> { route ->
@@ -136,10 +115,6 @@ internal fun EntryProviderScope<Destination>.versionEntries(
             vm = vm,
             versionId = route.versionId,
             installationVm = installationVm,
-            onOpenTasks = onOpenTasks,
-            onSettings = { onOpenPage(VersionRoute.LaunchSettings(it)) },
-            onMods = { onOpenPage(VersionRoute.Mods(it)) },
-            onDeleted = { onDeleted(route) },
         )
     }
 }

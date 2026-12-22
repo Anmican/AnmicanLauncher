@@ -1,5 +1,6 @@
 package org.anmican.launcher.ui
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import kotlinx.serialization.json.Json
 import org.anmican.launcher.ui.home.HomeRoute
@@ -11,6 +12,33 @@ import org.junit.Test
 
 class LauncherNavigationTest {
     private val routeJson = Json { serializersModule = launcherRouteSerializers }
+
+    @Test fun openingInstallPreparesOnceAndBackDismissesTasksFirst() {
+        val stack = NavBackStack<Destination>(HomeRoute.Overview)
+        var prepared = 0
+        val navigator = LauncherNavigator(stack, mutableStateOf(false)) { prepared++ }
+        navigator.open(VersionRoute.Install)
+        navigator.open(VersionRoute.Install)
+        assertEquals(1, prepared)
+        navigator.openTasks()
+        navigator.back()
+        assertEquals(false, navigator.showTasks)
+        assertEquals(VersionRoute.Install, stack.last())
+        navigator.back()
+        assertEquals(HomeRoute.Overview, stack.last())
+    }
+
+    @Test fun delayedDeleteOnlyClosesTheMatchingPage() {
+        val manage = VersionRoute.Manage("World")
+        val stack = NavBackStack<Destination>(HomeRoute.Overview, manage)
+        val navigator = LauncherNavigator(stack, mutableStateOf(false)) {}
+        navigator.open(SettingsRoute.Downloads)
+        navigator.popIfCurrent(manage)
+        assertEquals(SettingsRoute.Downloads, stack.last())
+        navigator.back()
+        navigator.popIfCurrent(manage)
+        assertEquals(HomeRoute.Overview, stack.last())
+    }
 
     @Test fun switchingSectionsPreservesHistoryAndHomeStillReturnsToRoot() {
         val backStack = NavBackStack<Destination>(HomeRoute.Overview, VersionRoute.Overview, VersionRoute.Install)

@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -495,7 +494,7 @@ private fun LauncherImportDialogs(launcherVm: LauncherViewModel) {
         SharedComponentImportDialog(launcherVm.sharedComponentImport)
     } else {
         val prompt = launcherVm.driverRisk
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { prompt.respond(risk, false) },
             title = { Text(stringResource(R.string.unknown_vulkan_driver)) },
             text = {

@@ -22,6 +22,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,94 +91,77 @@ fun LauncherApp(
     if (interactive) TaskModalHost(tasks, taskRegistry)
 
     val backStack = rememberLauncherBackStack()
-    var showTasks by rememberSaveable { mutableStateOf(false) }
-
-    val backToPreviousPage: () -> Unit = { backStack.back() }
-    val openTasks: () -> Unit = { showTasks = true }
-    val handleBack: () -> Unit = {
-        if (showTasks) {
-            showTasks = false
-        } else {
-            backToPreviousPage()
-        }
+    val tasksVisible = rememberSaveable { mutableStateOf(false) }
+    val navigator = remember(backStack, tasksVisible, installationVm) {
+        LauncherNavigator(backStack, tasksVisible, installationVm::prepareInstallForm)
     }
     val destination = backStack.last()
-    val interceptBack = showTasks
-    BackHandler(enabled = interactive && interceptBack, onBack = handleBack)
+    val showTasks = navigator.showTasks
+    BackHandler(enabled = interactive && showTasks, onBack = navigator::back)
 
     val focusManager = LocalFocusManager.current
     LaunchedEffect(destination, showTasks) { focusManager.clearFocus(force = true) }
 
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        LauncherScaffold(
-            windowInsets = windowInsets,
-            page = LauncherPages.forDestination(destination),
-            tasks = tasks,
-            title = if (destination == VersionRoute.Install) stringResource(R.string.install_version) else "",
-            canGoBack = backStack.size > 1,
-            showTasks = showTasks,
-            onNavigate = backStack::selectPrimaryPage,
-            onBack = handleBack,
-            onTasks = openTasks,
-            onCloseTasks = { showTasks = false },
-            taskContent = {
-                TaskPanel(
-                    tasks,
-                    taskRegistry::requestCancel,
-                    taskRegistry::acknowledge,
-                    taskRegistry::reopenModal,
-                ) { task ->
-                    if (task.state is TaskState.Paused && installationVm.canContinueOnMetered(task.id)) {
-                        androidx.compose.material3.TextButton(
-                            onClick = { installationVm.continueOnMetered(task.id) },
-                        ) { Text(stringResource(R.string.continue_on_metered)) }
-                    }
-                    val log = task.installLog()
-                    val directory = log?.directory
-                    if (task.state is TaskState.Failed && directory != null &&
-                        state.installedVersions.any { it.directory == directory && it.minecraftVersion != null }
-                    ) {
-                        androidx.compose.material3.TextButton(
-                            enabled = !state.busy && !installation.versionBusy && !state.scanningInstalled,
-                            onClick = { installationVm.repair(log.instance, directory) },
-                        ) { Text(stringResource(R.string.repair_instance)) }
-                    }
-                }
-            },
+    CompositionLocalProvider(LocalNavigator provides navigator) {
+        Box(
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
         ) {
-            LauncherNavDisplay(
-                backStack = backStack,
-                pageBackEnabled = interactive && !interceptBack,
-                onBack = handleBack,
-                modifier = Modifier.fillMaxSize(),
-                entryProvider = entryProvider {
-                    homeEntries(
-                        launcherState,
-                        catalog,
-                        vm,
-                        launchGate,
-                        backStack::openPage,
-                        installationVm::prepareInstallForm,
-                        openTasks,
-                    )
-                    versionEntries(
-                        launcherState = launcherState,
-                        vm = vm,
-                        installationVm = installationVm,
-                        onOpenPage = backStack::openPage,
-                        onDeleted = { if (backStack.last() == it) backStack.back() },
-                        onOpenTasks = openTasks,
-                    )
-                    settingsEntries(
-                        vm = vm,
-                        onCalibrateGamePadding = onCalibrateGamePadding,
-                    )
+            LauncherScaffold(
+                windowInsets = windowInsets,
+                page = LauncherPages.forDestination(destination),
+                tasks = tasks,
+                title = if (destination == VersionRoute.Install) stringResource(R.string.install_version) else "",
+                taskContent = {
+                    TaskPanel(
+                        tasks,
+                        taskRegistry::requestCancel,
+                        taskRegistry::acknowledge,
+                        taskRegistry::reopenModal,
+                    ) { task ->
+                        if (task.state is TaskState.Paused && installationVm.canContinueOnMetered(task.id)) {
+                            androidx.compose.material3.TextButton(
+                                onClick = { installationVm.continueOnMetered(task.id) },
+                            ) { Text(stringResource(R.string.continue_on_metered)) }
+                        }
+                        val log = task.installLog()
+                        val directory = log?.directory
+                        if (task.state is TaskState.Failed && directory != null &&
+                            state.installedVersions.any { it.directory == directory && it.minecraftVersion != null }
+                        ) {
+                            androidx.compose.material3.TextButton(
+                                enabled = !state.busy && !installation.versionBusy && !state.scanningInstalled,
+                                onClick = { installationVm.repair(log.instance, directory) },
+                            ) { Text(stringResource(R.string.repair_instance)) }
+                        }
+                    }
                 },
-            )
+            ) {
+                LauncherNavDisplay(
+                    backStack = backStack,
+                    pageBackEnabled = interactive && !showTasks,
+                    onBack = navigator::back,
+                    modifier = Modifier.fillMaxSize(),
+                    entryProvider = entryProvider {
+                        homeEntries(
+                            launcherState,
+                            catalog,
+                            vm,
+                            launchGate,
+                        )
+                        versionEntries(
+                            launcherState = launcherState,
+                            vm = vm,
+                            installationVm = installationVm,
+                        )
+                        settingsEntries(
+                            vm = vm,
+                            onCalibrateGamePadding = onCalibrateGamePadding,
+                        )
+                    },
+                )
+            }
         }
     }
     val snackbar = remember { SnackbarHostState() }

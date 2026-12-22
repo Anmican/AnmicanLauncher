@@ -31,10 +31,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.ui.LocalNavigator
 import org.anmican.launcher.ui.SceneDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.anmican.launcher.R
 import org.anmican.launcher.ui.LauncherUiState
+import org.anmican.launcher.ui.versions.VersionRoute
 import org.anmican.launcher.ui.versions.VersionIcon
 import org.anmican.launcher.version.GameInstance
 
@@ -47,8 +49,9 @@ internal fun GameInstance.subtitle(): String {
 @Composable
 internal fun InstancePicker(
     state: LauncherUiState, dismiss: () -> Unit,
-    select: (String) -> Unit, manage: () -> Unit, install: () -> Unit
+    select: (String) -> Unit,
 ) {
+    val navigator = LocalNavigator.current
     val versions = state.installedVersions
     val current = state.launchVersionId
     val colors = MaterialTheme.colorScheme
@@ -126,8 +129,8 @@ internal fun InstancePicker(
                     }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { dismiss(); manage() }) { Text(stringResource(R.string.manage_versions)) }
-                    FilledTonalButton(onClick = { dismiss(); install() }) { Text(stringResource(R.string.install_version)) }
+                    TextButton(onClick = { dismiss(); navigator.open(VersionRoute.Overview) }) { Text(stringResource(R.string.manage_versions)) }
+                    FilledTonalButton(onClick = { dismiss(); navigator.open(VersionRoute.Install) }) { Text(stringResource(R.string.install_version)) }
                 }
             }
         }

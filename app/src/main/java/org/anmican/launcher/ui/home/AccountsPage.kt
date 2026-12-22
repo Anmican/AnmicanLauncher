@@ -19,7 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -169,7 +169,7 @@ internal fun AccountsPage(
     }
 
     if (choosingType) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { choosingType = false },
             title = { Text(stringResource(R.string.add_account)) },
             text = {
@@ -195,7 +195,7 @@ internal fun AccountsPage(
         val showError = error != null && name.isNotEmpty()
         val canSave = !busy && error == null
         val save = { if (canSave) onSaveOffline(editingId, name) { editing = false } }
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { if (!busy) editing = false },
             title = { Text(if (editingId == null) stringResource(R.string.create_offline_account) else stringResource(R.string.change_player_name)) },
             text = {
@@ -223,7 +223,7 @@ internal fun AccountsPage(
 
     val removing = accounts.entries.firstOrNull { it.id == removingId }
     if (removing != null) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { if (!busy) removingId = null },
             title = { Text(stringResource(R.string.remove_account)) },
             text = { Text(stringResource(R.string.confirm_account_removal, removing.name)) },

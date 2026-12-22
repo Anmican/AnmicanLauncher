@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -136,7 +136,7 @@ internal fun VanillaUpdateConfirmation(
     onSkip: () -> Unit,
     onMinimize: () -> Unit,
 ) {
-    AlertDialog(
+    SceneAlertDialog(
         onDismissRequest = onMinimize,
         title = { Text(stringResource(R.string.update_vanilla_configuration)) },
         text = {
@@ -154,7 +154,7 @@ internal fun MeteredNetworkDownloadDialog(
     onContinueOnMetered: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    AlertDialog(
+    SceneAlertDialog(
         onDismissRequest = onWaitForWifi,
         title = { Text(stringResource(R.string.metered_network_title)) },
         text = { Text(stringResource(R.string.metered_network_download_prompt, taskTitle)) },

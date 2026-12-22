@@ -28,7 +28,6 @@ import org.anmican.launcher.ui.Destination
 import org.anmican.launcher.ui.LaunchGateState
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
-import org.anmican.launcher.ui.versions.VersionRoute
 
 internal sealed interface HomeRoute : Destination {
     override val primaryDestination get() = Overview
@@ -52,9 +51,6 @@ internal fun EntryProviderScope<Destination>.homeEntries(
     catalog: State<AccountCatalog?>,
     vm: LauncherViewModel,
     launchGate: State<LaunchGateState>,
-    onOpenPage: (Destination) -> Unit,
-    prepareInstall: () -> Unit,
-    onOpenTasks: () -> Unit,
 ) {
     val state by launcherState
 
@@ -65,13 +61,6 @@ internal fun EntryProviderScope<Destination>.homeEntries(
             launchGate = launchGate.value,
             onLaunch = vm::launchGame,
             onSelectVersion = vm::selectInstalled,
-            onInstall = {
-                prepareInstall()
-                onOpenPage(VersionRoute.Install)
-            },
-            onVersions = { onOpenPage(VersionRoute.Overview) },
-            onOpenPage = onOpenPage,
-            onOpenTasks = onOpenTasks,
         )
     }
 

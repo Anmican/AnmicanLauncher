@@ -7,6 +7,8 @@
 package org.anmican.launcher.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.navigation3.runtime.NavBackStack
@@ -17,6 +19,7 @@ import kotlinx.serialization.serializer
 import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.home.homeRouteSerializers
 import org.anmican.launcher.ui.settings.settingsRouteSerializers
+import org.anmican.launcher.ui.versions.VersionRoute
 import org.anmican.launcher.ui.versions.versionRouteSerializers
 
 internal interface Destination : NavKey {
@@ -66,4 +69,36 @@ internal fun NavBackStack<Destination>.selectPrimaryPage(page: LauncherPages) {
 
 internal fun NavBackStack<Destination>.back() {
     if (size > 1) removeAt(lastIndex)
+}
+
+internal val LocalNavigator = staticCompositionLocalOf<LauncherNavigator> {
+    error("Launcher navigation is unavailable outside LauncherApp")
+}
+
+internal class LauncherNavigator(
+    private val stack: NavBackStack<Destination>,
+    private val tasksVisible: MutableState<Boolean>,
+    private val prepareInstall: () -> Unit,
+) {
+    val showTasks get() = tasksVisible.value
+    val canGoBack get() = stack.size > 1
+
+    fun open(destination: Destination) {
+        if (destination == VersionRoute.Install && stack.last() != destination) prepareInstall()
+        stack.openPage(destination)
+    }
+
+    fun selectPrimaryPage(page: LauncherPages) = stack.selectPrimaryPage(page)
+
+    fun openTasks() { tasksVisible.value = true }
+    fun closeTasks() { tasksVisible.value = false }
+
+    fun back() {
+        if (showTasks) closeTasks() else stack.back()
+    }
+
+    // Deletion can finish after the user has navigated elsewhere.
+    fun popIfCurrent(destination: Destination) {
+        if (stack.last() == destination) stack.back()
+    }
 }

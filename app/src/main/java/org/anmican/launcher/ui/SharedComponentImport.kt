@@ -11,7 +11,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -155,7 +154,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
     val state by share.state.collectAsState()
     when (val request = state) {
         null -> Unit
-        is SharedComponentImport.State.Working -> AlertDialog(
+        is SharedComponentImport.State.Working -> SceneAlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.import_component)) },
             text = { Text(request.message) },
@@ -167,7 +166,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
                 mutableStateOf(candidate.kinds.first())
             }
             var name by rememberSaveable(candidate.uri.toString()) { mutableStateOf("JRE") }
-            AlertDialog(
+            SceneAlertDialog(
                 onDismissRequest = share::dismiss,
                 title = { Text(if (candidate.kinds.size == 1) stringResource(R.string.import_component_title, stringResource(kind.labelRes)) else stringResource(R.string.choose_import_type)) },
                 text = {
@@ -205,7 +204,7 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
         }
         is SharedComponentImport.State.Outcome -> {
             if (request.replacements.isEmpty()) {
-                AlertDialog(
+                SceneAlertDialog(
                     onDismissRequest = share::dismiss,
                     text = { Text(request.message) },
                     confirmButton = { TextButton(onClick = share::dismiss) { Text(stringResource(R.string.ok)) } },

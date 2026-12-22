@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.FlowRow
@@ -60,9 +61,8 @@ import org.anmican.launcher.version.mods.LocalMod
 internal fun InstanceModsPage(
     instance: GameInstance,
     manager: InstanceMods,
-    onDownload: () -> Unit,
-    onOpenMod: (LocalMod) -> Unit,
 ) {
+    val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var files by remember(manager) { mutableStateOf(manager.cachedFiles) }
     var busy by remember(manager) { mutableStateOf<String?>(null) }
@@ -118,7 +118,7 @@ internal fun InstanceModsPage(
             val padding = PaddingValues(horizontal = 14.dp)
             if (instance.loaderName != null && instance.minecraftVersion != null) {
                 Button(
-                    onClick = onDownload, contentPadding = padding,
+                    onClick = { navigator.open(VersionRoute.ModDownloads(instance.id)) }, contentPadding = padding,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF1BD96A), contentColor = Color(0xFF072A18),
                     ),
@@ -148,7 +148,9 @@ internal fun InstanceModsPage(
             items(files.orEmpty(), key = { it.filename }) { mod ->
                 Panel(
                     Modifier.clip(MaterialTheme.shapes.medium)
-                        .clickable(enabled = busy == null, onClickLabel = "打开模组详情") { onOpenMod(mod) },
+                        .clickable(enabled = busy == null, onClickLabel = "打开模组详情") {
+                            navigator.open(VersionRoute.ModDetail(instance.id, ModDetailSource.Local(mod.filename)))
+                        },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ModIcon(mod.jarName, local = { manager.icon(mod) }, size = 36.dp)
@@ -172,7 +174,7 @@ internal fun InstanceModsPage(
     }
 
     removing?.let { mod ->
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("删除模组？") },
             text = { Text("将从 ${instance.id} 删除 ${mod.jarName}。") },

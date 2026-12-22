@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog as AlertDialog
+import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -152,7 +152,7 @@ internal fun ComponentRecordItem(
         }
     }
     if (dialog == RecordDialog.Test) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = dismiss,
             title = { Text(stringResource(R.string.check_component)) },
             text = { Text(record.name + "\n\n" + stringResource(R.string.check_warning)) },
@@ -166,7 +166,7 @@ internal fun ComponentRecordItem(
         )
     }
     if (dialog == RecordDialog.Rename) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = dismiss, title = { Text(stringResource(R.string.edit_name)) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
             confirmButton = {
@@ -177,7 +177,7 @@ internal fun ComponentRecordItem(
             dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Delete) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = dismiss, title = { Text(stringResource(R.string.delete_component)) },
             text = { Text(stringResource(R.string.delete_component_warning)) },
             confirmButton = {
@@ -189,7 +189,7 @@ internal fun ComponentRecordItem(
             dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
     }
     if (dialog == RecordDialog.Detail) {
-        AlertDialog(
+        SceneAlertDialog(
             onDismissRequest = dismiss,
             title = { Text(record.name) },
             text = {

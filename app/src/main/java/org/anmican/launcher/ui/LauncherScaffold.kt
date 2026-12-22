@@ -95,15 +95,11 @@ internal fun LauncherScaffold(
     page: LauncherPages,
     tasks: List<TaskSnapshot>,
     title: String,
-    canGoBack: Boolean,
-    showTasks: Boolean,
-    onNavigate: (LauncherPages) -> Unit,
-    onBack: () -> Unit,
-    onTasks: () -> Unit,
-    onCloseTasks: () -> Unit,
     taskContent: @Composable () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val navigator = LocalNavigator.current
+    val showTasks = navigator.showTasks
     val density = LocalDensity.current
     val taskTitle = stringResource(R.string.background_tasks)
     val margins = with(density) {
@@ -136,7 +132,7 @@ internal fun LauncherScaffold(
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (canGoBack) IconButton(onClick = onBack) {
+                if (navigator.canGoBack) IconButton(onClick = navigator::back) {
                     Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
                 }
                 Box(Modifier.weight(1f)) {
@@ -147,9 +143,9 @@ internal fun LauncherScaffold(
                         )
                     }
                 }
-                FloatingControl(taskTitle, onTasks) { TaskStatusIcon(tasks) }
+                FloatingControl(taskTitle, navigator::openTasks) { TaskStatusIcon(tasks) }
                 Spacer(Modifier.width(8.dp))
-                FloatingMenu(page, labels, onNavigate)
+                FloatingMenu(page, labels, navigator::selectPrimaryPage)
             }
         }
         var dragPx by remember { mutableFloatStateOf(0f) }
@@ -172,7 +168,7 @@ internal fun LauncherScaffold(
                         indication = null,
                         onClickLabel = stringResource(R.string.dismiss_task)
                     ) {
-                        onCloseTasks()
+                        navigator.closeTasks()
                     })
         }
         AnimatedVisibility(
@@ -197,7 +193,7 @@ internal fun LauncherScaffold(
                         onDragStarted = { rebound?.cancel() },
                         onDragStopped = { velocity ->
                             if (dismissTasks(dragPx / drawerWidth, velocity / density.density)) {
-                                onCloseTasks()
+                                navigator.closeTasks()
                             } else {
                                 rebound = scope.launch {
                                     animate(
