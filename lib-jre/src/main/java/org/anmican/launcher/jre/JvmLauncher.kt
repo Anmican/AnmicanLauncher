@@ -17,7 +17,16 @@ data class JvmLaunchRequest(
     val temporaryDirectory: Path,
     val argv: List<String>,
     val linkerNamespace: Long,
-)
+) {
+    internal val tmpPath get() = temporaryDirectory.toAbsolutePath().normalize().toString()
+
+    // Put the default before caller options so an explicit override still wins.
+    internal fun launchArguments(): Array<String> = buildList {
+        add(argv.first())
+        add("-Djava.io.tmpdir=$tmpPath")
+        addAll(argv.drop(1))
+    }.toTypedArray()
+}
 
 /** 在独立进程的后台线程调用。启动结束后由调用方退出进程。 */
 object JvmLauncher {
@@ -39,7 +48,7 @@ object JvmLauncher {
 
     internal fun launchPrepared(runtime: JreImage, version: String, request: JvmLaunchRequest): Int {
         val home = runtime.home.toAbsolutePath().normalize()
-        val tmp = request.temporaryDirectory.toAbsolutePath().normalize().toString()
+        val tmp = request.tmpPath
         val bin = home.resolve("bin").toString()
         val oldPath = Os.getenv("PATH")
         try {
@@ -53,7 +62,7 @@ object JvmLauncher {
         return nativeLaunch(
             request.workingDirectory.toAbsolutePath().normalize().toString(),
             runtime.jliPath.toAbsolutePath().normalize().toString(),
-            version, request.argv.toTypedArray(), request.linkerNamespace
+            version, request.launchArguments(), request.linkerNamespace
         )
     }
 

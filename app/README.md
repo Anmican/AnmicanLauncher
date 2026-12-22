@@ -82,6 +82,9 @@ VersionInstallRepository 独立持有任务和协程；管理页通过模块命�
 手动模式只设置最大堆，默认 4096 MiB，最低滑块档位为 1024 MiB，每档 256 MiB。
 手动上限按设备总内存减去 Android 低内存阈值后向下对齐。启动时直接使用所选最大堆，并校验其至少达到版本初始堆。
 
+正式启动时，`java.io.tmpdir` 默认与 `TMPDIR` 一致，指向应用缓存下的 `jvm-tmp`。实例的附加 JVM 参数可以覆盖该 Java 属性。
+启动日志中的 `[launch] GC=…, PreTouch=…` 汇总合并后的显式参数。`JVM default` 表示由 JVM 自行决定，日志没有查询运行中的 JVM。
+
 「JVM 参数管理」可以调整 GC 和 `AlwaysPreTouch`，两项默认跟随版本。
 手动选择 G1GC 或 ZGC 时，启动器先移除已有的收集器和相关调优参数，再传入选定的收集器。
 手动开启或关闭 `AlwaysPreTouch` 时，启动器用所选值覆盖版本及额外参数中的同名选项。

@@ -136,10 +136,10 @@ internal class GameSession(
         val arguments = plan.argv()
         Log.i(TAG, context.getString(R.string.launch_arguments_main_class, arguments.size, plan.mainClass))
         Log.i(TAG, context.getString(R.string.graphics_backend))
+        Log.i(TAG, "[launch] ${JvmArguments.memoryOptionsSummary(plan.jvmArgs)}")
         plan.jvmArgs.filter {
             it.startsWith("-Dorg.lwjgl.") || it.startsWith("-Djna.") ||
-                it.startsWith("-Xms") || it.startsWith("-Xmx") ||
-                (it.startsWith("-XX:+Use") && it.endsWith("GC")) || JvmArguments.isAlwaysPreTouch(it)
+                it.startsWith("-Xms") || it.startsWith("-Xmx")
         }.forEach { Log.i(TAG, "[launch] $it") }
 
         val exitCode = JvmLauncher.launch(jre, JvmLaunchRequest(

@@ -2,6 +2,7 @@ package org.anmican.launcher.game
 
 import kotlin.test.*
 import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.game.launch.ResolvedGameVersion
 import org.anmican.launcher.utils.DeviceMemory
@@ -9,6 +10,12 @@ import org.anmican.launcher.version.metadata.VersionJson
 import org.junit.Test
 
 class JvmMemoryTest : StringResourceTest() {
+    @Test fun launchSummaryDistinguishesDefaultsAndOverrides() {
+        assertEquals("GC=JVM default, PreTouch=JVM default", JvmArguments.memoryOptionsSummary(emptyList()))
+        val args = listOf("-XX:+UseZGC", "-XX:+AlwaysPreTouch", "-XX:-UseZGC", "-XX:+UseG1GC", "-XX:-AlwaysPreTouch")
+        assertEquals("GC=-XX:+UseG1GC, PreTouch=-XX:-AlwaysPreTouch", JvmArguments.memoryOptionsSummary(args))
+    }
+
     @Test fun onlyAutomaticHeapReadsSwap() {
         val ram = DeviceMemory.Ram(5632, 1800, 300, lowMemory = false)
         val fixed = JvmMemory.resolve(MemoryPolicy.Fixed(3072), ram) { error("unexpected swap read") }

@@ -28,11 +28,9 @@ object JvmProbe {
         Files.createDirectories(temporaryDirectory)
         processJvmUse.claim("probe " + runtime.home)
         val home = runtime.home.toAbsolutePath().normalize().toString()
-        val tmp = temporaryDirectory.toAbsolutePath().normalize().toString()
         val argv = listOf(
             "java",
             "-Djava.home=$home",
-            "-Djava.io.tmpdir=$tmp",
             "-Djava.awt.headless=true",
             "-XX:-UseTransparentHugePages",
             "-XX:-UseLargePages",

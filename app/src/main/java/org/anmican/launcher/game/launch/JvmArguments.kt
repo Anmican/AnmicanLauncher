@@ -41,7 +41,21 @@ object JvmArguments {
         return JvmMemory.withHeapSizes(withPreTouch, heap)
     }
 
-    fun isAlwaysPreTouch(option: String): Boolean =
+    internal fun memoryOptionsSummary(args: List<String>): String {
+        val collectors = linkedSetOf<String>()
+        for (arg in args) {
+            if (!arg.endsWith("GC") || !GC_OPTION.matches(arg)) continue
+            when {
+                arg.startsWith("-XX:+Use") -> collectors.add(arg)
+                arg.startsWith("-XX:-Use") -> collectors.remove(arg.replaceFirst("-XX:-", "-XX:+"))
+            }
+        }
+        val gc = collectors.joinToString().ifEmpty { "JVM default" }
+        val preTouch = args.lastOrNull(::isAlwaysPreTouch) ?: "JVM default"
+        return "GC=$gc, PreTouch=$preTouch"
+    }
+
+    private fun isAlwaysPreTouch(option: String): Boolean =
         option == PRE_TOUCH_ON || option == PRE_TOUCH_OFF
 
     private fun withGarbageCollector(args: List<String>, collector: GarbageCollector): List<String> {
