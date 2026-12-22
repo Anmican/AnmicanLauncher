@@ -56,26 +56,6 @@ Open an issue if you need help with either of these limitations.
 - **Narrator is unavailable.** The Flite dependency for NarratorLinux is missing.
 - **A second touch can interrupt mining.** Touching empty space with a second finger releases the mouse button held by the first finger. Use the joystick and the floating LMB button to mine while moving.
 
-## Development and builds
-
-See the [build and distribution guide](build-logic/README.md#构建与分发) and [contributing guidelines](CONTRIBUTING.md). Start with the code navigation section in each module README. The [design directory](design/) records design decisions.
-
-| Module | Responsibilities |
-| --- | --- |
-| [app](app/README.md) | Launcher UI, version installation and game startup |
-| [lib-jre](lib-jre/README.md) | Runtime extraction, validation and JVM startup |
-| [lib-vulkan](lib-vulkan/README.md) | Vulkan driver loading and compatibility checks |
-
-### How the modules work together
-
-The app manages JRE and Vulkan installation directories, component records, selection, deletion safeguards and locks for components in use.
-
-- **Import** — The app creates a temporary directory and asks the relevant library to process and validate the files. It commits the installation on success and cleans up temporary files on failure.
-- **Check** — The app runs the library in a temporary `:probe` process and ends the process after receiving the result.
-- **Launch** — In the `:game` process, the app prepares arguments, the window and the driver, then starts the JVM through lib-jre. The process ends when the game exits.
-
-See [component management](app/README.md#jre-与-vulkan-管理) and [game startup](app/README.md#启动) for implementation details.
-
 ## License
 
 Anmican Launcher is licensed under MPL-2.0. Bundled third-party components retain their respective licenses. The APK includes notices in `assets/native-licenses/`, `assets/licenses/` and the runtime’s `legal/` directory.
