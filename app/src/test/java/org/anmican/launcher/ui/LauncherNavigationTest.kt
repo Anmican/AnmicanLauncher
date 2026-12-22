@@ -116,6 +116,7 @@ class LauncherNavigationTest {
         val localDetail = VersionRoute.ModDetail(instanceId, ModDetailSource.Local("sodium.jar.disabled"))
         val onlineDetail = VersionRoute.ModDetail(instanceId, ModDetailSource.Online("AANobbMI"))
         val paths = listOf(
+            listOf(VersionRoute.Manage(instanceId), onlineDetail),
             listOf(localList, localDetail),
             listOf(localList, onlineList, onlineDetail),
         )

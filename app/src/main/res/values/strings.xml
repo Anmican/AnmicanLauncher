@@ -795,5 +795,6 @@
     <string name="game_bridge">Enable Game Bridge</string>
     <string name="game_bridge_hint">Loads Game Bridge on the next launch. It currently only logs the active screen and GUI scale, with no visible effect in game.</string>
     <string name="touch_passthrough">In-world touch passthrough</string>
+    <string name="touch_controller_details">View TouchController mod</string>
     <string name="touch_passthrough_hint">When the game captures the mouse, built-in gameplay controls disappear and touches go directly to mods like TouchController. Touch mouse controls return in menus and inventory. Changes here apply on next launch. Use the floating button to switch immediately in game.</string>
 </resources>

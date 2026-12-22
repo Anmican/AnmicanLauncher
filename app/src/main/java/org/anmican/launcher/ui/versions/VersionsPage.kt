@@ -70,6 +70,8 @@ import org.anmican.launcher.ui.home.subtitle
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.messageRes
 
+private const val TOUCH_CONTROLLER_ID = "U7KwGAnT"
+
 // Reserve room for controls and padding, then scale the title space with the font.
 internal fun versionColumns(widthDp: Float, fontScale: Float): Int =
     if (widthDp >= 2 * (104 + 208 * fontScale.coerceAtLeast(1f)) + 10) 2 else 1
@@ -337,6 +339,7 @@ private fun InstanceSettingsPanel(
     instance: GameInstance,
     enabled: Boolean,
 ) {
+    val navigator = LocalNavigator.current
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as org.anmican.launcher.AnmicanApplication
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun save(rescan: Boolean = false, change: (InstanceSettingsData) -> InstanceSettingsData) {
@@ -373,6 +376,15 @@ private fun InstanceSettingsPanel(
             { enabled -> save { it.copy(touchPassthrough = enabled) } },
         )
         Text(stringResource(R.string.touch_passthrough_hint), style = MaterialTheme.typography.bodySmall)
+        TextButton(
+            onClick = {
+                navigator.open(VersionRoute.ModDetail(instance.id, ModDetailSource.Online(TOUCH_CONTROLLER_ID)))
+            },
+            enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+        ) {
+            Text(stringResource(R.string.touch_controller_details))
+        }
         InstanceSwitch(
             stringResource(R.string.game_bridge),
             options?.gameBridgeEnabled, enabled,

@@ -791,5 +791,6 @@
     <string name="game_bridge">启用 Game Bridge</string>
     <string name="game_bridge_hint">下次启动时加载 Game Bridge。目前仅记录游戏界面和缩放信息，游戏内暂无可见效果。</string>
     <string name="touch_passthrough">世界内触摸直通</string>
+    <string name="touch_controller_details">查看 TouchController 模组</string>
     <string name="touch_passthrough_hint">鼠标锁定时，隐藏内置游戏控件，将触摸直接交给 TouchController 等模组。打开背包或菜单后，自动恢复触摸鼠标。此处修改下次启动生效，游戏中可通过悬浮球即时切换。</string>
 </resources>
