@@ -82,6 +82,7 @@ APK 位于对应模块的 `build/outputs/apk/debug/`，同一构建类型的不�
 | 输出替换与 TAR 解包          | [DirectoryOutput](src/main/kotlin/Archives.kt#L33)、[TarArchives](src/main/kotlin/Archives.kt#L59)                      |
 | JRE 下载与内置打包         | [LibJrePlugin / StageBundledJreTask](src/main/kotlin/Jre.kt)                                                              |
 | SDL 提取与校验       | [Sdl3Archive](src/main/Sdl3.kt#L41)                  |
+| Game Bridge 的 JVM JAR 打包 | [GameBridge.kt](src/main/kotlin/GameBridge.kt) |
 | 应用打包与测试配置         | [AppPlugin](src/main/kotlin/App.kt)                                                        |
 | Turnip HAL 检查与驱动提取    | [LibVulkanPlugin](src/main/kotlin/Vulkan.kt#L36)、[TurnipElf](src/main/kotlin/Vulkan.kt#L151)                        |
 | hook 源码准备与原生编译      | [StageAdrenotoolsTask](src/main/kotlin/Vulkan.kt)、[lib-vulkan CMake](../lib-vulkan/src/main/cpp/CMakeLists.txt)        |

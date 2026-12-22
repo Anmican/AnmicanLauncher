@@ -31,6 +31,9 @@ rootProject.name = "AnmicanLauncher"
 // 启动器本体：下载器、MC 协议层、界面、:game 进程
 include(":app")
 
+// 游戏 JVM 扩展模块，独立打包为 Java Agent。
+include(":game-bridge")
+
 // Vulkan 驱动库：检测驱动Vulkan能力、加载Vulkan
 include(":lib-vulkan")
 include(":lib-linkernsbypass")

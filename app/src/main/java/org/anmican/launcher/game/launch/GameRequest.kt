@@ -22,6 +22,7 @@ internal data class GameRequest(
     val customJvmArgs: List<String> = emptyList(),
     val sessionId: String = "",
     val curtain: GameCurtainAppearance? = null,
+    val gameBridgeEnabled: Boolean = false,
 ) : Parcelable
 
 @Parcelize

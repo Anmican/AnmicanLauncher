@@ -26,6 +26,10 @@ gradlePlugin {
             id = "org.anmican.launcher.build.lib-linkernsbypass"
             implementationClass = "org.anmican.launcher.build.LibLinkernsbypassPlugin"
         }
+        register("gameBridge") {
+            id = "org.anmican.launcher.build.game-bridge"
+            implementationClass = "org.anmican.launcher.build.GameBridgePlugin"
+        }
         register("app") {
             id = "org.anmican.launcher.build.app"
             implementationClass = "org.anmican.launcher.build.AppPlugin"

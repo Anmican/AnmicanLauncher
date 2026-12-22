@@ -378,6 +378,7 @@ internal class GameOverlayBinding(
         statePollJob?.cancel()
         statePollJob = overlayScope.launch {
             while (isActive) {
+                session.screenProbe?.poll()
                 val inGameplay = gameSurface.syncTouchMode()
                 if (inGameplay != overlayState.inGameplay) {
                     val refreshed = if (inGameplay) {

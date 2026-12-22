@@ -93,6 +93,10 @@ VersionInstallRepository 独立持有任务和协程；管理页通过模块命�
 首次创建启动器配置时，系统语言为中文则将默认游戏语言设为 `zh_cn`，其他语言设为 `en_us`。之后切换启动器或系统语言不会改写该设置。准备实例资源时，按设置补齐缺失的语言和 `fullscreen:true`，保留玩家已有的选项。
 缺失值的补齐、已有配置的保留与文件写入规则见上述函数注释。
 
+## 界面状态诊断
+
+[Game Bridge](../game-bridge/README.md) 默认关闭。在「版本管理」的实例设置中启用后，启动器会在下次启动该实例时加载桥接模块。目前仅通过 Logcat 记录界面、覆盖层和 GUI 缩放倍率，游戏内暂无可见效果。
+
 ## 游戏存储
 
 ### 存储职责
@@ -265,6 +269,7 @@ SDL、驱动等原生日志需要时直接查看游戏进程的 logcat；
 | [launcher/game_namespace_loader.cpp](src/main/cpp/launcher/open_library.cpp#L1) → `libanmican_game.so` | 配置游戏命名空间并加载游戏原生库 |
 | [launcher/sdl_runtime.cpp](src/main/cpp/launcher/sdl_runtime.cpp) → `libanmican_game.so` | SDL 的 ART 注册和启动准备 |
 | [launcher/vulkan_binding.cpp](src/main/cpp/launcher/vulkan_binding.cpp) → `libanmican_game.so` | 接入已通过探测的 Vulkan loader |
+| [bridge/bridge.cpp](src/main/cpp/bridge/bridge.cpp) → `libanmican_bridge.so` | 在游戏 JVM 与 ART 之间共享最新界面快照，由 [launcher/game_bridge.cpp](src/main/cpp/launcher/game_bridge.cpp) 在游戏命名空间加载 |
 | [game/library_hooks.cpp](src/main/cpp/hooks/library_hooks.cpp) → `libanmican_game_hooks.so` | 处理游戏侧动态库打开与关闭 |
 | [game/vulkan_dispatch.cpp](src/main/cpp/hooks/vulkan_dispatch.cpp) → `libanmican_game_hooks.so` | 转发 Vulkan 函数查询并修正 surface 旋转 |
 

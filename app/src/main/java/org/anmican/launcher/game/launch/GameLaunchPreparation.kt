@@ -76,6 +76,7 @@ internal class GameLaunchPreparation(
             ),
             gameSettings = gameSettings,
             customJvmArgs = customJvmArgs,
+            gameBridgeEnabled = instanceSettings.gameBridgeEnabled,
             sessionId = sessionId,
         )
     }

@@ -5,11 +5,15 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_library(log-lib log)
 add_library(anmican_game SHARED
+        launcher/game_bridge.cpp
         launcher/utils.cpp
         launcher/sdl_runtime.cpp
         launcher/vulkan_binding.cpp
         launcher/load_hooks.cpp)
 target_link_libraries(anmican_game PRIVATE android dl ${log-lib} c++_shared)
+
+add_library(anmican_bridge SHARED bridge/bridge.cpp)
+target_link_libraries(anmican_bridge PRIVATE c++_shared)
 
 add_library(anmican_game_hooks SHARED
         hooks/library_hooks.cpp

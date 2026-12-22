@@ -27,6 +27,12 @@ internal class GameNativeRuntime private constructor(
             System.loadLibrary("anmican_game")
         }
 
+        @JvmStatic
+        external fun loadBridge(namespace: Long, path: String)
+
+        @JvmStatic
+        external fun readScreen(): String?
+
         fun initialize(context: Context, nativeDirectories: List<Path>): GameNativeRuntime {
             val namespace = LinkerNamespace.create(
                 "anmican-game",

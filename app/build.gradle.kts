@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kotlin.serialization)
     id("org.anmican.launcher.build.app")
+    id("org.anmican.launcher.build.game-bridge")
+}
+
+gameBridge {
+    assetDirectory.set("bridge")
 }
 
 android {

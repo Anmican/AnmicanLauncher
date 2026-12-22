@@ -39,6 +39,7 @@ internal class GameSession(
 ) {
     val gameSettings = request.gameSettings
     private val sessionId = request.sessionId
+    val screenProbe = if (request.gameBridgeEnabled) ScreenProbe() else null
 
     private val outcomeStore by lazy { FileGameSessionOutcomeStore(gameSessionOutcomeFile(context)) }
     private val outcomeLock = Any()
@@ -168,7 +169,10 @@ internal class GameSession(
             extractionDirectory,
             NativeLibraries.directPath(context, "libanmican_sdl_input.so"),
         )
-        val plan = LaunchPlanBuilder(files).runtime(runtime).build(windowSize, request, heap)
+        val agent = screenProbe?.prepare(context, jre, nativeRuntime)
+        val plan = LaunchPlanBuilder(files)
+            .runtime(if (agent == null) runtime else runtime + agent)
+            .build(windowSize, request, heap)
         plan.notes.filter { it.contains(context.getString(R.string.unresolved_argument_prefix)) }.forEach { Log.w(TAG, "[plan] $it") }
         return plan
     }

@@ -394,6 +394,12 @@ private fun InstanceSettingsPanel(
             { enabled -> save { it.copy(touchPassthrough = enabled) } },
         )
         Text(stringResource(R.string.touch_passthrough_hint), style = MaterialTheme.typography.bodySmall)
+        InstanceSwitch(
+            stringResource(R.string.game_bridge),
+            options?.gameBridgeEnabled, enabled,
+            { enabled -> save { it.copy(gameBridgeEnabled = enabled) } },
+        )
+        Text(stringResource(R.string.game_bridge_hint), style = MaterialTheme.typography.bodySmall)
         if (setting?.isFailure == true) {
             Text(
                 stringResource(R.string.cannot_read_instance_settings),

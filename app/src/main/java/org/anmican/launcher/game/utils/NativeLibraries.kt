@@ -17,11 +17,22 @@ internal object NativeLibraries {
     private val bootstrapLibraries =
         setOf("libSDL3.so", "libanmican_sdl_input.so", "libanmican_game_hooks.so", "libc++_shared.so")
 
+    fun bridgeBytes(context: Context): ByteArray {
+        val entryName = "lib/arm64-v8a/libanmican_bridge.so"
+        for (apk in apkPaths(context)) {
+            ZipFile(apk).use { zip ->
+                val entry = zip.getEntry(entryName) ?: return@use
+                return zip.getInputStream(entry).use { it.readBytes() }
+            }
+        }
+        throw InvalidState(R.string.apk_missing, entryName)
+    }
+
+    private fun apkPaths(context: Context) =
+        listOf(context.applicationInfo.sourceDir) + context.applicationInfo.splitSourceDirs.orEmpty()
+
     /** The actual owning APK may be an ABI split. These are linker paths. */
-    fun directPath(context: Context, name: String): String = directPath(
-        listOf(context.applicationInfo.sourceDir) + context.applicationInfo.splitSourceDirs.orEmpty(),
-        name,
-    )
+    fun directPath(context: Context, name: String): String = directPath(apkPaths(context), name)
 
     fun directPath(apks: List<String>, name: String): String {
         if (name !in bootstrapLibraries)
