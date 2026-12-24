@@ -145,7 +145,7 @@ fun LauncherApp(
                 windowInsets = windowInsets,
                 page = LauncherPages.forDestination(destination),
                 tasks = tasks,
-                title = if (destination == VersionRoute.Install) stringResource(R.string.install_version) else "",
+                title = "",
                 taskFlight = taskFlight,
                 taskContent = { maxContentWidth ->
                     TaskPanel(
@@ -241,7 +241,7 @@ private fun LauncherNavDisplay(
     ) { destination ->
         val entry = entryProvider(destination)
         val top = when (destination) {
-            HomeRoute.Overview, HomeRoute.Accounts, VersionRoute.Overview,
+            HomeRoute.Overview, HomeRoute.Accounts, VersionRoute.Overview, VersionRoute.Install,
             is org.anmican.launcher.ui.settings.SettingsRoute,
             is VersionRoute.Manage, is VersionRoute.LaunchSettings,
             is VersionRoute.Mods, is VersionRoute.ModDownloads, is VersionRoute.ModDetail -> 0.dp

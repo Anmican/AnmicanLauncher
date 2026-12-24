@@ -30,7 +30,8 @@ class InstanceInstaller(
     suspend fun install(
         summary: VersionManifest.VersionSummary, instanceId: String,
         loader: ModLoaderProvider? = null, loaderVersion: String? = null,
-        operation: DownloadSession
+        operation: DownloadSession,
+        populate: suspend (GameInstance) -> Unit = {},
     ): InstallSummary {
         SupportedVersions.unsupportedReason(summary)?.let { error(it) }
         if (loader != null && loaderVersion == null)
@@ -48,6 +49,7 @@ class InstanceInstaller(
             }
             directory.resolve(GameInstance.VANILLA_JSON).writeAtomically(bytes)
             instance.requireVersion()
+            populate(instance)
         }
         return repair(instanceId, operation)
     }

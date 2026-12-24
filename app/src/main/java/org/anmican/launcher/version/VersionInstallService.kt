@@ -98,6 +98,24 @@ internal class VersionInstallService(
         }
     }
 
+    fun installPack(
+        name: String,
+        source: PackSource,
+        includeOptional: Boolean = true,
+        icon: TaskIcon = TaskIcon.Drawable(R.drawable.ic_layers),
+    ): Boolean {
+        if (busy || operations.isBusy(name)) return false
+        return beginOperation(
+            name = name,
+            verb = app.getString(R.string.pack_title),
+            lockLabelRes = R.string.instance_lock_installing,
+            icon = icon,
+            newInstall = true,
+        ) { installer, operation ->
+            installMrpack(app, installer, name, source, includeOptional, operation)
+        }
+    }
+
     private fun beginOperation(
         name: String,
         verb: String,

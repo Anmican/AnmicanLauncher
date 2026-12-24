@@ -22,6 +22,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.anmican.launcher.download.DownloadEngine
+import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.launcher.version.metadata.SupportedVersions
 
 internal data class ModTarget(val minecraft: String, val loader: String)
 
@@ -56,6 +58,7 @@ internal data class ModrinthFileMatch(
     @SerialName("project_id") val projectId: String,
     val id: String,
     @SerialName("version_number") val number: String,
+    val files: List<ModDownload> = emptyList(),
 )
 
 @Serializable
@@ -87,12 +90,24 @@ internal data class ModVersion(
             return jars.firstOrNull { it.primary } ?: jars.firstOrNull()
         }
 
+    val mrpack: ModDownload?
+        get() {
+            val packs = files.filter { it.filename.endsWith(".mrpack", true) }
+            return packs.firstOrNull { it.primary } ?: packs.firstOrNull()
+        }
+
     fun supports(target: ModTarget) =
         target.minecraft in games && target.loader in loaders &&
             environment !in serverEnvironments && jar != null
+
+    fun supportsPack(): Boolean =
+        mrpack != null &&
+            loaders.any { it in supportedPackLoaders } &&
+            games.any { MinecraftVersion.parse(it)?.let(SupportedVersions::isSupported) == true }
 }
 
 private val serverEnvironments = setOf("server_only", "server_only_client_optional", "dedicated_server_only")
+private val supportedPackLoaders = setOf("fabric", "neoforge", "minecraft")
 
 @Serializable
 internal data class ModDownload(
@@ -106,17 +121,21 @@ internal data class ModDownload(
 
 internal data class ModQuery(val target: ModTarget, val text: String, val offset: Int)
 
-internal class ModSearchCache(private val fetch: suspend (ModQuery) -> ModSearchPage) {
-    private val pages = ConcurrentHashMap<ModQuery, ModSearchPage>()
+internal data class PackQuery(val text: String, val offset: Int)
+
+internal class SearchPageCache<K : Any>(private val fetch: suspend (K) -> ModSearchPage) {
+    private val pages = ConcurrentHashMap<K, ModSearchPage>()
     private val lock = Mutex()
 
-    operator fun get(key: ModQuery) = pages[key]
+    operator fun get(key: K) = pages[key]
 
-    suspend fun load(key: ModQuery, refresh: Boolean = false): ModSearchPage = lock.withLock {
+    suspend fun load(key: K, refresh: Boolean = false): ModSearchPage = lock.withLock {
         if (!refresh) pages[key]?.let { return it }
         fetch(key).also { pages[key] = it }
     }
 }
+
+internal typealias ModSearchCache = SearchPageCache<ModQuery>
 
 internal fun containsCjk(text: String): Boolean {
     var i = 0
@@ -139,20 +158,36 @@ internal object Modrinth {
     private val versionCacheTtlNs = TimeUnit.MINUTES.toNanos(5)
     private val projectCache = ConcurrentHashMap<String, TimedValue<ModrinthProject>>()
     private val versionCache = ConcurrentHashMap<Pair<ModTarget, String>, TimedValue<List<ModVersion>>>()
+    private val packVersionCache = ConcurrentHashMap<String, TimedValue<List<ModVersion>>>()
 
     private data class TimedValue<T>(val value: T, val expiresAt: Long)
 
     val searches = ModSearchCache { (target, query, offset) -> search(target, query, offset) }
+    val packSearches = SearchPageCache<PackQuery> { (query, offset) -> searchPacks(query, offset) }
 
-    private suspend fun search(target: ModTarget, query: String, offset: Int): ModSearchPage {
+    private suspend fun search(target: ModTarget, query: String, offset: Int): ModSearchPage =
+        searchWithBridge(query, offset) { text, pageOffset, limit ->
+            rawSearch(target, text, pageOffset, limit)
+        }
+
+    private suspend fun searchPacks(query: String, offset: Int): ModSearchPage =
+        searchWithBridge(query, offset) { text, pageOffset, limit ->
+            rawPackSearch(text, pageOffset, limit)
+        }
+
+    private suspend fun searchWithBridge(
+        query: String,
+        offset: Int,
+        fetchRaw: suspend (String, Int, Int) -> ModSearchPage,
+    ): ModSearchPage {
         val trimmed = query.trim()
         if (offset != 0 || trimmed.isEmpty() || !containsCjk(trimmed)) {
-            return rawSearch(target, trimmed, offset, pageSize)
+            return fetchRaw(trimmed, offset, pageSize)
         }
         return coroutineScope {
             val directDeferred = async {
                 try {
-                    rawSearch(target, trimmed, 0, pageSize)
+                    fetchRaw(trimmed, 0, pageSize)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -169,7 +204,7 @@ internal object Modrinth {
             val bridgedResults = bridgeQueries.map { (mcmodHit, englishName) ->
                 async {
                     try {
-                        mcmodHit to rawSearch(target, englishName, 0, 5).hits
+                        mcmodHit to fetchRaw(englishName, 0, 5).hits
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -217,6 +252,36 @@ internal object Modrinth {
             listOf("versions:${target.minecraft}"),
         )
         addQueryParameter("facets", json.encodeToString(facets))
+    }
+
+    private suspend fun rawPackSearch(
+        query: String,
+        offset: Int,
+        limit: Int,
+    ): ModSearchPage = get("search") {
+        addQueryParameter("query", query)
+        addQueryParameter("index", if (query.isBlank()) "downloads" else "relevance")
+        addQueryParameter("offset", offset.toString())
+        addQueryParameter("limit", limit.toString())
+        val facets = listOf(
+            listOf("project_type:modpack"),
+            listOf("categories:fabric", "categories:neoforge"),
+        )
+        addQueryParameter("facets", json.encodeToString(facets))
+    }
+
+    suspend fun packVersions(
+        project: String,
+        refresh: Boolean = false,
+    ): List<ModVersion> {
+        if (!refresh) {
+            cached(packVersionCache, project)?.let { return it }
+        }
+        val loaded = get<List<ModVersion>>("project", project, "version") {
+            addQueryParameter("include_changelog", "false")
+        }.filter { it.supportsPack() }.sortedByDescending { it.published }
+        packVersionCache[project] = TimedValue(loaded, System.nanoTime() + versionCacheTtlNs)
+        return loaded
     }
 
     suspend fun versions(

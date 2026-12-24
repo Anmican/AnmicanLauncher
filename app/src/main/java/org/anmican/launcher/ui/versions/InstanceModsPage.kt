@@ -61,6 +61,7 @@ import org.anmican.launcher.appString
 import org.anmican.launcher.ui.LocalNavigator
 import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.ui.RefreshIconButton
 import org.anmican.launcher.ui.SceneAlertDialog
 import org.anmican.launcher.ui.home.subtitle
 import org.anmican.launcher.version.GameInstance
@@ -105,14 +106,18 @@ internal fun InstanceModsPage(
     }
 
     var refresh by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(manager, refresh) {
         loadError = null
+        refreshing = true
         try {
             manager.refreshGroups()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             loadError = failure.message ?: appString(R.string.mod_list_read_failed)
+        } finally {
+            refreshing = false
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -130,9 +135,12 @@ internal fun InstanceModsPage(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            IconButton(onClick = { refresh++ }, enabled = !importing) {
-                Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.mod_refresh))
-            }
+            RefreshIconButton(
+                refreshing = refreshing,
+                onClick = { refresh++ },
+                contentDescription = stringResource(R.string.mod_refresh),
+                enabled = !importing && !refreshing,
+            )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val padding = PaddingValues(horizontal = 14.dp)

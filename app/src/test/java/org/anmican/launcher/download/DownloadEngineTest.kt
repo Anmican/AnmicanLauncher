@@ -358,6 +358,207 @@ class DownloadEngineTest : StringResourceTest() {
         delay(350)
         assertFalse(updated.get())
     }
+    @Test fun `dynamic work-stealing splits slow file across mirror and official`() = runBlocking {
+        val big = ByteArray(600_000) { (it % 241).toByte() }
+        val bigHash = ExpectedHash.sha1(Sha1.hex(big))
+        val hosts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val ranges = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val rangeClient = OkHttpClient.Builder().addInterceptor { chain ->
+            val host = chain.request().url.host
+            val range = chain.request().header("Range")!!
+            hosts += host
+            ranges += range
+            val match = Regex("bytes=(\\d+)-(\\d+)").matchEntire(range)!!
+            val start = match.groupValues[1].toInt()
+            val end = match.groupValues[2].toInt()
+            if (host == "mod.mcimirror.top") {
+                val slowBody = object : okhttp3.ResponseBody() {
+                    override fun contentType() = null
+                    override fun contentLength() = (end - start + 1).toLong()
+                    override fun source(): okio.BufferedSource = (object : okio.Source {
+                        private var cursor = start
+                        override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                            if (cursor > end) return -1L
+                            Thread.sleep(60)
+                            val chunk = minOf(8_192, end - cursor + 1)
+                            sink.write(big, cursor, chunk)
+                            cursor += chunk
+                            return chunk.toLong()
+                        }
+                        override fun timeout() = okio.Timeout.NONE
+                        override fun close() {}
+                    }).buffer()
+                }
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(206).message("Partial Content")
+                    .header("Content-Range", "bytes $start-$end/${big.size}")
+                    .body(slowBody).build()
+            } else {
+                val slice = big.copyOfRange(start, end + 1)
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(206).message("Partial Content")
+                    .header("Content-Range", "bytes $start-$end/${big.size}")
+                    .body(slice.toResponseBody()).build()
+            }
+        }.build()
+        val engine = DownloadEngine(
+            client = rangeClient,
+            parallelism = 4,
+            attempts = 2,
+            splitThresholdBytes = 200_000L,
+            minPieceBytes = 64_000L,
+            maxSegmentsPerFile = 4,
+            initialSpeedFloorBps = 10_000_000L,
+        )
+        val dest = root.resolve("split.jar")
+        val handle = engine.submit(DownloadTask(listOf(
+            DownloadItem("https://cdn.modrinth.com/data/s/versions/v1/split.jar", dest, bigHash, big.size.toLong()),
+        )))
+        handle.start()
+        val result = withTimeout(10_000) { handle.awaitResult() }
+        assertTrue(result.ok)
+        assertTrue(ranges.size >= 2, "Expected dynamic split (>=2 range requests), got $ranges")
+        assertTrue("mod.mcimirror.top" in hosts && "cdn.modrinth.com" in hosts, "Expected split across both hosts, got $hosts")
+        assertContentEquals(big, Files.readAllBytes(dest))
+    }
+
+    @Test fun `bmclapi and github urls never split dynamically`() = runBlocking {
+        val bytes = ByteArray(400_000) { (it % 233).toByte() }
+        val hash = ExpectedHash.sha1(Sha1.hex(bytes))
+        val rangesSeen = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            chain.request().header("Range")?.let { rangesSeen += it }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(bytes.toResponseBody()).build()
+        }.build()
+        val engine = DownloadEngine(
+            client = client,
+            parallelism = 4,
+            attempts = 1,
+            splitThresholdBytes = 100_000L,
+            minPieceBytes = 50_000L,
+            initialSpeedFloorBps = 10_000_000L,
+        )
+        val handle = engine.submit(DownloadTask(listOf(
+            DownloadItem("https://libraries.minecraft.net/com/example/big.jar", root.resolve("bmcl.jar"), hash, bytes.size.toLong()),
+            DownloadItem("https://github.com/org/repo/releases/download/v1/mod.jar", root.resolve("gh.jar"), hash, bytes.size.toLong()),
+        )))
+        handle.start()
+        val result = withTimeout(5_000) { handle.awaitResult() }
+        assertTrue(result.ok)
+        assertTrue(rangesSeen.isEmpty(), "Expected no Range headers for BMCLAPI/GitHub, got $rangesSeen")
+    }
+
+    @Test fun `adaptive download falls back cleanly when server returns 200`() = runBlocking {
+        val big = ByteArray(300_000) { (it % 227).toByte() }
+        val bigHash = ExpectedHash.sha1(Sha1.hex(big))
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(big.toResponseBody()).build()
+        }.build()
+        val engine = DownloadEngine(
+            client = client,
+            parallelism = 2,
+            attempts = 2,
+            splitThresholdBytes = 100_000L,
+            minPieceBytes = 50_000L,
+        )
+        val dest = root.resolve("norange.jar")
+        val handle = engine.submit(DownloadTask(listOf(
+            DownloadItem("https://cdn.modrinth.com/data/nr/versions/v1/norange.jar", dest, bigHash, big.size.toLong()),
+        )))
+        handle.start()
+        val result = withTimeout(5_000) { handle.awaitResult() }
+        assertTrue(result.ok)
+        assertContentEquals(big, Files.readAllBytes(dest))
+    }
+
+    @Test fun `adaptive download resumes remaining range on backup after mid-stream failure`() = runBlocking {
+        val big = ByteArray(300_000) { (it % 223).toByte() }
+        val bigHash = ExpectedHash.sha1(Sha1.hex(big))
+        val ranges = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val hosts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val host = chain.request().url.host
+            val range = chain.request().header("Range")!!
+            hosts += host
+            ranges += range
+            val match = Regex("bytes=(\\d+)-(\\d+)").matchEntire(range)!!
+            val start = match.groupValues[1].toInt()
+            val end = match.groupValues[2].toInt()
+            if (host == "mod.mcimirror.top") {
+                val truncBody = object : okhttp3.ResponseBody() {
+                    override fun contentType() = null
+                    override fun contentLength() = (end - start + 1).toLong()
+                    override fun source(): okio.BufferedSource = (object : okio.Source {
+                        private var sent = false
+                        override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                            if (sent) return -1L
+                            sent = true
+                            sink.write(big, start, 100_000)
+                            return 100_000L
+                        }
+                        override fun timeout() = okio.Timeout.NONE
+                        override fun close() {}
+                    }).buffer()
+                }
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(206).message("Partial Content")
+                    .header("Content-Range", "bytes $start-$end/${big.size}")
+                    .body(truncBody).build()
+            } else {
+                val slice = big.copyOfRange(start, end + 1)
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(206).message("Partial Content")
+                    .header("Content-Range", "bytes $start-$end/${big.size}")
+                    .body(slice.toResponseBody()).build()
+            }
+        }.build()
+        val engine = DownloadEngine(
+            client = client,
+            parallelism = 2,
+            attempts = 2,
+            splitThresholdBytes = 100_000L,
+            minPieceBytes = 500_000L,
+        )
+        val dest = root.resolve("resume-gap.jar")
+        val handle = engine.submit(DownloadTask(listOf(
+            DownloadItem("https://cdn.modrinth.com/data/rg/versions/v1/resume-gap.jar", dest, bigHash, big.size.toLong()),
+        )))
+        handle.start()
+        val result = withTimeout(5_000) { handle.awaitResult() }
+        assertTrue(result.ok)
+        assertTrue("bytes=100000-${big.lastIndex}" in ranges, "Expected backup to resume at 100000, got $ranges")
+        assertTrue("cdn.modrinth.com" in hosts)
+        assertContentEquals(big, Files.readAllBytes(dest))
+    }
+
+    @Test fun `mirror redirecting back to official skips mirror on subsequent files`() = runBlocking {
+        val bytes = "mod-payload".toByteArray()
+        val hash = ExpectedHash.sha1(Sha1.hex(bytes))
+        val hosts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            hosts += req.url.host
+            if (req.url.host == "mod.mcimirror.top") {
+                val targetUrl = req.url.newBuilder().host("cdn.modrinth.com").build()
+                Response.Builder().request(req.newBuilder().url(targetUrl).build())
+                    .protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(bytes.toResponseBody()).build()
+            } else {
+                Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(bytes.toResponseBody()).build()
+            }
+        }.build()
+        val engine = DownloadEngine(client = client, parallelism = 1, attempts = 2)
+        val items = listOf(
+            DownloadItem("https://cdn.modrinth.com/data/a/versions/v1/a.jar", root.resolve("a.jar"), hash, bytes.size.toLong()),
+            DownloadItem("https://cdn.modrinth.com/data/b/versions/v1/b.jar", root.resolve("b.jar"), hash, bytes.size.toLong()),
+        )
+        val handle = engine.submit(DownloadTask(items))
+        handle.start()
+        val result = withTimeout(5_000) { handle.awaitResult() }
+        assertTrue(result.ok)
+        assertEquals(1, hosts.count { it == "mod.mcimirror.top" }, "Expected only first file to hit redirecting mirror, got $hosts")
+        assertEquals(1, hosts.count { it == "cdn.modrinth.com" }, "Expected second file to go directly to official host, got $hosts")
+    }
+
     @Test fun `verification speed resets before network transfer`() {
         var clock = 0L
         val tracker = ProgressTracker(DownloadTask(listOf(DownloadItem("https://test.invalid/a", root.resolve("a"), expectedSize = 1000))), { clock })

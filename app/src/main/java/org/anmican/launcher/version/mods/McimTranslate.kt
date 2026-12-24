@@ -40,7 +40,7 @@ internal object McimTranslate {
             withContext(Dispatchers.IO) {
                 withTimeoutOrNull(5_000) {
                     try {
-                        val body = json.encodeToString(missing)
+                        val body = encodeBatchRequest(missing)
                             .toRequestBody("application/json".toMediaType())
                         val request = Request.Builder()
                             .url(ENDPOINT)
@@ -93,6 +93,14 @@ internal object McimTranslate {
             }
         }
     }
+
+    internal fun encodeBatchRequest(projectIds: List<String>): String =
+        json.encodeToString(BatchRequest(projectIds))
+
+    @Serializable
+    private data class BatchRequest(
+        @SerialName("project_ids") val projectIds: List<String>,
+    )
 
     @Serializable
     private data class McimTranslation(

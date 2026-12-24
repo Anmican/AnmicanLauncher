@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,11 +27,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.ui.PageHeader
+import org.anmican.launcher.ui.RefreshIconButton
 import org.anmican.launcher.ui.SceneAlertDialog
 import org.anmican.launcher.ui.tasks.rememberTaskOrigin
 import org.anmican.launcher.ui.tasks.taskOrigin
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +70,36 @@ internal fun InstallVersionPage(
     snapshotReady: Boolean,
     vm: VersionInstallViewModel = viewModel(),
 ) {
+    var showPacks by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PageHeader(true, 260) {
+            FilterChip(
+                selected = !showPacks,
+                onClick = { showPacks = false },
+                label = { Text("Minecraft", maxLines = 1) },
+            )
+            FilterChip(
+                selected = showPacks,
+                onClick = { showPacks = true },
+                label = { Text(stringResource(R.string.pack_title), maxLines = 1) },
+            )
+            Spacer(Modifier.weight(1f))
+            ImportPackButton(directory, snapshotReady)
+        }
+        if (showPacks) {
+            PackBrowser(directory, snapshotReady)
+        } else {
+            MinecraftInstall(directory, snapshotReady, vm)
+        }
+    }
+}
+
+@Composable
+private fun MinecraftInstall(
+    directory: InstanceDirectorySnapshot,
+    snapshotReady: Boolean,
+    vm: VersionInstallViewModel,
+) {
     val navigator = LocalNavigator.current
     val installOrigin = rememberTaskOrigin()
     val state by vm.state.collectAsState()
@@ -85,9 +119,13 @@ internal fun InstallVersionPage(
             InstallPane(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InstallHeading(1, stringResource(R.string.install_game_step), Modifier.weight(1f))
-                    FilledTonalIconButton(onClick = vm::refreshVersions, enabled = !state.versionBusy) {
-                        Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_versions))
-                    }
+                    RefreshIconButton(
+                        refreshing = state.loadingVersions,
+                        onClick = vm::refreshVersions,
+                        contentDescription = stringResource(R.string.refresh_versions),
+                        enabled = !state.versionBusy,
+                        tonal = true,
+                    )
                 }
                 if (state.versions.isNotEmpty()) {
                     GameVersionPicker(state, vm)
@@ -135,7 +173,7 @@ internal fun InstallVersionPage(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    if (state.loadingVersions) {
+                    if (state.loadingVersions && state.versions.isEmpty()) {
                         Text(stringResource(R.string.loading_version_manifest), style = MaterialTheme.typography.bodySmall)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {

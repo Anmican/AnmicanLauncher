@@ -51,6 +51,7 @@ import org.anmican.launcher.appString
 import org.anmican.launcher.ui.LocalNavigator
 import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.ui.RefreshIconButton
 import org.anmican.launcher.version.mods.InstanceMods
 import org.anmican.launcher.version.mods.McimTranslate
 import org.anmican.launcher.version.mods.Mcmod
@@ -162,9 +163,11 @@ private fun ModSearchResults(target: ModTarget, instanceId: String) {
             )
         }
         if (!editing) {
-            IconButton(onClick = { revision++ }, enabled = !loading) {
-                Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.mod_refresh))
-            }
+            RefreshIconButton(
+                refreshing = loading,
+                onClick = { revision++ },
+                contentDescription = stringResource(R.string.mod_refresh),
+            )
         }
         if (editing || submitted.isNotEmpty()) {
             TextButton(onClick = {

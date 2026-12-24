@@ -28,7 +28,7 @@ import org.anmican.launcher.utils.writeAtomically
 /** One cancellable operation shared by metadata fetches and instance file preparation. */
 class DownloadSession(
     val cacheDir: Path,
-    val concurrency: Int = 8,
+    val concurrency: Int = 16,
     val onLog: (String) -> Unit = {},
     val onPhase: (InstallPhase) -> Unit = {},
     val onDownloadProgress: (DownloadProgress) -> Unit = {},

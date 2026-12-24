@@ -37,6 +37,9 @@ enum class InstallPhase(@StringRes val labelRes: Int) {
     ASSET_INDEX(R.string.reading_asset_index),
     ASSETS(R.string.game_asset_files),
     LOADER_FILES(R.string.processing_loader_files),
+    PACK_ARCHIVE(R.string.pack_phase_archive),
+    PACK_FILES(R.string.pack_phase_files),
+    PACK_OVERRIDES(R.string.pack_phase_overrides),
     DONE(R.string.install_complete);
 
     val label get() = appString(labelRes)

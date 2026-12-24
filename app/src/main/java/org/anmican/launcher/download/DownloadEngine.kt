@@ -31,25 +31,38 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
 class DownloadEngine internal constructor(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(48, 2, TimeUnit.MINUTES))
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 12
+        })
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
         .build(),
-    private val parallelism: Int = 32,
+    private val parallelism: Int = 48,
     attempts: Int = 3,
     networkMonitor: DownloadNetworkMonitor? = null,
     internal val router: DownloadSourceRouter = DownloadSourceRouter(),
-    stallWindowMs: Long = 6_000L,
-    minStallBytesPerSecond: Long = 8_192L,
+    stallWindowMs: Long = 8_000L,
+    minStallBytesPerSecond: Long = 2_048L,
+    splitThresholdBytes: Long = 1L * 1024 * 1024,
+    minPieceBytes: Long = 256L * 1024,
+    maxSegmentsPerFile: Int = 8,
+    private val initialSpeedFloorBps: Long = 256L * 1024,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(parallelism)
     private val networkGeneration = AtomicLong(0L)
+    private val speedFloor = SpeedFloorTracker(initialSpeedFloorBps)
     private val transfer = FileTransfer(
         client = client,
         attempts = attempts,
@@ -58,6 +71,9 @@ class DownloadEngine internal constructor(
         onStaleTransferComplete = { client.connectionPool.evictAll() },
         stallWindowMs = stallWindowMs,
         minStallBytesPerSecond = minStallBytesPerSecond,
+        splitThresholdBytes = splitThresholdBytes,
+        minPieceBytes = minPieceBytes,
+        maxSegmentsPerFile = maxSegmentsPerFile,
     )
     private val networkLock = Any()
     private var monitor: DownloadNetworkMonitor? = null
@@ -82,6 +98,7 @@ class DownloadEngine internal constructor(
                     lastType = next
                     networkGeneration.incrementAndGet()
                     router.reset()
+                    speedFloor.reset()
                     when (next) {
                         DownloadNetworkType.Unmetered -> {
                             client.connectionPool.evictAll()
@@ -206,6 +223,15 @@ class DownloadEngine internal constructor(
                     override fun onResponse(call: Call, response: Response) {
                         continuation.resumeWith(runCatching {
                             response.use {
+                                if (candidate.kind != SourceKind.OFFICIAL) {
+                                    val officialHost = normalizeOfficialUrl(template.url.toString()).toHttpUrlOrNull()?.host
+                                    val candidateHost = candidate.url.toHttpUrlOrNull()?.host
+                                    if (officialHost != null && !officialHost.equals(candidateHost, ignoreCase = true) &&
+                                        it.request.url.host.equals(officialHost, ignoreCase = true)
+                                    ) {
+                                        router.recordMirrorRedirectToOfficial(candidate)
+                                    }
+                                }
                                 check(it.isSuccessful) { "HTTP ${it.code}：${candidate.url}" }
                                 checkNotNull(it.body).bytes()
                             }
@@ -222,7 +248,7 @@ class DownloadEngine internal constructor(
                 error("Invalid response from ${candidate.url}")
             }
             val elapsedMs = (System.nanoTime() / 1_000_000 - startMs).coerceAtLeast(1L)
-            router.recordMetadataSuccess(candidate, elapsedMs)
+            router.recordMetadataSuccess(candidate, template.url.toString(), elapsedMs)
             DownloadLog.d("FETCH ${candidate.url} [${candidate.kind}] ok (${bytes.size} B, ${elapsedMs}ms)")
             bytes
         } catch (cancelled: CancellationException) {
@@ -235,13 +261,13 @@ class DownloadEngine internal constructor(
                 } == true -> SourceFailureKind.RATE_LIMITED
                 else -> SourceFailureKind.HARD
             }
-            router.recordFailure(candidate, failureKind)
+            router.recordMetadataFailure(candidate, failureKind)
             DownloadLog.w("FETCH ${candidate.url} [${candidate.kind}] failed ($failureKind): ${error.message}")
             throw error
         }
     }
 
-    /** Mode 2: Managed file transfer with adaptive source selection, verification, and resume. */
+    /** Mode 2: Managed file transfer modeled after PCL2 (`ModNet.vb`). */
     fun submit(
         task: DownloadTask,
         networkGuard: DownloadNetworkGuard? = null,
@@ -282,6 +308,7 @@ class DownloadEngine internal constructor(
         val ticker = launch {
             while (true) {
                 delay(200.milliseconds)
+                speedFloor.sample()
                 handle.tick(attempt)
             }
         }
@@ -318,12 +345,31 @@ class DownloadEngine internal constructor(
                     check.copy(status = DownloadItemStatus.Reused)
                 } else {
                     try {
-                        val bytes = transfer.download(
-                            item = item,
-                            attempt = attempt,
-                            onBytes = { tracker.networkBytes.addAndGet(it) },
-                            onProgress = { tracker.fileProgress(index, it) },
-                        )
+                        val onBytes: (Long) -> Unit = { delta ->
+                            tracker.networkBytes.addAndGet(delta)
+                            speedFloor.addBytes(delta)
+                        }
+                        val bytes = if (transfer.canDynamicSplit(item)) {
+                            transfer.downloadAdaptive(
+                                item = item,
+                                attempt = attempt,
+                                slots = slots,
+                                engineSpeedBps = speedFloor::currentSpeedBps,
+                                speedFloorBps = speedFloor::floorBps,
+                                onBytes = onBytes,
+                                onProgress = { tracker.fileProgress(index, it) },
+                            )
+                        } else {
+                            slots.withPermit {
+                                attempt.checkActive()
+                                transfer.download(
+                                    item = item,
+                                    attempt = attempt,
+                                    onBytes = onBytes,
+                                    onProgress = { tracker.fileProgress(index, it) },
+                                )
+                            }
+                        }
                         DownloadItemResult(item, DownloadItemStatus.Downloaded, bytes)
                     } catch (error: CancellationException) {
                         throw error
@@ -360,10 +406,8 @@ class DownloadEngine internal constructor(
                     val index = indices[offset]
                     val item = task.items[index]
                     lockFor(item.destination).withLock {
-                        slots.withPermit {
-                            attempt.checkActive()
-                            action(index, item)
-                        }
+                        attempt.checkActive()
+                        action(index, item)
                     }
                 }
             }
@@ -373,6 +417,57 @@ class DownloadEngine internal constructor(
     private fun lockFor(path: Path): Mutex {
         val key = path.parent.toFile().canonicalFile.toPath().resolve(path.fileName)
         return pathLocks[Math.floorMod(key.hashCode(), pathLocks.size)]
+    }
+
+    /** Tracks engine-wide throughput and raises the dynamic split floor (`NetTaskSpeedLimitLow`). */
+    private class SpeedFloorTracker(private val initialFloorBps: Long) {
+        private val bytes = AtomicLong(0L)
+        private val lock = Any()
+        private var lastTimeMs: Long = nowMs()
+        private var lastBytes: Long = 0L
+        private val samples = ArrayDeque<Long>(10)
+        @Volatile var currentSpeedBps: Long = 0L
+            private set
+        @Volatile var floorBps: Long = initialFloorBps
+            private set
+
+        fun addBytes(delta: Long) {
+            bytes.addAndGet(delta)
+        }
+
+        fun sample() {
+            synchronized(lock) {
+                val now = nowMs()
+                val elapsed = now - lastTimeMs
+                if (elapsed <= 0L) return
+                val total = bytes.get()
+                val bps = maxOf(0L, (total - lastBytes) * 1000L / elapsed)
+                lastTimeMs = now
+                lastBytes = total
+                currentSpeedBps = bps
+                if (samples.size >= 10) samples.removeFirst()
+                samples.addLast(bps)
+                if (samples.size >= 5) {
+                    val avg = samples.average()
+                    val candidateFloor = (avg * 0.85).toLong()
+                    if (candidateFloor > floorBps) {
+                        floorBps = candidateFloor
+                    }
+                }
+            }
+        }
+
+        fun reset() {
+            synchronized(lock) {
+                lastTimeMs = nowMs()
+                lastBytes = bytes.get()
+                samples.clear()
+                currentSpeedBps = 0L
+                floorBps = initialFloorBps
+            }
+        }
+
+        private fun nowMs(): Long = System.nanoTime() / 1_000_000
     }
 
     private inner class GuardedHandle(

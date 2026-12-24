@@ -30,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -63,6 +62,7 @@ import org.anmican.launcher.settings.InstanceSettingsData
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
 import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.ui.RefreshIconButton
 import org.anmican.launcher.ui.Skeleton
 import org.anmican.launcher.ui.SceneAlertDialog
 import org.anmican.launcher.ui.UiSection
@@ -91,9 +91,12 @@ internal fun VersionsPage(
             else FilledTonalIconButton(onClick = onInstall, enabled = enabled) {
                 Icon(painterResource(R.drawable.ic_add), stringResource(R.string.install_version))
             }
-            IconButton(onClick = vm::refreshInstalledVersions, enabled = enabled) {
-                Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.refresh_local_versions))
-            }
+            RefreshIconButton(
+                refreshing = state.scanningInstalled,
+                onClick = vm::refreshInstalledVersions,
+                contentDescription = stringResource(R.string.refresh_local_versions),
+                enabled = enabled,
+            )
             if (roomy) {
                 if (state.installedVersionsReady) {
                     Text(
@@ -107,9 +110,7 @@ internal fun VersionsPage(
                 }
             }
         }
-        if (state.installedVersionsReady && state.scanningInstalled) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        } else if (state.installedVersionsReady && state.installedVersions.isEmpty()) {
+        if (state.installedVersionsReady && state.installedVersions.isEmpty()) {
             UiSection(stringResource(R.string.no_game_versions_yet), stringResource(R.string.first_install_hint)) {
                 Text(
                     stringResource(R.string.version_isolation_hint),
@@ -216,6 +217,7 @@ internal fun ManageVersionPage(
     val version = state.installedVersions.firstOrNull { it.id == name }
     var showRename by rememberSaveable(name) { mutableStateOf(false) }
     var showDelete by rememberSaveable(name) { mutableStateOf(false) }
+    var showExport by rememberSaveable(name) { mutableStateOf(false) }
     var editedName by rememberSaveable(name) { mutableStateOf(name) }
     val nameError = GameInstance.validateName(editedName)?.messageRes()
         ?: R.string.name_already_in_use.takeIf {
@@ -266,6 +268,11 @@ internal fun ManageVersionPage(
                     navigator.open(VersionRoute.Mods(name))
                 }
             }
+            ManageAction(
+                stringResource(R.string.pack_export),
+                R.drawable.ic_download_mod,
+                canModify && version.minecraftVersion != null,
+            ) { showExport = true }
             val repairOrigin = rememberTaskOrigin()
             ManageAction(
                 stringResource(R.string.repair_version), R.drawable.ic_refresh,
@@ -336,6 +343,9 @@ internal fun ManageVersionPage(
                 ) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = { TextButton(onClick = { showDelete = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+    if (showExport && version != null) {
+        ExportPackDialog(version) { showExport = false }
     }
 }
 
