@@ -169,12 +169,8 @@
     <string name="cannot_read_driver">Cannot read driver</string>
     <string name="vulkan_driver_file_missing">Vulkan driver file missing</string>
     <string name="driver_changed">Driver file changed. Confirm again before checking.</string>
-    <string name="use_default">Use default</string>
-    <string name="use_bmclapi">Use BMCLAPI</string>
     <string name="must_contain_hexadecimal_digits">%1$s must contain %2$s hexadecimal digits</string>
-    <string name="get_failed">GET %1$s failed (%2$s/%3$s): %4$s</string>
     <string name="download_failed">Download failed: %1$s -&gt; %2$s, %3$s</string>
-    <string name="resumed_from">, resumed from %1$s</string>
     <string name="size_or_hash_mismatch">Size or hash mismatch: %1$s</string>
     <string name="cannot_read_game_settings">Cannot read game settings</string>
     <string name="missing_game_launch_request">Missing game launch request</string>
@@ -281,12 +277,12 @@
     <string name="settings">Settings</string>
     <string name="back">Back</string>
     <string name="background_tasks">Background tasks</string>
+    <string name="back_to_task_list">Task list</string>
     <string name="dismiss_task">Dismiss task</string>
     <string name="confirmation_needed">Confirmation needed</string>
     <string name="task_failed">Task failed</string>
     <string name="task_complete">Task complete</string>
     <string name="missing_native_libraries_title">Missing compatible Android native libraries</string>
-    <string name="repair_queued">Repair queued</string>
     <string name="installer_busy_try_again_later">Installer busy. Try again later.</string>
     <string name="reopen_instance_management">Instance changed. Reopen version management.</string>
     <string name="rename_while_busy">Finish or cancel installation or repair before renaming</string>
@@ -407,7 +403,6 @@
     <string name="loading_libraries">Loading libraries…</string>
     <string name="android_api_components">%1$s · Android API %2$s+ · %3$s components</string>
     <string name="remove_group">Remove group</string>
-    <string name="jna_use_aliyun">Use Alibaba Cloud mirror</string>
     <string name="jna_download_progress">Downloading and installing JNA %1$s…</string>
     <string name="jna_library_ready">The JNA %1$s native library is ready</string>
     <string name="jna_unmapped_version">No verified Maven Central AAR for JNA %1$s. Import a compatible ZIP.</string>
@@ -434,7 +429,7 @@
     <string name="instance_folder">Instance folder</string>
     <string name="default_instance_path">Default: %1$s/versions</string>
     <string name="quick_start_and_troubleshooting">Quick start and troubleshooting</string>
-    <string name="quick_start_accounts">1. Install Minecraft 26.3 Snapshot 4+ (vanilla, Fabric or NeoForge) under Versions. Add an offline or Microsoft account on Home. In China, try BMCLAPI under Launcher settings for faster downloads.</string>
+    <string name="quick_start_accounts">1. Install Minecraft 26.3 Snapshot 4+ (vanilla, Fabric or NeoForge) under Versions. Add an offline or Microsoft account on Home.</string>
     <string name="quick_start_environment">2. Check and select a Java runtime and Vulkan driver before your first launch. If the system driver fails, try the Turnip APK or import a driver.</string>
     <string name="quick_start_touch">3. Adjust side padding in Global game settings if corners or camera cutouts obscure the game. Open Touch settings in game for sensitivity and gestures.</string>
     <string name="quick_start_logs">4. Find logs/latest.log and crash-reports/ in the instance folder. Back up worlds outside app storage before clearing data or uninstalling.</string>
@@ -447,8 +442,6 @@
     <string name="language_code_hint">e.g. en_us. Leave blank to skip.</string>
     <string name="invalid_language_characters">Use letters, digits and underscores only</string>
     <string name="enable_fullscreen">Enable fullscreen</string>
-    <string name="download_sources">Download sources</string>
-    <string name="download_source_hint">Default keeps the original URLs. Changes apply to the next download batch. Refresh the version list manually.</string>
     <string name="base_game">Base game</string>
     <string name="no_readable_files_shared">No readable files shared</string>
     <string name="identifying_shared_file">Identifying shared file…</string>
@@ -491,6 +484,16 @@
     <string name="expand">Expand</string>
     <string name="log_entry_count">%1$s · %2$s entries · %3$s</string>
     <string name="newest_first">Newest first</string>
+    <string name="oldest_first">Oldest first</string>
+    <string name="task_logs_title">Activity log</string>
+    <string name="log_line_count">%1$s lines</string>
+    <string name="error_group_count">%1$s items</string>
+    <string name="copy_log">Copy log</string>
+    <string name="copy_error_summary">Copy errors</string>
+    <string name="copied_to_clipboard">Copied</string>
+    <string name="no_log_entries">No log entries yet.</string>
+    <string name="view_details">Details</string>
+    <string name="no_error_details">No detailed error records available.</string>
     <string name="preparing_task">Preparing task</string>
     <string name="file_preparation_incomplete">File preparation incomplete</string>
     <string name="file_verification_failed">File verification failed</string>
@@ -505,11 +508,9 @@
     <string name="returned_http">%1$s returned HTTP %2$s</string>
     <string name="insufficient_storage">Insufficient storage</string>
     <string name="reading_existing_version_names">Reading existing version names</string>
-    <string name="download_source">Download source</string>
     <string name="refresh_versions">Refresh versions</string>
     <string name="instance_name">Instance name</string>
     <string name="no_versions_hint">No versions available. Refresh or check the download source.</string>
-    <string name="task_log">Task log</string>
     <string name="version_lookup_log">Version lookup log</string>
     <string name="install_this_version">Install version</string>
     <string name="grant_file_access">Grant file access</string>
@@ -528,8 +529,6 @@
     <string name="preview">Preview</string>
     <string name="loader_version">%1$s · %2$s</string>
     <string name="loading_version_manifest">Loading version manifest</string>
-    <string name="background_progress_hint">Task running in background. Check progress in the sidebar.</string>
-    <string name="view_background_tasks">View background tasks</string>
     <string name="version_folder_missing">Version folder missing</string>
     <string name="no_file_manager">No file manager can open this folder: %1$s</string>
     <string name="verifying_files">Verifying files %1$s / %2$s</string>
@@ -572,8 +571,6 @@
     <string name="cannot_determine_total_device_memory">Cannot determine total device memory</string>
     <string name="metadata_download_failed">Metadata download failed: %1$s</string>
     <string name="skipped_asset_index">[skip] assets/indexes/%1$s.json (asset downloads disabled)</string>
-    <string name="rule_profile_os_arch">Rule profile: %1$s (os=%2$s, arch=%3$s</string>
-    <string name="native_skip_desktop_library">[native] Skipping desktop native library %1$s</string>
     <string name="path_outside_game_directory">Path outside game directory: %1$s</string>
     <string name="asset_index_lacks_objects_field">Asset index lacks objects field</string>
     <string name="skipping_asset_with_no_valid_hash">Skipping asset %1$s with no valid hash</string>
@@ -654,7 +651,6 @@
     <string name="incompatible_client_and_patch">Incompatible client and patch: %1$s</string>
     <string name="patch_source_verification_failed">Patch source verification failed: %1$s</string>
     <string name="invalid_asset_index_sha1">Invalid asset index SHA-1</string>
-    <string name="skip_excluded_by_profile_rules">[skip] %1$s (excluded by profile rules)</string>
     <string name="version_details_missing">Version details missing</string>
     <string name="client_download_information_missing">Client download information missing</string>
     <string name="asset_index_information_missing">Asset index information missing</string>
@@ -797,4 +793,19 @@
     <string name="touch_passthrough">In-world touch passthrough</string>
     <string name="touch_controller_details">View TouchController mod</string>
     <string name="touch_passthrough_hint">When the game captures the mouse, built-in gameplay controls disappear and touches go directly to mods like TouchController. Touch mouse controls return in menus and inventory. Changes here apply on next launch. Use the floating button to switch immediately in game.</string>
+    <string name="mod_select_jar_file">Please select a JAR mod file</string>
+    <string name="mod_install_task_title">Install %1$s · %2$s</string>
+    <string name="mod_installed_toast">%1$s installed</string>
+    <string name="mod_install_failed_named">Failed to install %1$s</string>
+    <string name="mod_instance_target_changed">The instance\'s Minecraft version or mod loader changed. Reopen the download page.</string>
+    <string name="mod_version_incompatible">The selected mod version is incompatible with this instance</string>
+    <string name="mod_stage_checking_local">Checking local mods</string>
+    <string name="mod_stage_resolving_dependencies">Resolving required dependencies</string>
+    <string name="mod_duplicate_filename">Duplicate mod filename</string>
+    <string name="mod_stage_downloading">Downloading mods</string>
+    <string name="mod_download_failed">Mod download failed</string>
+    <string name="mod_stage_writing">Writing mods</string>
+    <string name="mod_empty_jar_file">Empty JAR file: %1$s</string>
+    <string name="mod_invalid_download_url">Modrinth returned an invalid download URL: %1$s</string>
+    <string name="mod_missing_checksum">Missing mod file checksum: %1$s</string>
 </resources>

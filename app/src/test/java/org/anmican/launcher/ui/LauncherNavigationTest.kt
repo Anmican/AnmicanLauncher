@@ -3,11 +3,14 @@ package org.anmican.launcher.ui
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import kotlinx.serialization.json.Json
+import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.ui.versions.ModDetailSource
 import org.anmican.launcher.ui.versions.VersionRoute
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LauncherNavigationTest {
@@ -20,7 +23,12 @@ class LauncherNavigationTest {
         navigator.open(VersionRoute.Install)
         navigator.open(VersionRoute.Install)
         assertEquals(1, prepared)
-        navigator.openTasks()
+        navigator.openTasks(TaskId(7))
+        assertEquals(true, navigator.showTasks)
+        assertEquals(TaskId(7), navigator.selectedTaskId)
+        navigator.back()
+        assertEquals(true, navigator.showTasks)
+        assertEquals(null, navigator.selectedTaskId)
         navigator.back()
         assertEquals(false, navigator.showTasks)
         assertEquals(VersionRoute.Install, stack.last())
@@ -28,13 +36,61 @@ class LauncherNavigationTest {
         assertEquals(HomeRoute.Overview, stack.last())
     }
 
+    @Test fun closingTasksClearsSelectionAndReopeningStartsCollapsed() {
+        val stack = NavBackStack<Destination>(HomeRoute.Overview)
+        val navigator = LauncherNavigator(stack, mutableStateOf(false)) {}
+        navigator.openTasks(TaskId(3))
+        assertEquals(TaskId(3), navigator.selectedTaskId)
+        navigator.closeTasks()
+        assertEquals(false, navigator.showTasks)
+        assertEquals(null, navigator.selectedTaskId)
+        navigator.openTasks()
+        assertEquals(true, navigator.showTasks)
+        assertEquals(null, navigator.selectedTaskId)
+    }
+
+    @Test fun dismissForTaskPopsChildAndResetsFlagOnSubsequentNavigation() {
+        val stack = NavBackStack<Destination>(HomeRoute.Overview)
+        val navigator = LauncherNavigator(stack, mutableStateOf(false)) {}
+
+        navigator.dismissForTask()
+        assertEquals(HomeRoute.Overview, stack.last())
+        assertFalse(navigator.isTaskDismissPop)
+
+        navigator.open(VersionRoute.Install)
+        navigator.dismissForTask()
+        assertEquals(HomeRoute.Overview, stack.last())
+        assertTrue(navigator.isTaskDismissPop)
+
+        navigator.clearTaskDismissPop()
+        assertFalse(navigator.isTaskDismissPop)
+
+        navigator.open(VersionRoute.Install)
+        navigator.dismissForTask()
+        assertTrue(navigator.isTaskDismissPop)
+        navigator.open(VersionRoute.Overview)
+        assertFalse(navigator.isTaskDismissPop)
+
+        navigator.open(VersionRoute.Install)
+        navigator.dismissForTask()
+        assertTrue(navigator.isTaskDismissPop)
+        navigator.back()
+        assertFalse(navigator.isTaskDismissPop)
+
+        navigator.open(VersionRoute.Install)
+        navigator.dismissForTask()
+        assertTrue(navigator.isTaskDismissPop)
+        navigator.selectPrimaryPage(LauncherPages.VERSIONS)
+        assertFalse(navigator.isTaskDismissPop)
+    }
+
     @Test fun delayedDeleteOnlyClosesTheMatchingPage() {
         val manage = VersionRoute.Manage("World")
         val stack = NavBackStack<Destination>(HomeRoute.Overview, manage)
         val navigator = LauncherNavigator(stack, mutableStateOf(false)) {}
-        navigator.open(SettingsRoute.Downloads)
+        navigator.open(SettingsRoute.GameDefaults)
         navigator.popIfCurrent(manage)
-        assertEquals(SettingsRoute.Downloads, stack.last())
+        assertEquals(SettingsRoute.GameDefaults, stack.last())
         navigator.back()
         navigator.popIfCurrent(manage)
         assertEquals(HomeRoute.Overview, stack.last())
@@ -86,10 +142,10 @@ class LauncherNavigationTest {
     @Test fun openPageDeduplicatesTopAndBackPops() {
         val backStack = NavBackStack<Destination>(HomeRoute.Overview, VersionRoute.Overview, VersionRoute.Install)
 
-        backStack.openPage(SettingsRoute.Downloads)
-        backStack.openPage(SettingsRoute.Downloads)
+        backStack.openPage(SettingsRoute.GameDefaults)
+        backStack.openPage(SettingsRoute.GameDefaults)
         assertEquals(
-            listOf(HomeRoute.Overview, VersionRoute.Overview, VersionRoute.Install, SettingsRoute.Downloads),
+            listOf(HomeRoute.Overview, VersionRoute.Overview, VersionRoute.Install, SettingsRoute.GameDefaults),
             backStack.toList(),
         )
 
@@ -102,7 +158,7 @@ class LauncherNavigationTest {
             HomeRoute.Overview,
             HomeRoute.Accounts,
             VersionRoute.Manage("Fabric 1.21"),
-            SettingsRoute.Downloads,
+            SettingsRoute.GameDefaults,
         )
 
         val restored = routeJson.decodeFromString<NavBackStack<Destination>>(routeJson.encodeToString(backStack))

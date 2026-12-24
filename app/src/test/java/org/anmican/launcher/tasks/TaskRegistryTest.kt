@@ -2,44 +2,37 @@ package org.anmican.launcher.tasks
 
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.anmican.launcher.StringResourceTest
 import org.junit.Assert.*
 import org.junit.Test
 
 class TaskRegistryTest : StringResourceTest() {
-    @Test fun modalQueueFollowsCreationAndTransitionsInPlace() {
+    @Test fun launchingTasksAttachesIconAndEmitsLaunchEvent() = runBlocking {
         val tasks = TaskRegistry()
-        val details = object : TaskDetails {}
-        val background = tasks.start("Background")
-        val modal = object : TaskModal {}
-        val first = tasks.requestConfirmation("First", details, modal, "Update available")
-        val second = tasks.requestConfirmation("Second", details, modal)
-        tasks.reopenModal(background.id)
-        fun visible() = tasks.tasks.value.nextModalTask()
-        assertEquals(first.id, visible()?.id)
-        first.update(stage = "Premature")
-        assertEquals(TaskState.PendingConfirmation("Update available"), visible()?.state)
-        tasks.requestCancel(first.id)
-        var cancellations = 0
-        assertTrue(first.beginRunning { cancellations++ })
-        assertFalse(first.beginRunning())
-        assertEquals(first.id, visible()?.id)
-        assertEquals(TaskState.Running(), visible()?.state)
-        tasks.minimizeModal(first.id)
-        assertEquals(second.id, visible()?.id)
-        second.cancelled("Skipped")
-        assertNull(visible())
-        tasks.reopenModal(first.id)
-        tasks.requestCancel(first.id)
-        assertEquals(1, cancellations)
-        assertTrue(visible()?.state is TaskState.Cancelling)
-        first.cancelled()
-        assertNull(visible())
-        tasks.reopenModal(second.id)
-        tasks.reopenModal(first.id)
-        assertEquals(first.id, visible()?.id)
-        assertSame(modal, visible()?.modal)
-        assertFalse(background.beginRunning())
+        val versionIcon = TaskIcon.Version("Fabric")
+        val modIcon = TaskIcon.Mod("Sodium", "https://cdn.modrinth.com/data/a/icon.png")
+        val received = mutableListOf<TaskLaunchEvent>()
+        val collector = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            tasks.launched.collect { received += it }
+        }
+        try {
+            val first = tasks.start("Install", icon = versionIcon)
+            val second = tasks.startTemporary("Install Sodium", icon = modIcon) {}
+            kotlinx.coroutines.yield()
+            assertEquals(versionIcon, tasks.tasks.value.first { it.id == first.id }.icon)
+            assertEquals(modIcon, tasks.tasks.value.first { it.id == second.id }.icon)
+            assertEquals(
+                listOf(TaskLaunchEvent(first.id, versionIcon), TaskLaunchEvent(second.id, modIcon)),
+                received,
+            )
+            second.succeed()
+            assertEquals(listOf(first.id), tasks.tasks.value.map { it.id })
+        } finally {
+            collector.cancel()
+        }
     }
 
     @Test fun aNewStageKeepsCompletedStagesAndResetsStageProgress() {
@@ -169,19 +162,16 @@ class TaskRegistryTest : StringResourceTest() {
         TaskRegistry().start("task").update(fraction = Float.NaN)
     }
 
-    @Test fun pauseAndResumePreserveProgressAndSupportModalAndCancellation() {
+    @Test fun pauseAndResumePreserveProgressAndSupportCancellation() {
         val tasks = TaskRegistry()
-        val modal = object : TaskModal {}
         var cancellations = 0
-        val task = tasks.start("Install", details = null, onCancel = { cancellations++ }, modal = modal)
-        tasks.minimizeModal(task.id)
+        val task = tasks.start("Install", log = null, onCancel = { cancellations++ })
         task.update("Downloading", 0.4f)
 
-        assertTrue(task.pause("Waiting for Wi-Fi", reopenModal = true))
+        assertTrue(task.pause("Waiting for Wi-Fi"))
         val paused = tasks.tasks.value.single()
         assertEquals(TaskState.Paused("Waiting for Wi-Fi", 0.4f), paused.state)
-        assertTrue(paused.modalVisible)
-        assertFalse(task.pause("Still waiting", reopenModal = true))
+        assertFalse(task.pause("Still waiting"))
 
         task.update("Late progress", 0.9f)
         assertEquals(TaskState.Paused("Still waiting", 0.4f), tasks.tasks.value.single().state)

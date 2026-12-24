@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import org.anmican.launcher.ui.SceneAlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,9 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
+import org.anmican.launcher.ui.tasks.rememberTaskOrigin
+import org.anmican.launcher.ui.tasks.taskOrigin
 import org.anmican.launcher.components.natives.JnaMavenCentral
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.RuntimeNativePackages
@@ -143,31 +142,21 @@ internal fun NativePackagesPage(actions: NativePageActions) {
             title = { Text(stringResource(R.string.download_jna)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    var useAliyun by remember { mutableStateOf(false) }
                     Text("Maven Central")
-                    Row(
-                        Modifier.fillMaxWidth().toggleable(
-                            value = useAliyun,
-                            role = Role.Checkbox,
-                            onValueChange = { useAliyun = it },
-                        ).padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = useAliyun, onCheckedChange = null)
-                        Text(stringResource(R.string.jna_use_aliyun))
-                    }
                     if (state.initializing) Text(stringResource(R.string.loading_libraries))
                     else JnaMavenCentral.releases.forEach { release ->
                         val present = installed.any { release.matches(it) &&
                             it.record.compatibleVersions.containsAll(release.compatibleVersions) }
                         Text("JNA ${release.version}", style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.native_compatible, release.compatibleVersions.joinToString(", ")))
+                        val jnaOrigin = rememberTaskOrigin()
                         FilledTonalButton(
                             enabled = !present && !state.busy,
+                            modifier = Modifier.taskOrigin(jnaOrigin),
                             onClick = {
+                                jnaOrigin.capture()
                                 dismiss()
-                                manager.downloadJna(release.version, useAliyun)
+                                manager.downloadJna(release.version)
                             },
                         ) {
                             Text(stringResource(when {

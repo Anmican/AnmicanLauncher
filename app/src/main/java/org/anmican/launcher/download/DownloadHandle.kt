@@ -19,7 +19,6 @@ import java.util.concurrent.CancellationException
 class DownloadHandle internal constructor(
     internal val task: DownloadTask,
     private val scope: CoroutineScope,
-    internal val log: (String) -> Unit,
     private val execute: suspend (DownloadHandle, TransferAttempt, DownloadMode) -> Unit,
 ) {
     internal val tracker = ProgressTracker(task)

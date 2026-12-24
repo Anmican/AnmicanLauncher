@@ -8,7 +8,6 @@ package org.anmican.launcher.ui.versions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,8 +26,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import org.anmican.launcher.ui.LocalNavigator
-import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.ui.SceneAlertDialog
+import org.anmican.launcher.ui.tasks.rememberTaskOrigin
+import org.anmican.launcher.ui.tasks.taskOrigin
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -56,9 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.anmican.launcher.R
 import org.anmican.launcher.version.GameInstance
-import org.anmican.launcher.version.InstallTaskLog
 import org.anmican.launcher.version.InstanceDirectorySnapshot
-import org.anmican.launcher.version.VersionInstallTaskState
 import org.anmican.launcher.version.loader.ModLoaders
 import org.anmican.launcher.version.messageRes
 
@@ -69,14 +67,13 @@ internal fun InstallVersionPage(
     vm: VersionInstallViewModel = viewModel(),
 ) {
     val navigator = LocalNavigator.current
+    val installOrigin = rememberTaskOrigin()
     val state by vm.state.collectAsState()
     val nameError = when {
         !snapshotReady -> R.string.reading_existing_version_names
         else -> GameInstance.validateName(state.instanceName)?.messageRes()
             ?: R.string.name_already_in_use.takeIf { directory.isNameOccupied(state.instanceName) }
     }
-    val tasks by vm.tasks.collectAsState()
-    val latest = tasks.lastOrNull { it.details is InstallTaskLog }
     var showLog by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Allow narrow split-screen windows to pan without squeezing the columns.
@@ -94,7 +91,7 @@ internal fun InstallVersionPage(
                 }
                 if (state.versions.isNotEmpty()) {
                     GameVersionPicker(state, vm)
-                } else if (!state.versionBusy && state.task == VersionInstallTaskState.Idle) {
+                } else if (!state.versionBusy && state.formError == null) {
                     Text(stringResource(R.string.no_versions_hint))
                 }
             }
@@ -138,21 +135,33 @@ internal fun InstallVersionPage(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    VersionInstallStatus(state, vm::cancelInstall, vm::continueActiveOnMetered)
-                    FlowRow {
-                        TextButton(onClick = { navigator.open(SettingsRoute.Downloads) }) { Text(stringResource(R.string.download_source)) }
-                        if (latest != null) {
-                            TextButton(onClick = { vm.reopenModal(latest.id) }) { Text(stringResource(R.string.task_log)) }
+                    if (state.loadingVersions) {
+                        Text(stringResource(R.string.loading_version_manifest), style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        state.formError?.let {
+                            Text(
+                                it,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 2,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
-                        if (state.log.isNotEmpty()) {
-                            TextButton(onClick = { showLog = true }) { Text(stringResource(R.string.version_lookup_log)) }
-                        }
+                    }
+                    if (state.log.isNotEmpty()) {
+                        TextButton(onClick = { showLog = true }) { Text(stringResource(R.string.version_lookup_log)) }
                     }
                 }
                 Button(
-                    onClick = vm::install,
+                    onClick = {
+                        installOrigin.capture()
+                        if (vm.install()) navigator.dismissForTask()
+                    },
                     enabled = state.canInstall && nameError == null,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .taskOrigin(installOrigin),
                 ) { Text(stringResource(R.string.install_this_version)) }
             }
         }
@@ -376,54 +385,5 @@ private fun LoaderBuildPicker(state: VersionInstallUiState, vm: VersionInstallVi
         }
 
         null -> Unit
-    }
-}
-
-@Composable
-internal fun VersionInstallStatus(
-    state: VersionInstallUiState,
-    onCancel: () -> Unit,
-    onContinueOnMetered: () -> Unit = {},
-) {
-    when (val task = state.task) {
-        VersionInstallTaskState.LoadingVersions -> {
-            Text(stringResource(R.string.loading_version_manifest), style = MaterialTheme.typography.bodySmall)
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-
-        is VersionInstallTaskState.Installing -> {
-            Text(task.description, style = MaterialTheme.typography.bodySmall)
-            val fraction = task.fraction
-            if (fraction != null) {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else if (!task.pausedForMetered) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            Text(stringResource(R.string.background_progress_hint), style = MaterialTheme.typography.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (task.pausedForMetered) {
-                    TextButton(onClick = onContinueOnMetered) { Text(stringResource(R.string.continue_on_metered)) }
-                }
-                TextButton(onClick = LocalNavigator.current::openTasks) { Text(stringResource(R.string.view_background_tasks)) }
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel_task)) }
-            }
-        }
-
-        is VersionInstallTaskState.Failed -> Text(
-            task.message, color = MaterialTheme.colorScheme.error,
-            maxLines = 2, style = MaterialTheme.typography.bodySmall
-        )
-
-        VersionInstallTaskState.Idle -> Unit
-    }
-    state.downloadMessage?.let {
-        Text(
-            it,
-            maxLines = 2,
-            style = MaterialTheme.typography.bodySmall
-        )
     }
 }

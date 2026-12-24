@@ -15,12 +15,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
-import org.anmican.launcher.tasks.TaskHandle
+import org.anmican.launcher.tasks.TaskIcon
 import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.version.files.DownloadSession
@@ -35,21 +35,23 @@ internal class VersionInstallService(
     val operations: InstanceManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val mutableState = MutableStateFlow(VersionInstallOperationState())
-    val state = mutableState.asStateFlow()
+    private val mutableBusy = MutableStateFlow(false)
+    val busyState: StateFlow<Boolean> = mutableBusy.asStateFlow()
 
     private var job: Job? = null
-    private var activeTask: TaskHandle? = null
-    private val runner = InstallTaskRunner(app, tasks, mutableState)
+    private val runner = InstallTaskRunner(app, tasks)
     private val updates = VanillaUpdateCoordinator(app, tasks, operations, scope, runner)
 
     val busy: Boolean
-        get() = job?.isActive == true || state.value.task is VersionInstallTaskState.Installing
+        get() = job?.isActive == true || mutableBusy.value
 
     init {
         runner.observe(scope)
         updates.observe()
     }
+
+    val meteredPrompt: StateFlow<MeteredDownloadPrompt?> = runner.meteredPrompt
+    val pendingVanillaUpdates: StateFlow<List<VanillaUpdate>> = updates.pendingQueue
 
     fun requestUpdateScan() = updates.requestUpdateScan()
 
@@ -57,13 +59,11 @@ internal class VersionInstallService(
 
     fun continueOnMetered(id: TaskId) = runner.continueOnMetered(id)
 
-    fun continueActiveOnMetered() {
-        activeTask?.id?.let(::continueOnMetered)
-    }
+    fun waitForWifi(id: TaskId) = runner.waitForWifi(id)
 
-    fun clearMessage() {
-        mutableState.update { it.copy(message = null) }
-    }
+    fun confirmVanillaUpdate(update: VanillaUpdate) = updates.confirmUpdate(update)
+
+    fun skipVanillaUpdate(update: VanillaUpdate) = updates.skipUpdate(update)
 
     fun install(
         target: VersionManifest.VersionSummary,
@@ -72,59 +72,50 @@ internal class VersionInstallService(
         loaderVersion: String?,
     ): Boolean {
         if (busy || operations.isBusy(instanceName)) return false
-        beginOperation(
+        return beginOperation(
             name = instanceName,
             verb = app.getString(R.string.install),
             lockLabelRes = R.string.instance_lock_installing,
+            icon = TaskIcon.Version(loader?.displayName),
             newInstall = true,
         ) { installer, operation ->
             installer.install(target, instanceName, loader, loaderVersion, operation)
         }
-        return true
     }
 
     /** Repair uses the persisted instance metadata, just like pre-launch preparation. */
     fun repair(name: String, expectedDirectory: Path? = null): Boolean {
         if (busy || operations.isBusy(name)) return false
-        beginOperation(
+        val loaderName = operations.instances.value?.firstOrNull { it.id == name }?.loaderName
+        return beginOperation(
             name = name,
             verb = app.getString(R.string.repair),
             lockLabelRes = R.string.instance_lock_repairing,
+            icon = TaskIcon.Version(loaderName),
             expectedDirectory = expectedDirectory,
         ) { installer, operation ->
             installer.repair(name, operation)
         }
-        return true
-    }
-
-    fun cancelInstall() {
-        activeTask?.let { tasks.requestCancel(it.id) }
     }
 
     private fun beginOperation(
         name: String,
         verb: String,
         @StringRes lockLabelRes: Int,
+        icon: TaskIcon,
         expectedDirectory: Path? = null,
         newInstall: Boolean = false,
         action: suspend (InstanceInstaller, DownloadSession) -> InstallSummary,
-    ) {
-        if (!operations.tryAcquire(name, labelRes = lockLabelRes)) return
+    ): Boolean {
+        if (!operations.tryAcquire(name, labelRes = lockLabelRes)) return false
         try {
-            mutableState.update {
-                it.copy(
-                    task = VersionInstallTaskState.Installing(),
-                    lastOperationInstance = name,
-                    message = null,
-                )
-            }
+            mutableBusy.value = true
             val cancellation = InstallCancellation()
             val details = InstallTaskLog(name)
-            val modal = InstallTaskModal(details, runner)
-            val task = tasks.start("$verb · $name", details, cancellation::cancel, modal)
+            val title = "$verb · $name"
+            val task = tasks.start(title, details, cancellation::cancel, icon = icon)
             operations.bindTask(name, task.id)
-            runner.register(task, details, publishUi = true)
-            activeTask = task
+            runner.register(task, title, details)
             task.update(stage = app.getString(R.string.preparing_task))
             val operationJob = scope.launch(start = CoroutineStart.LAZY) {
                 try {
@@ -134,12 +125,6 @@ internal class VersionInstallService(
                         }
                     }
                 } catch (cancelled: CancellationException) {
-                    mutableState.update {
-                        it.copy(
-                            task = VersionInstallTaskState.Idle,
-                            message = app.getString(R.string.canceled),
-                        )
-                    }
                     details.append(app.getString(R.string.canceled))
                     task.cancelled()
                     throw cancelled
@@ -149,13 +134,12 @@ internal class VersionInstallService(
                             ?: error.message
                             ?: app.getString(R.string.task_failed_with_name, verb)
                     )
-                    mutableState.update { it.copy(task = VersionInstallTaskState.Failed(reason)) }
                     task.fail(reason)
                 } finally {
                     cancellation.operation = null
                     cancellation.job = null
                     runner.remove(task.id)
-                    activeTask = null
+                    mutableBusy.value = false
                     operations.release(name)
                     operations.notifyChanged()
                     requestUpdateScan()
@@ -165,7 +149,9 @@ internal class VersionInstallService(
             cancellation.job = operationJob
             job = operationJob
             operationJob.start()
+            return true
         } catch (error: Throwable) {
+            mutableBusy.value = false
             operations.release(name)
             throw error
         }

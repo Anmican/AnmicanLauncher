@@ -25,7 +25,7 @@ import org.anmican.launcher.utils.writeAtomically
 
 class VersionManifestStore(
     cacheDir: Path,
-    private val fetchBytes: suspend () -> ByteArray,
+    private val fetch: suspend (onUpdate: suspend (ByteArray) -> Unit) -> ByteArray,
 ) {
     private sealed interface ManifestSlot {
         data object Empty : ManifestSlot
@@ -43,15 +43,28 @@ class VersionManifestStore(
     }
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
+        lock.withLock { loadCacheLocked() }
+        val bytes = fetch { updated ->
+            withContext(Dispatchers.IO) {
+                lock.withLock {
+                    runCatching { applyBytesLocked(updated) }.onFailure {
+                        // Ignore malformed background update; primary response still applies.
+                    }
+                }
+            }
+        }
         lock.withLock {
             loadCacheLocked()
-            val bytes = fetchBytes()
-            val sha1 = Sha1.hex(bytes)
-            if (sha1 == (slot.value as? ManifestSlot.Ready)?.sha1) return@withLock
-            val next = decode(bytes, sha1)
-            cache.writeAtomically(bytes)
-            slot.value = next
+            applyBytesLocked(bytes)
         }
+    }
+
+    private fun applyBytesLocked(bytes: ByteArray) {
+        val sha1 = Sha1.hex(bytes)
+        if (sha1 == (slot.value as? ManifestSlot.Ready)?.sha1) return
+        val next = decode(bytes, sha1)
+        cache.writeAtomically(bytes)
+        slot.value = next
     }
 
     private fun loadCacheLocked() {

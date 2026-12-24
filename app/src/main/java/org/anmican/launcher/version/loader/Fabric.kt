@@ -37,15 +37,26 @@ object Fabric : ModLoaderProvider {
     override suspend fun builds(
         gameVersion: String,
         operation: DownloadSession,
-        refresh: Boolean
+        refresh: Boolean,
+        onUpdate: (suspend (List<LoaderBuild>) -> Unit)?,
     ): List<LoaderBuild> {
         val url = endpoint.newBuilder().addPathSegment(gameVersion).build().toString()
-        return MinecraftJson.decodeFromString<List<Entry>>(
-            operation.metadata(
-                url,
-                refresh = refresh
-            )
-        ).map { it.loader }
+        val text = operation.metadata(
+            url = url,
+            refresh = refresh,
+            validate = { bytes ->
+                runCatching {
+                    MinecraftJson.decodeFromString<List<Entry>>(bytes.decodeToString(throwOnInvalidSequence = true))
+                    true
+                }.getOrDefault(false)
+            },
+            onUpdate = onUpdate?.let { callback ->
+                { updatedText ->
+                    callback(MinecraftJson.decodeFromString<List<Entry>>(updatedText).map { it.loader })
+                }
+            },
+        )
+        return MinecraftJson.decodeFromString<List<Entry>>(text).map { it.loader }
     }
 
     override suspend fun resolveProfile(

@@ -22,6 +22,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.BufferedSink
+import okio.buffer
 import org.anmican.launcher.StringResourceTest
 
 class DownloadEngineTest : StringResourceTest() {
@@ -111,9 +112,8 @@ class DownloadEngineTest : StringResourceTest() {
         val original = byteArrayOf(1, 2, 3)
         Files.write(wrongHash.destination, original)
         val redirected = item("redirected", "redirect")
-        val logs = java.util.concurrent.ConcurrentLinkedQueue<String>()
         val handle = DownloadEngine(attempts = 1).submit(
-            DownloadTask(listOf(wrongHash, item("missing", "fail"), redirected), parallelism = 1), log = { logs += it },
+            DownloadTask(listOf(wrongHash, item("missing", "fail"), redirected), parallelism = 1),
         )
         handle.start()
         val result = withTimeout(5000) { handle.awaitResult() }
@@ -122,7 +122,6 @@ class DownloadEngineTest : StringResourceTest() {
         assertContentEquals(original, Files.readAllBytes(wrongHash.destination))
         assertFalse(Files.exists(root.resolve("wrong.part")))
         assertContentEquals(payload, Files.readAllBytes(redirected.destination))
-        assertTrue(logs.any { "302 → ${server.url("/").host}" in it })
     }
 
     @Test
@@ -227,37 +226,137 @@ class DownloadEngineTest : StringResourceTest() {
         assertContentEquals(payload, Files.readAllBytes(item.destination))
     }
 
-    @Test fun `engine checks every item before selecting source and downloading missing files`() = runBlocking {
+    @Test fun `engine checks every item before automatically falling back from mirror to official`() = runBlocking {
         lateinit var handle: DownloadHandle
-        val urls = mutableListOf<String>()
+        val hosts = mutableListOf<String>()
         val bytes = "correct".toByteArray()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             assertEquals(DownloadPhase.Downloading, handle.progress.value.phase)
             assertTrue(handle.checks.all { it != null })
-            urls += chain.request().url.toString()
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(bytes.toResponseBody()).build()
+            val host = chain.request().url.host
+            hosts += host
+            if (host == "bmclapi2.bangbang93.com") {
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(503).message("Unavailable")
+                    .body(byteArrayOf().toResponseBody()).build()
+            } else {
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(bytes.toResponseBody()).build()
+            }
         }.build()
-        var sources = DownloadSources(DownloadSource.DEFAULT, DownloadSource.DEFAULT, DownloadSource.DEFAULT)
-        val engine = DownloadEngine(client, attempts = 1, sourceSettings = {
-            assertTrue(handle.checks.all { it != null })
-            sources
-        })
+        val engine = DownloadEngine(client, attempts = 2)
         val cached = root.resolve("cached.jar")
         Files.write(cached, bytes)
         val items = listOf("cached", "missing").map { name -> DownloadItem(
             "https://libraries.minecraft.net/$name.jar", root.resolve("$name.jar"),
             ExpectedHash.sha1(Sha1.hex(bytes)), bytes.size.toLong()) }
         handle = engine.submit(DownloadTask(items))
-        sources = sources.copy(game = DownloadSource.BMCLAPI)
         handle.start()
         val result = handle.awaitResult()
         assertTrue(result.ok)
         assertEquals(1, result.reusedCount)
         assertEquals(bytes.size.toLong(), result.networkBytes)
         assertContentEquals(bytes, Files.readAllBytes(items[1].destination))
-        assertEquals(listOf("https://bmclapi2.bangbang93.com/maven/missing.jar"), urls)
+        assertEquals(listOf("bmclapi2.bangbang93.com", "libraries.minecraft.net"), hosts)
         assertEquals(items[1].url, result.items[1].item.url)
+    }
+
+    @Test fun `slow mirror switches automatically to official source`() = runBlocking {
+        val hosts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val slowBytes = ByteArray(16_384) { (it % 127).toByte() }
+        val hash = ExpectedHash.sha1(Sha1.hex(slowBytes))
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val host = chain.request().url.host
+            hosts += host
+            if (host == "bmclapi2.bangbang93.com") {
+                val body = object : okhttp3.ResponseBody() {
+                    override fun contentType() = null
+                    override fun contentLength() = slowBytes.size.toLong()
+                    override fun source(): okio.BufferedSource = (object : okio.Source {
+                        private var sent = false
+                        override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                            if (sent) return -1L
+                            Thread.sleep(200)
+                            sink.write(slowBytes, 0, 128)
+                            sent = true
+                            return 128L
+                        }
+                        override fun timeout() = okio.Timeout.NONE
+                        override fun close() {}
+                    }).buffer()
+                }
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(body).build()
+            } else {
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(slowBytes.toResponseBody()).build()
+            }
+        }.build()
+        val engine = DownloadEngine(
+            client = client,
+            attempts = 2,
+            stallWindowMs = 100L,
+            minStallBytesPerSecond = 1_000_000L,
+        )
+        val destination = root.resolve("slow.jar")
+        val handle = engine.submit(DownloadTask(listOf(
+            DownloadItem("https://libraries.minecraft.net/slow.jar", destination, hash, slowBytes.size.toLong()),
+        )))
+        handle.start()
+        val result = withTimeout(5000) { handle.awaitResult() }
+        assertTrue(result.ok)
+        assertEquals(listOf("bmclapi2.bangbang93.com", "libraries.minecraft.net"), hosts.toList())
+        assertContentEquals(slowBytes, Files.readAllBytes(destination))
+    }
+
+    @Test fun `fetch returns fast mirror immediately and delivers differing official update`() = runBlocking {
+        val mirrorData = "mirror-v1".toByteArray()
+        val officialData = "official-v2".toByteArray()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val host = chain.request().url.host
+            val body = if (host == "bmclapi2.bangbang93.com") {
+                mirrorData
+            } else {
+                Thread.sleep(200)
+                officialData
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody()).build()
+        }.build()
+        val engine = DownloadEngine(client)
+        val update = kotlinx.coroutines.CompletableDeferred<ByteArray>()
+        val initial = withTimeout(5000) {
+            engine.fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json") { bytes ->
+                update.complete(bytes)
+            }
+        }
+        assertContentEquals(mirrorData, initial)
+        assertContentEquals(officialData, withTimeout(5000) { update.await() })
+    }
+
+    @Test fun `fetch does not invoke onUpdate when official wins first`() = runBlocking {
+        val officialData = "official-v2".toByteArray()
+        val mirrorData = "mirror-v1".toByteArray()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val host = chain.request().url.host
+            val body = if (host == "bmclapi2.bangbang93.com") {
+                Thread.sleep(250)
+                mirrorData
+            } else {
+                officialData
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody()).build()
+        }.build()
+        val engine = DownloadEngine(client)
+        val updated = java.util.concurrent.atomic.AtomicBoolean(false)
+        val initial = withTimeout(5000) {
+            engine.fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json") {
+                updated.set(true)
+            }
+        }
+        assertContentEquals(officialData, initial)
+        delay(350)
+        assertFalse(updated.get())
     }
     @Test fun `verification speed resets before network transfer`() {
         var clock = 0L

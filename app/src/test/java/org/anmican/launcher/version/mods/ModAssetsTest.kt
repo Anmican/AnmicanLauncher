@@ -12,22 +12,22 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
-import org.anmican.launcher.download.DownloadItem
-import org.anmican.launcher.download.ExpectedHash
+import org.anmican.launcher.download.SourceKind
+import org.anmican.launcher.download.candidateUrls
 import org.junit.Test
 
 class ModAssetsTest {
     @Test
-    fun mirrorPreservesHashAndOriginalFallback() {
-        val item = DownloadItem(
-            "https://cdn.modrinth.com/data/a/versions/b/mod%20name.jar",
-            Paths.get("mod.jar"), ExpectedHash.sha1("a".repeat(40)), 128,
+    fun mirrorCandidatesRespectVerificationRequirement() {
+        val url = "https://cdn.modrinth.com/data/a/versions/b/mod%20name.jar"
+        assertEquals(
+            listOf("https://mod.mcimirror.top/data/a/versions/b/mod%20name.jar", url),
+            candidateUrls(url, preferMirror = true, allowUntrustedFileMirror = true).map { it.url },
         )
-        assertEquals(listOf(item), item.modSources(false))
-        val mirror = item.copy(url = "https://mod.mcimirror.top/data/a/versions/b/mod%20name.jar")
-        assertEquals(listOf(mirror, item), item.modSources(true))
-        val unknown = item.copy(expectedHash = null)
-        assertEquals(listOf(unknown), unknown.modSources(true))
+        assertEquals(
+            listOf(SourceKind.OFFICIAL),
+            candidateUrls(url, preferMirror = true, allowUntrustedFileMirror = false).map { it.kind },
+        )
     }
 
     @Test

@@ -29,13 +29,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,16 +46,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,18 +65,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import org.anmican.launcher.R
 import org.anmican.launcher.BuildConfig
 import org.anmican.launcher.LauncherUpdates
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalUriHandler
-import kotlinx.coroutines.CancellationException
+import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
-import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
+import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
-import org.anmican.launcher.download.DownloadSource
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.settings.SettingsData
@@ -291,7 +289,7 @@ private fun SettingsCategoryBody(
             SettingsCategory.Java -> JreManagementPage(vm)
             SettingsCategory.Vulkan -> VulkanManagementPage(vm)
             SettingsCategory.Natives -> NativePackagesPage(natives)
-            SettingsCategory.Settings -> DownloadSourceSettings()
+            SettingsCategory.Settings -> LauncherSettingsSection()
             SettingsCategory.About -> AboutSettings()
         }
     }
@@ -427,6 +425,7 @@ private fun LanguageSettings() {
         Text(
             stringResource(R.string.fill_game_options_hint),
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.game_language), Modifier.weight(1f))
@@ -474,6 +473,7 @@ private fun LanguageSettings() {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.enable_fullscreen), Modifier.weight(1f))
             Switch(saved.version.autoFillFullscreen, { enabled ->
@@ -499,9 +499,12 @@ private fun loadedSettings(): SettingsData? {
 }
 
 @Composable
-internal fun DownloadSourceSettings() {
+internal fun LauncherSettingsSection() {
     val scope = LocalLifecycleOwner.current.lifecycleScope
     val state = loadedSettings() ?: return
+    val colors = MaterialTheme.colorScheme
+    val download = state.download
+
     Column(
         Modifier
             .fillMaxSize()
@@ -512,107 +515,28 @@ internal fun DownloadSourceSettings() {
             LauncherLanguageSettings()
         }
         Panel {
-            Text(stringResource(R.string.download_sources), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.download_source_hint),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            val entries: List<Triple<String, DownloadSource, (DownloadSource) -> Unit>> = listOf(
-                Triple(
-                    stringResource(R.string.base_game),
-                    state.download.game
-                ) { source ->
-                    scope.launch {
-                        Settings.updateData {
-                            it.copy(
-                                download = it.download.copy(
-                                    game = source
-                                )
-                            )
-                        }
-                    }
-                },
-                Triple(
-                    "Fabric",
-                    state.download.fabric
-                ) { source ->
-                    scope.launch {
-                        Settings.updateData {
-                            it.copy(
-                                download = it.download.copy(
-                                    fabric = source
-                                )
-                            )
-                        }
-                    }
-                },
-                Triple(
-                    "NeoForge",
-                    state.download.neoForge
-                ) { source ->
-                    scope.launch {
-                        Settings.updateData {
-                            it.copy(
-                                download = it.download.copy(
-                                    neoForge = source
-                                )
-                            )
-                        }
-                    }
-                },
-            )
-            entries.forEach { [title, selected, change] ->
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
+            Text(stringResource(R.string.download_network), style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        title,
-                        Modifier
-                            .weight(1f)
-                            .widthIn(min = 96.dp),
+                        stringResource(R.string.warn_on_metered_network),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DownloadSource.entries.forEach { source ->
-                            FilterChip(
-                                selected = selected == source,
-                                onClick = { change(source) },
-                                label = { Text(stringResource(source.labelRes)) },
-                            )
-                        }
-                    }
+                    Text(
+                        stringResource(R.string.warn_on_metered_network_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
                 }
-            }
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Modrinth 模组", Modifier.weight(1f).widthIn(min = 96.dp), style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(false, true).forEach { mirror ->
-                        FilterChip(
-                            selected = state.download.useMcim == mirror,
-                            onClick = {
-                                scope.launch {
-                                    Settings.updateData { it.copy(download = it.download.copy(useMcim = mirror)) }
-                                }
-                            },
-                            label = { Text(if (mirror) "MCIM 优先" else "官方") },
-                        )
-                    }
-                }
-            }
-            Text("MCIM 是第三方文件镜像，下载或校验失败时回退到官方源。", style = MaterialTheme.typography.bodySmall)
-        }
-        Panel {
-            Text(stringResource(R.string.download_network), style = MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.warn_on_metered_network), Modifier.weight(1f))
                 Switch(
-                    checked = state.download.warnOnMeteredNetwork,
+                    checked = download.warnOnMeteredNetwork,
                     onCheckedChange = { enabled ->
                         scope.launch {
                             Settings.updateData {
@@ -626,11 +550,6 @@ internal fun DownloadSourceSettings() {
                     },
                 )
             }
-            Text(
-                stringResource(R.string.warn_on_metered_network_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         LanguageSettings()
         Spacer(Modifier.height(4.dp))

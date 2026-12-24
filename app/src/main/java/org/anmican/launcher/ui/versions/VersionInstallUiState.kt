@@ -7,7 +7,6 @@
 package org.anmican.launcher.ui.versions
 
 import org.anmican.launcher.version.InstanceLock
-import org.anmican.launcher.version.VersionInstallTaskState
 import org.anmican.launcher.version.activeLock
 import org.anmican.launcher.version.isBusy
 import org.anmican.launcher.version.loader.LoaderBuild
@@ -41,18 +40,18 @@ data class VersionInstallUiState(
     val loaderBuild: LoaderBuild? = null,
     val instanceName: String = "",
     val busyInstances: Map<String, InstanceLock> = emptyMap(),
-    val lastOperationInstance: String? = null,
     val settingsReady: Boolean = false,
-    val task: VersionInstallTaskState = VersionInstallTaskState.Idle,
-    val downloadMessage: String? = null,
+    val installerBusy: Boolean = false,
+    val loadingVersions: Boolean = false,
+    val formError: String? = null,
     val log: List<String> = emptyList(),
 ) {
     internal fun activeLock(name: String): InstanceLock? = busyInstances.activeLock(name)
 
     internal fun isBusy(name: String): Boolean = busyInstances.isBusy(name)
 
-    val busy: Boolean get() = !settingsReady || task is VersionInstallTaskState.Installing
-    val versionBusy: Boolean get() = busy || task is VersionInstallTaskState.LoadingVersions
+    val busy: Boolean get() = !settingsReady || installerBusy
+    val versionBusy: Boolean get() = busy || loadingVersions
     val canInstall: Boolean get() = !versionBusy && installTarget != null && (loader == null || loaderBuild != null)
 
     internal fun defaultInstanceName(): String {

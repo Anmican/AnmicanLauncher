@@ -175,5 +175,5 @@ internal object Modrinth {
     ): T = read(request(*path, query = query).build())
 
     private suspend inline fun <reified T> read(request: Request): T =
-        json.decodeFromString(DownloadEngine.shared.fetchBytes(request).decodeToString())
+        json.decodeFromString(DownloadEngine.shared.fetch(request).decodeToString())
 }

@@ -82,7 +82,6 @@ data class VersionJson(
             val name = library.name ?: return@forEachIndexed
             val rule = RuleEngine.applicability(library.rules, context, notes)
             if (rule == RuleApplicability.EXCLUDED) {
-                notes?.add(appString(R.string.skip_excluded_by_profile_rules, name))
                 return@forEachIndexed
             }
             val coordinate = MavenLibrary.parse(name)
@@ -99,7 +98,6 @@ data class VersionJson(
                     val previous = lwjgl.put(coordinate.key, coordinate)
                     coordinate.checkVersion(previous)
                 }
-                notes?.add(appString(R.string.native_skip_desktop_library, name))
                 return@forEachIndexed
             }
             if (coordinate.key == NativeRequirements.JNA && classifier == null && coordinate.extension == "jar") {

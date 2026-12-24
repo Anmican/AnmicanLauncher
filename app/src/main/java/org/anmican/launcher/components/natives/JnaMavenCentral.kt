@@ -43,11 +43,7 @@ internal object JnaMavenCentral {
 
         val version get() = coordinate.version
         val aarName get() = coordinate.path.substringAfterLast('/')
-        fun url(useAliyun: Boolean): String {
-            val repository = if (useAliyun) "https://maven.aliyun.com/repository/central"
-                else "https://repo.maven.apache.org/maven2"
-            return "$repository/${coordinate.path}"
-        }
+        val url: String get() = "https://repo.maven.apache.org/maven2/${coordinate.path}"
     }
 
     @Serializable
@@ -72,7 +68,6 @@ internal object JnaMavenCentral {
         version: String,
         storage: RuntimeNativePackages,
         downloads: DownloadSession,
-        useAliyun: Boolean = false,
     ): RuntimeNativePackages.InstalledLibrary {
         val release = checkNotNull(releaseFor(version)) {
             appString(R.string.jna_unmapped_version, version)
@@ -90,7 +85,7 @@ internal object JnaMavenCentral {
         }
         val directory = downloads.cacheDir.resolve("jna-maven-central")
         val aar = directory.resolve(release.aarName)
-        val item = DownloadItem(release.url(useAliyun), aar, ExpectedHash.sha256(release.aar.sha256), release.aar.size)
+        val item = DownloadItem(release.url, aar, ExpectedHash.sha256(release.aar.sha256), release.aar.size)
         val result = downloads.download(DownloadTask(listOf(item)))
         check(result.ok) {
             val detail = result.items.singleOrNull()?.error ?: result.error

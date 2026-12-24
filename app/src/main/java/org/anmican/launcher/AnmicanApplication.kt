@@ -38,8 +38,16 @@ import org.anmican.launcher.version.metadata.VersionManifestStore
 class AnmicanApplication : Application() {
     val tasks = TaskRegistry()
     internal val manifestStore by lazy {
-        VersionManifestStore(cacheDir.toPath()) {
-            DownloadEngine.shared.fetchBytes(VersionManifest.URL)
+        VersionManifestStore(cacheDir.toPath()) { onUpdate ->
+            DownloadEngine.shared.fetch(
+                VersionManifest.URL,
+                validate = { bytes ->
+                    runCatching {
+                        !VersionManifest.parse(bytes.decodeToString(throwOnInvalidSequence = true)).versions.isNullOrEmpty()
+                    }.getOrDefault(false)
+                },
+                onUpdate = onUpdate,
+            )
         }
     }
     internal val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -69,9 +77,6 @@ class AnmicanApplication : Application() {
         if (launcherProcess) {
             Settings.initialize(this)
             org.anmican.launcher.account.AccountManager.initialize(this)
-            DownloadEngine.shared.configureSources {
-                Settings.data.first().download
-            }
             DownloadEngine.shared.configureNetworkMonitor(networkMonitor)
             versionInstaller
             backgroundScope.launch {

@@ -75,7 +75,7 @@ internal object Mcmod {
         val request = Request.Builder().url(url)
             .header("User-Agent", "Anmican/AnmicanLauncher (https://github.com/Anmican/AnmicanLauncher)")
             .build()
-        return DownloadEngine.shared.fetchBytes(request).decodeToString()
+        return DownloadEngine.shared.fetch(request).decodeToString()
     }
 }
 

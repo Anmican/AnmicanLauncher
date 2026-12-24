@@ -67,6 +67,8 @@ import org.anmican.launcher.ui.Skeleton
 import org.anmican.launcher.ui.SceneAlertDialog
 import org.anmican.launcher.ui.UiSection
 import org.anmican.launcher.ui.home.subtitle
+import org.anmican.launcher.ui.tasks.rememberTaskOrigin
+import org.anmican.launcher.ui.tasks.taskOrigin
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.messageRes
 
@@ -262,19 +264,20 @@ internal fun ManageVersionPage(
             ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify) {
                 navigator.open(VersionRoute.Mods(name))
             }
+            val repairOrigin = rememberTaskOrigin()
             ManageAction(
                 stringResource(R.string.repair_version), R.drawable.ic_refresh,
-                !state.busy && !installation.versionBusy && version?.minecraftVersion != null
-            ) { vm.repairVersion(name) }
+                !state.busy && !installation.versionBusy && version?.minecraftVersion != null,
+                modifier = Modifier.taskOrigin(repairOrigin),
+            ) {
+                repairOrigin.capture()
+                if (vm.repairVersion(name)) navigator.dismissForTask()
+            }
             ManageAction(stringResource(R.string.rename_version_action), R.drawable.ic_edit, canModify, last = true) {
                 editedName = name
                 showRename = true
             }
         }
-        if (installation.lastOperationInstance == name) VersionInstallStatus(
-            installation,
-            installationVm::cancelInstall,
-        )
         ManageAction(
             stringResource(R.string.delete_version),
             R.drawable.ic_delete,
@@ -417,13 +420,14 @@ private fun InstanceSwitch(label: String, checked: Boolean?, enabled: Boolean, o
 @Composable
 private fun ManageAction(
     label: String, icon: Int, enabled: Boolean, first: Boolean = false,
-    last: Boolean = false, danger: Boolean = false, click: () -> Unit
+    last: Boolean = false, danger: Boolean = false, modifier: Modifier = Modifier, click: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val top = if (first) 20.dp else 6.dp
     val bottom = if (last) 20.dp else 6.dp
     Surface(
-        onClick = click, enabled = enabled, shape = RoundedCornerShape(top, top, bottom, bottom),
+        onClick = click, enabled = enabled, modifier = modifier,
+        shape = RoundedCornerShape(top, top, bottom, bottom),
         color = colors.surfaceContainerLow,
         contentColor = if (!enabled) colors.outline else if (danger) colors.error else colors.onSurface
     ) {

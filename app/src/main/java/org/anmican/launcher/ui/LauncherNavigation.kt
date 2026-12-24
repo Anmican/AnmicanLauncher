@@ -8,6 +8,7 @@ package org.anmican.launcher.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.snapshots.Snapshot
@@ -16,6 +17,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.savedstate.serialization.SavedStateConfiguration
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.serializer
+import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.home.homeRouteSerializers
 import org.anmican.launcher.ui.settings.settingsRouteSerializers
@@ -78,27 +80,71 @@ internal val LocalNavigator = staticCompositionLocalOf<LauncherNavigator> {
 internal class LauncherNavigator(
     private val stack: NavBackStack<Destination>,
     private val tasksVisible: MutableState<Boolean>,
+    private val focusedTaskId: MutableState<Long?> = mutableStateOf(null),
+    private val taskDismissPop: MutableState<Boolean> = mutableStateOf(false),
     private val prepareInstall: () -> Unit,
 ) {
     val showTasks get() = tasksVisible.value
+    val selectedTaskId: TaskId? get() = focusedTaskId.value?.let(::TaskId)
     val canGoBack get() = stack.size > 1
+    val isTaskDismissPop get() = taskDismissPop.value
+
+    fun clearTaskDismissPop() {
+        taskDismissPop.value = false
+    }
 
     fun open(destination: Destination) {
+        taskDismissPop.value = false
         if (destination == VersionRoute.Install && stack.last() != destination) prepareInstall()
         stack.openPage(destination)
     }
 
-    fun selectPrimaryPage(page: LauncherPages) = stack.selectPrimaryPage(page)
+    fun selectPrimaryPage(page: LauncherPages) {
+        taskDismissPop.value = false
+        stack.selectPrimaryPage(page)
+    }
 
-    fun openTasks() { tasksVisible.value = true }
-    fun closeTasks() { tasksVisible.value = false }
+    fun openTasks(taskId: TaskId? = null) {
+        focusedTaskId.value = taskId?.value
+        tasksVisible.value = true
+    }
+
+    fun selectTask(taskId: TaskId?) {
+        focusedTaskId.value = taskId?.value
+    }
+
+    fun closeTasks() {
+        tasksVisible.value = false
+        focusedTaskId.value = null
+    }
 
     fun back() {
-        if (showTasks) closeTasks() else stack.back()
+        if (showTasks) {
+            if (focusedTaskId.value != null) {
+                focusedTaskId.value = null
+            } else {
+                closeTasks()
+            }
+        } else {
+            taskDismissPop.value = false
+            stack.back()
+        }
+    }
+
+    fun dismissForTask() {
+        if (stack.size > 1) {
+            Snapshot.withMutableSnapshot {
+                taskDismissPop.value = true
+                stack.back()
+            }
+        }
     }
 
     // Deletion can finish after the user has navigated elsewhere.
     fun popIfCurrent(destination: Destination) {
-        if (stack.last() == destination) stack.back()
+        if (stack.last() == destination) {
+            taskDismissPop.value = false
+            stack.back()
+        }
     }
 }

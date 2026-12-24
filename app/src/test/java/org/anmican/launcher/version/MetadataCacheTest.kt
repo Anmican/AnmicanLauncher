@@ -31,16 +31,21 @@ class MetadataCacheTest : StringResourceTest() {
         val cacheDir = temporary.newFolder("app-cache").toPath()
         fun operation() = DownloadSession(cacheDir, engine = DownloadEngine(client, attempts = 1))
         assertEquals("0.20.1", Fabric.builds("26.3", operation()).single().version)
+        val afterFirstLoad = requests.get()
+        assertTrue(afterFirstLoad >= 1)
         loader = "0.20.2"
         assertEquals("0.20.1", Fabric.builds("26.3", operation()).single().version)
-        assertEquals(1, requests.get())
+        assertEquals(afterFirstLoad, requests.get())
         assertEquals("0.20.2", Fabric.builds("26.3", operation(), refresh = true).single().version)
+        val afterRefresh = requests.get()
+        assertTrue(afterRefresh > afterFirstLoad)
         fail = true
         assertFailsWith<IllegalStateException> { Fabric.builds("26.3", operation(), refresh = true) }
         assertEquals("0.20.2", Fabric.builds("26.3", operation()).single().version)
+        val afterFailedRefresh = requests.get()
         val cancelled = operation().also { it.cancel() }
         assertFailsWith<kotlinx.coroutines.CancellationException> { Fabric.builds("26.3", cancelled) }
-        assertEquals(3, requests.get())
+        assertEquals(afterFailedRefresh, requests.get())
     }
 
     @Test fun `items without checks always overwrite while checked items reuse or repair`() = runBlocking {

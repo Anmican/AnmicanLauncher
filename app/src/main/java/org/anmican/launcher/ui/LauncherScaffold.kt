@@ -39,10 +39,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -77,6 +81,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -86,6 +91,8 @@ import kotlinx.coroutines.launch
 import org.anmican.launcher.R
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
+import org.anmican.launcher.ui.tasks.TaskFlightController
+import org.anmican.launcher.ui.tasks.TaskFlightOverlay
 import org.anmican.launcher.ui.theme.success
 import org.anmican.launcher.utils.ScreenEdges
 
@@ -95,27 +102,48 @@ internal fun LauncherScaffold(
     page: LauncherPages,
     tasks: List<TaskSnapshot>,
     title: String,
-    taskContent: @Composable () -> Unit,
+    taskFlight: TaskFlightController? = null,
+    taskContent: @Composable (Dp) -> Unit,
     content: @Composable () -> Unit
 ) {
     val navigator = LocalNavigator.current
     val showTasks = navigator.showTasks
     val density = LocalDensity.current
     val taskTitle = stringResource(R.string.background_tasks)
-    val margins = with(density) {
-        val padding = ScreenEdges.launcherPaddingPx(
+    val edgePadding = with(density) {
+        ScreenEdges.launcherPaddingPx(
             insets = windowInsets,
             baseHorizontalPx = 12.dp.roundToPx(),
             baseVerticalPx = 8.dp.roundToPx(),
         )
+    }
+    val margins = with(density) {
         Modifier.absolutePadding(
-            left = padding.left.toDp(),
-            right = padding.right.toDp(),
-            top = padding.top.toDp(),
-            bottom = padding.bottom.toDp(),
+            left = edgePadding.left.toDp(),
+            right = edgePadding.right.toDp(),
+            top = edgePadding.top.toDp(),
+            bottom = edgePadding.bottom.toDp(),
         )
     }
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { taskFlight?.updateRootSize(it) }
+    ) {
+        val rightInsetDp = with(density) { edgePadding.right.toDp() }
+        val topInsetDp = with(density) { edgePadding.top.toDp() }
+        val bottomInsetDp = with(density) { edgePadding.bottom.toDp() }
+        val maxSheetWidth = (maxWidth - 48.dp).coerceAtLeast(240.dp)
+        val maxTaskContentWidth = (maxSheetWidth - 24.dp - rightInsetDp).coerceAtLeast(200.dp)
+        val pulseScale = remember { androidx.compose.animation.core.Animatable(1f) }
+        val arrivalPulse = taskFlight?.arrivalPulse ?: 0
+        LaunchedEffect(arrivalPulse) {
+            if (arrivalPulse > 0) {
+                pulseScale.snapTo(1f)
+                pulseScale.animateTo(1.22f, tween(90))
+                pulseScale.animateTo(1f, tween(180))
+            }
+        }
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -143,7 +171,18 @@ internal fun LauncherScaffold(
                         )
                     }
                 }
-                FloatingControl(taskTitle, navigator::openTasks) { TaskStatusIcon(tasks) }
+                FloatingControl(
+                    label = taskTitle,
+                    click = { navigator.openTasks() },
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            taskFlight?.updateTarget(coords.boundsInRoot().center)
+                        }
+                        .graphicsLayer {
+                            scaleX = pulseScale.value
+                            scaleY = pulseScale.value
+                        },
+                ) { TaskStatusIcon(tasks) }
                 Spacer(Modifier.width(8.dp))
                 FloatingMenu(page, labels, navigator::selectPrimaryPage)
             }
@@ -179,9 +218,8 @@ internal fun LauncherScaffold(
             val scope = rememberCoroutineScope()
             Surface(
                 Modifier
-                    .then(margins)
-                    .width(360.dp)
                     .fillMaxHeight()
+                    .widthIn(max = maxSheetWidth)
                     .onSizeChanged { drawerWidth = it.width.coerceAtLeast(1) }
                     .graphicsLayer { translationX = dragPx }
                     .draggable(
@@ -206,19 +244,57 @@ internal fun LauncherScaffold(
                         }
                     )
                     .semantics { paneTitle = taskTitle },
-                shape = MaterialTheme.shapes.extraLarge
+                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp),
+                tonalElevation = 2.dp,
+                shadowElevation = 8.dp,
             ) {
-                Box(Modifier.padding(16.dp)) { taskContent() }
+                Row(
+                    Modifier
+                        .fillMaxHeight()
+                        .padding(top = topInsetDp, bottom = bottomInsetDp, end = rightInsetDp),
+                ) {
+                    Box(
+                        Modifier
+                            .width(20.dp)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .width(4.dp)
+                                .height(36.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                    CircleShape,
+                                )
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .padding(top = 8.dp, bottom = 8.dp, end = 4.dp),
+                    ) {
+                        taskContent(maxTaskContentWidth)
+                    }
+                }
             }
+        }
+        if (taskFlight != null) {
+            TaskFlightOverlay(taskFlight)
         }
     }
 }
 
 @Composable
-private fun FloatingControl(label: String, click: () -> Unit, icon: @Composable () -> Unit) {
+private fun FloatingControl(
+    label: String,
+    click: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+) {
     Surface(
         onClick = click, shape = CircleShape,
-        modifier = Modifier
+        modifier = modifier
             .size(48.dp)
             .semantics { contentDescription = label }) {
         Box(contentAlignment = Alignment.Center) { icon() }

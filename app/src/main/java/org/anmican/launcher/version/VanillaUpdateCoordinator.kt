@@ -14,18 +14,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
-import org.anmican.launcher.settings.Settings
-import org.anmican.launcher.tasks.TaskHandle
-import org.anmican.launcher.tasks.TaskId
+import org.anmican.launcher.tasks.TaskIcon
 import org.anmican.launcher.tasks.TaskRegistry
 import org.anmican.launcher.version.metadata.VersionManifest
 
@@ -36,7 +34,10 @@ internal class VanillaUpdateCoordinator(
     private val scope: CoroutineScope,
     private val runner: InstallTaskRunner,
 ) {
-    private val pendingUpdates = mutableMapOf<Path, Pair<TaskHandle, VanillaUpdateTaskDetails>>()
+    private val pendingUpdates = linkedMapOf<Path, VanillaUpdate>()
+    private val mutablePendingQueue = MutableStateFlow<List<VanillaUpdate>>(emptyList())
+    val pendingQueue: StateFlow<List<VanillaUpdate>> = mutablePendingQueue.asStateFlow()
+
     private val runningUpdates = mutableSetOf<Path>()
     private val ignoredUpdates = mutableSetOf<Pair<String, String?>>()
     private val updateScanRequests = MutableStateFlow(0L)
@@ -71,6 +72,10 @@ internal class VanillaUpdateCoordinator(
 
     fun requestUpdateScan() = updateScanRequests.update { it + 1 }
 
+    private fun publishPending() {
+        mutablePendingQueue.value = pendingUpdates.values.toList()
+    }
+
     private fun offerUpdates(
         manifest: VersionManifest,
         updates: List<VanillaUpdate>,
@@ -78,88 +83,84 @@ internal class VanillaUpdateCoordinator(
     ) {
         val byDirectory = updates.associateBy { it.directory }
         val releases = manifest.versions.orEmpty().associateBy { it.id }
-        for ((directory, pending) in pendingUpdates.toMap()) {
-            val proposed = pending.second.update
+        var changed = false
+        for ((directory, proposed) in pendingUpdates.toMap()) {
             val candidate = byDirectory[directory]
             if (directory !in existingOffers || releases[proposed.summary.id] != proposed.summary ||
                 (candidate != null && candidate != proposed)
             ) {
                 pendingUpdates.remove(directory)
-                pending.first.cancelled(app.getString(R.string.instance_or_version_manifest_changed))
+                changed = true
             }
         }
         for (update in updates) {
             if (update.directory in pendingUpdates || update.directory in runningUpdates ||
                 update.ignoreKey() in ignoredUpdates
             ) continue
-            val details = VanillaUpdateTaskDetails(update)
-            lateinit var task: TaskHandle
-            val modal = VanillaUpdateModal(
-                update = update,
-                log = details.log,
-                runner = runner,
-                operations = operations,
-                onConfirm = { confirmVanillaUpdate(task.id, details) },
-                onSkip = { dismissVanillaUpdate(task.id, details) },
-            )
-            task = tasks.requestConfirmation(
-                app.getString(R.string.update_instance_configuration, update.instanceId),
-                details,
-                modal,
-                app.getString(R.string.upstream_vanilla_configuration_updated),
-            )
-            pendingUpdates[update.directory] = task to details
+            pendingUpdates[update.directory] = update
+            changed = true
         }
+        if (changed) publishPending()
     }
 
     private fun VanillaUpdate.ignoreKey() = instanceId to summary.sha1?.lowercase()
 
-    private fun dismissVanillaUpdate(id: TaskId, details: VanillaUpdateTaskDetails) {
-        val update = details.update
-        val pending = pendingUpdates[update.directory] ?: return
-        if (pending.first.id != id) return
+    fun skipUpdate(update: VanillaUpdate) {
+        val existing = pendingUpdates[update.directory] ?: return
+        if (existing != update) return
         pendingUpdates.remove(update.directory)
         ignoredUpdates += update.ignoreKey()
-        pending.first.cancelled(app.getString(R.string.skip_for_this_session))
+        publishPending()
     }
 
-    private fun confirmVanillaUpdate(id: TaskId, details: VanillaUpdateTaskDetails) {
-        val update = details.update
-        val pending = pendingUpdates[update.directory] ?: return
-        if (pending.first.id != id || operations.isBusy(update.instanceId)) return
+    fun confirmUpdate(update: VanillaUpdate) {
+        val existing = pendingUpdates[update.directory] ?: return
+        if (existing != update || operations.isBusy(update.instanceId)) return
         val current = latestManifest?.versions?.firstOrNull { it.id == update.summary.id }
         if (current != update.summary) {
             pendingUpdates.remove(update.directory)
-            pending.first.cancelled(app.getString(R.string.version_manifest_changed))
+            publishPending()
             requestUpdateScan()
             return
         }
-        if (!operations.tryAcquire(update.instanceId, labelRes = R.string.instance_lock_updating, taskId = pending.first.id)) return
+        if (!operations.tryAcquire(update.instanceId, labelRes = R.string.instance_lock_updating)) return
         try {
+            val loaderName = operations.instances.value
+                ?.firstOrNull { it.directory == update.directory }
+                ?.loaderName
+            val log = InstallTaskLog(update.instanceId)
             val cancellation = InstallCancellation()
-            val task = pending.first
-            runner.register(task, details.log, publishUi = false)
-            if (!task.beginRunning(cancellation::cancel)) {
-                runner.remove(task.id)
-                operations.release(update.instanceId)
-                return
-            }
+            val title = app.getString(R.string.update_instance_configuration, update.instanceId)
+            val task = tasks.start(
+                title = title,
+                log = log,
+                onCancel = cancellation::cancel,
+                icon = TaskIcon.Version(loaderName),
+            )
+            operations.bindTask(update.instanceId, task.id)
+            runner.register(task, title, log)
             pendingUpdates.remove(update.directory)
+            publishPending()
             runningUpdates.add(update.directory)
             task.update(stage = app.getString(R.string.preparing_task))
             val updateJob = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    runner.performInstall(task, details.log, cancellation, app.getString(R.string.update_and_repair), publishUi = false) { operation ->
-                        runner.withInstance(update.instanceId, details.log, update.directory) { installer ->
+                    runner.performInstall(
+                        task,
+                        log,
+                        cancellation,
+                        app.getString(R.string.update_and_repair),
+                    ) { operation ->
+                        runner.withInstance(update.instanceId, log, update.directory) { installer ->
                             installer.updateVanillaAndRepair(update, operation)
                         }
                     }
                 } catch (cancelled: CancellationException) {
-                    details.log.append(app.getString(R.string.canceled))
+                    log.append(app.getString(R.string.canceled))
                     task.cancelled()
                     throw cancelled
                 } catch (error: Exception) {
-                    task.fail(details.log.failure(error.message ?: app.getString(R.string.update_failed)))
+                    task.fail(log.failure(error.message ?: app.getString(R.string.update_failed)))
                 } finally {
                     runner.remove(task.id)
                     cancellation.operation = null

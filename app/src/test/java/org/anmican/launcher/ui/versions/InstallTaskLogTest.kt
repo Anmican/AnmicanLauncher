@@ -31,9 +31,23 @@ class InstallTaskLogTest : StringResourceTest() {
         task.fail(first.failure("失败"))
         val second = InstallTaskLog("same")
         registry.start("修复", second, null).succeed()
-        assertSame(first, registry.tasks.value.first().details)
+        assertSame(first, registry.tasks.value.first().log)
         assertEquals((0 until 1000).map { "文件 $it" } + "失败", first.lines())
         registry.acknowledge(setOf(task.id))
-        assertSame(second, registry.tasks.value.single().details)
+        assertSame(second, registry.tasks.value.single().log)
+    }
+
+    @Test fun revisionIncrementsOnAppendAndFailure() {
+        val log = InstallTaskLog("rev-test")
+        assertEquals(0, log.revision)
+        log.append("line 1")
+        val afterAppend = log.revision
+        assertTrue(afterAppend > 0)
+        log.failure("boom")
+        assertTrue(log.revision > afterAppend)
+        val afterStringFailure = log.revision
+        val failedItem = DownloadItem("https://example.com/a.jar", Path.of("a.jar"))
+        log.failure(DownloadResult(listOf(DownloadItemResult(failedItem, DownloadItemStatus.Failed, error = "HTTP 500")), false, 0, 0))
+        assertTrue(log.revision > afterStringFailure)
     }
 }

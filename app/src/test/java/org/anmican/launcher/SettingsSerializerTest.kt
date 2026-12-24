@@ -139,7 +139,7 @@ class SettingsSerializerTest : StringResourceTest() {
     }
 
     @Test fun warnOnMeteredNetworkDefaultsToTrueAndRoundTripsFalse() = runBlocking {
-        val legacy = read("""{"download":{"game":"DEFAULT","fabric":"DEFAULT","neoForge":"BMCLAPI"}}""")
+        val legacy = read("""{"download":{"game":"DEFAULT","fabric":"DEFAULT","neoForge":"BMCLAPI","useMcim":true}}""")
         assertTrue(legacy.download.warnOnMeteredNetwork)
 
         val settings = SettingsData(download = legacy.download.copy(warnOnMeteredNetwork = false))

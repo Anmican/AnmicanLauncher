@@ -120,9 +120,9 @@ internal class NativeComponentManager(
 
     fun removeFromSettings(ids: List<String>) = runOperation { remove(ids) }
 
-    fun downloadJna(version: String, useAliyun: Boolean) = runOperation {
+    fun downloadJna(version: String) = runOperation {
         mutate(appString(R.string.jna_download_progress, version)) {
-            JnaMavenCentral.install(version, storage, DownloadSession(cacheDir), useAliyun)
+            JnaMavenCentral.install(version, storage, DownloadSession(cacheDir))
         }
         notifications.send(Event.Notice(appString(R.string.jna_library_ready, version)))
     }

@@ -6,54 +6,129 @@
 
 package org.anmican.launcher.download
 
-import androidx.annotation.StringRes
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.anmican.launcher.R
 
+/** Persistent download preferences exposed to users. Source selection is fully automatic. */
 @Serializable
-enum class DownloadSource(@StringRes val labelRes: Int) {
-    DEFAULT(R.string.use_default),
-    BMCLAPI(R.string.use_bmclapi),
+data class DownloadSettings(
+    val warnOnMeteredNetwork: Boolean = true,
+)
+
+internal enum class SourceKind { OFFICIAL, BMCLAPI, MCIM, ALIYUN_MAVEN }
+
+internal enum class MirrorChannel { BMCLAPI, MCIM, ALIYUN_MAVEN }
+
+internal data class SourceCandidate(
+    val url: String,
+    val kind: SourceKind,
+    val channel: MirrorChannel?,
+)
+
+internal fun normalizeOfficialUrl(original: String): String {
+    val url = original.toHttpUrlOrNull() ?: return original
+    return if (url.scheme == "http" && url.host == "resources.download.minecraft.net") {
+        url.newBuilder().scheme("https").port(443).build().toString()
+    } else {
+        original
+    }
 }
 
-/** URL policy for actual transfers. */
-@Serializable
-data class DownloadSources(
-    val game: DownloadSource,
-    val fabric: DownloadSource,
-    val neoForge: DownloadSource,
-    val warnOnMeteredNetwork: Boolean = true,
-    val useMcim: Boolean = false,
-) {
-    fun resolve(original: String): String {
-        val url = original.toHttpUrlOrNull() ?: return original
-        if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.port !in listOf(
-                80,
-                443
-            )
-        ) return original
-        var path = url.encodedPath
-        val prefix = when (url.host) {
-            "maven.neoforged.net" -> {
-                if (neoForge != DownloadSource.BMCLAPI || !path.startsWith("/releases/")) return original
-                path = path.removePrefix("/releases")
-                "/maven"
-            }
-            "meta.fabricmc.net" -> if (fabric == DownloadSource.BMCLAPI) "/fabric-meta" else return original
-            "maven.fabricmc.net" -> if (fabric == DownloadSource.BMCLAPI) "/maven" else return original
-            "resources.download.minecraft.net" -> if (game == DownloadSource.BMCLAPI) "/assets" else return original
-            "libraries.minecraft.net" -> if (game == DownloadSource.BMCLAPI) "/maven" else return original
-            "piston-meta.mojang.com", "piston-data.mojang.com", "launcher.mojang.com", "launchermeta.mojang.com" -> {
-                if (game != DownloadSource.BMCLAPI) return original
-                // Logging XML and unknown/new endpoints retain their original URLs.
-                if (path.endsWith(".xml")) return original
-                if (path.startsWith("/v1/") || path.startsWith("/mc/game/")) "" else return original
-            }
-
-            else -> return original
-        }
-        return url.newBuilder().scheme("https").host("bmclapi2.bangbang93.com").port(443)
-            .encodedPath(prefix + path).build().toString()
+internal fun mirrorCandidate(
+    original: String,
+    allowUntrustedFileMirror: Boolean = true,
+): SourceCandidate? {
+    val url = original.toHttpUrlOrNull() ?: return null
+    if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.port !in listOf(80, 443)) {
+        return null
     }
+    val path = url.encodedPath
+    return when (url.host) {
+        "maven.neoforged.net" -> {
+            if (!path.startsWith("/releases/")) return null
+            val mapped = "/maven" + path.removePrefix("/releases")
+            SourceCandidate(
+                url = url.newBuilder().scheme("https").host("bmclapi2.bangbang93.com").port(443)
+                    .encodedPath(mapped).build().toString(),
+                kind = SourceKind.BMCLAPI,
+                channel = MirrorChannel.BMCLAPI,
+            )
+        }
+        "meta.fabricmc.net" -> SourceCandidate(
+            url = url.newBuilder().scheme("https").host("bmclapi2.bangbang93.com").port(443)
+                .encodedPath("/fabric-meta$path").build().toString(),
+            kind = SourceKind.BMCLAPI,
+            channel = MirrorChannel.BMCLAPI,
+        )
+        "maven.fabricmc.net", "libraries.minecraft.net" -> SourceCandidate(
+            url = url.newBuilder().scheme("https").host("bmclapi2.bangbang93.com").port(443)
+                .encodedPath("/maven$path").build().toString(),
+            kind = SourceKind.BMCLAPI,
+            channel = MirrorChannel.BMCLAPI,
+        )
+        "resources.download.minecraft.net" -> SourceCandidate(
+            url = url.newBuilder().scheme("https").host("bmclapi2.bangbang93.com").port(443)
+                .encodedPath("/assets$path").build().toString(),
+            kind = SourceKind.BMCLAPI,
+            channel = MirrorChannel.BMCLAPI,
+        )
+        "piston-meta.mojang.com", "piston-data.mojang.com",
+        "launcher.mojang.com", "launchermeta.mojang.com" -> {
+            if (path.endsWith(".xml") || !(path.startsWith("/v1/") || path.startsWith("/mc/game/"))) {
+                return null
+            }
+            SourceCandidate(
+                url = url.newBuilder().scheme("https").host("bmclapi2.bangbang93.com").port(443)
+                    .encodedPath(path).build().toString(),
+                kind = SourceKind.BMCLAPI,
+                channel = MirrorChannel.BMCLAPI,
+            )
+        }
+        "api.modrinth.com" -> SourceCandidate(
+            url = url.newBuilder().scheme("https").host("mod.mcimirror.top").port(443)
+                .encodedPath("/modrinth$path").build().toString(),
+            kind = SourceKind.MCIM,
+            channel = MirrorChannel.MCIM,
+        )
+        "cdn.modrinth.com" -> {
+            if (!allowUntrustedFileMirror || !path.startsWith("/data/")) return null
+            SourceCandidate(
+                url = url.newBuilder().scheme("https").host("mod.mcimirror.top").port(443)
+                    .encodedPath(path).build().toString(),
+                kind = SourceKind.MCIM,
+                channel = MirrorChannel.MCIM,
+            )
+        }
+        "edge.forgecdn.net", "mediafilez.forgecdn.net", "media.forgecdn.net" -> {
+            if (!allowUntrustedFileMirror) return null
+            SourceCandidate(
+                url = url.newBuilder().scheme("https").host("mod.mcimirror.top").port(443)
+                    .encodedPath(path).build().toString(),
+                kind = SourceKind.MCIM,
+                channel = MirrorChannel.MCIM,
+            )
+        }
+        "repo.maven.apache.org" -> {
+            if (!path.startsWith("/maven2/")) return null
+            val mapped = "/repository/central" + path.removePrefix("/maven2")
+            SourceCandidate(
+                url = url.newBuilder().scheme("https").host("maven.aliyun.com").port(443)
+                    .encodedPath(mapped).build().toString(),
+                kind = SourceKind.ALIYUN_MAVEN,
+                channel = MirrorChannel.ALIYUN_MAVEN,
+            )
+        }
+        else -> null
+    }
+}
+
+internal fun candidateUrls(
+    original: String,
+    preferMirror: Boolean,
+    allowUntrustedFileMirror: Boolean = true,
+): List<SourceCandidate> {
+    val mirror = mirrorCandidate(original, allowUntrustedFileMirror)
+    val official = SourceCandidate(normalizeOfficialUrl(original), SourceKind.OFFICIAL, mirror?.channel)
+    if (mirror == null) return listOf(official)
+    return if (preferMirror) listOf(mirror, official) else listOf(official, mirror)
 }

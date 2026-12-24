@@ -7,6 +7,7 @@
 package org.anmican.launcher.download
 
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -32,15 +35,17 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
-class DownloadEngine(
+class DownloadEngine internal constructor(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .build(),
     private val parallelism: Int = 32,
     attempts: Int = 3,
-    @Volatile private var sourceSettings: suspend () -> DownloadSources? = { null },
     networkMonitor: DownloadNetworkMonitor? = null,
+    internal val router: DownloadSourceRouter = DownloadSourceRouter(),
+    stallWindowMs: Long = 6_000L,
+    minStallBytesPerSecond: Long = 8_192L,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(parallelism)
@@ -48,8 +53,11 @@ class DownloadEngine(
     private val transfer = FileTransfer(
         client = client,
         attempts = attempts,
+        router = router,
         networkGeneration = networkGeneration::get,
         onStaleTransferComplete = { client.connectionPool.evictAll() },
+        stallWindowMs = stallWindowMs,
+        minStallBytesPerSecond = minStallBytesPerSecond,
     )
     private val networkLock = Any()
     private var monitor: DownloadNetworkMonitor? = null
@@ -63,10 +71,6 @@ class DownloadEngine(
         networkMonitor?.let(::configureNetworkMonitor)
     }
 
-    fun configureSources(provider: suspend () -> DownloadSources) {
-        sourceSettings = provider
-    }
-
     fun configureNetworkMonitor(monitor: DownloadNetworkMonitor) {
         synchronized(networkLock) {
             networkObserverJob?.cancel()
@@ -77,6 +81,7 @@ class DownloadEngine(
                     if (next == lastType) return@collect
                     lastType = next
                     networkGeneration.incrementAndGet()
+                    router.reset()
                     when (next) {
                         DownloadNetworkType.Unmetered -> {
                             client.connectionPool.evictAll()
@@ -94,35 +99,151 @@ class DownloadEngine(
         }
     }
 
-    internal suspend fun fetchBytes(url: String): ByteArray {
-        val resolved = sourceSettings()?.resolve(url) ?: url
-        return fetchBytes(Request.Builder().url(resolved).build())
-    }
+    /**
+     * Mode 1: In-memory data/metadata fetch.
+     *
+     * When a mirror exists and the request body is replayable, both Official and Mirror are
+     * attempted concurrently with Official authoritative: if Mirror succeeds first, its bytes are
+     * returned immediately and [onUpdate] is invoked later if Official finishes with different bytes.
+     */
+    internal suspend fun fetch(
+        url: String,
+        expectedHash: ExpectedHash? = null,
+        validate: ((ByteArray) -> Boolean)? = null,
+        onUpdate: (suspend (ByteArray) -> Unit)? = null,
+    ): ByteArray = fetch(Request.Builder().url(url).build(), expectedHash, validate, onUpdate)
 
-    internal suspend fun fetchBytes(request: Request): ByteArray {
-        val call = client.newCall(request)
-        return suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWith(Result.failure(e))
+    internal suspend fun fetch(
+        request: Request,
+        expectedHash: ExpectedHash? = null,
+        validate: ((ByteArray) -> Boolean)? = null,
+        onUpdate: (suspend (ByteArray) -> Unit)? = null,
+    ): ByteArray {
+        val (official, mirror) = router.candidatesForFetch(request.url.toString())
+        val canDualSource = mirror != null && request.body?.isOneShot() != true
+        if (!canDualSource) {
+            return executeFetch(request, official, expectedHash, validate)
+        }
+        val officialDeferred = CompletableDeferred<Result<ByteArray>>()
+        val mirrorDeferred = CompletableDeferred<Result<ByteArray>>()
+        val officialJob = scope.launch {
+            try {
+                officialDeferred.complete(Result.success(executeFetch(request, official, expectedHash, validate)))
+            } catch (cancelled: CancellationException) {
+                officialDeferred.complete(Result.failure(cancelled))
+                throw cancelled
+            } catch (error: Exception) {
+                officialDeferred.complete(Result.failure(error))
+            }
+        }
+        val mirrorJob = scope.launch {
+            try {
+                mirrorDeferred.complete(Result.success(executeFetch(request, mirror, expectedHash, validate)))
+            } catch (cancelled: CancellationException) {
+                mirrorDeferred.complete(Result.failure(cancelled))
+                throw cancelled
+            } catch (error: Exception) {
+                mirrorDeferred.complete(Result.failure(error))
+            }
+        }
+        return try {
+            val (firstIsOfficial, firstResult) = select<Pair<Boolean, Result<ByteArray>>> {
+                officialDeferred.onAwait { true to it }
+                mirrorDeferred.onAwait { false to it }
+            }
+            if (firstIsOfficial) {
+                if (firstResult.isSuccess) {
+                    mirrorJob.cancel()
+                    firstResult.getOrThrow()
+                } else {
+                    mirrorDeferred.await().getOrElse { throw firstResult.exceptionOrNull()!! }
                 }
-
-                override fun onResponse(call: Call, response: Response) {
-                    continuation.resumeWith(runCatching {
-                        response.use {
-                            check(it.isSuccessful) { "HTTP ${it.code}：${request.url}" }
-                            checkNotNull(it.body).bytes()
+            } else {
+                if (firstResult.isSuccess) {
+                    val mirrorBytes = firstResult.getOrThrow()
+                    if (onUpdate == null || expectedHash != null) {
+                        officialJob.cancel()
+                    } else {
+                        scope.launch {
+                            val officialBytes = officialDeferred.await().getOrNull() ?: return@launch
+                            if (!officialBytes.contentEquals(mirrorBytes)) {
+                                runCatching { onUpdate(officialBytes) }.onFailure {
+                                    DownloadLog.w("Metadata onUpdate callback failed for ${request.url}", it)
+                                }
+                            }
                         }
-                    })
+                    }
+                    mirrorBytes
+                } else {
+                    officialDeferred.await().getOrThrow()
                 }
-            })
+            }
+        } catch (cancelled: CancellationException) {
+            officialJob.cancel()
+            mirrorJob.cancel()
+            throw cancelled
         }
     }
 
+    private suspend fun executeFetch(
+        template: Request,
+        candidate: SourceCandidate,
+        expectedHash: ExpectedHash?,
+        validate: ((ByteArray) -> Boolean)?,
+    ): ByteArray {
+        router.awaitPacing(candidate)
+        val request = template.newBuilder().url(candidate.url).build()
+        val startMs = System.nanoTime() / 1_000_000
+        val call = client.newCall(request)
+        return try {
+            val bytes = suspendCancellableCoroutine<ByteArray> { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        continuation.resumeWith(Result.failure(e))
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        continuation.resumeWith(runCatching {
+                            response.use {
+                                check(it.isSuccessful) { "HTTP ${it.code}：${candidate.url}" }
+                                checkNotNull(it.body).bytes()
+                            }
+                        })
+                    }
+                })
+            }
+            if (expectedHash != null && !expectedHash.algorithm.hexOf(bytes)
+                    .equals(expectedHash.hex, ignoreCase = true)
+            ) {
+                error("Hash mismatch for ${candidate.url}")
+            }
+            if (validate != null && !validate(bytes)) {
+                error("Invalid response from ${candidate.url}")
+            }
+            val elapsedMs = (System.nanoTime() / 1_000_000 - startMs).coerceAtLeast(1L)
+            router.recordMetadataSuccess(candidate, elapsedMs)
+            DownloadLog.d("FETCH ${candidate.url} [${candidate.kind}] ok (${bytes.size} B, ${elapsedMs}ms)")
+            bytes
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val failureKind = when {
+                error is SocketTimeoutException -> SourceFailureKind.SLOW
+                candidate.kind == SourceKind.BMCLAPI && error.message?.let {
+                    it.startsWith("HTTP 403") || it.startsWith("HTTP 429")
+                } == true -> SourceFailureKind.RATE_LIMITED
+                else -> SourceFailureKind.HARD
+            }
+            router.recordFailure(candidate, failureKind)
+            DownloadLog.w("FETCH ${candidate.url} [${candidate.kind}] failed ($failureKind): ${error.message}")
+            throw error
+        }
+    }
+
+    /** Mode 2: Managed file transfer with adaptive source selection, verification, and resume. */
     fun submit(
         task: DownloadTask,
-        log: (String) -> Unit = {},
         networkGuard: DownloadNetworkGuard? = null,
     ): DownloadHandle {
         require(task.parallelism > 0)
@@ -138,7 +259,7 @@ class DownloadEngine(
             item.copy(destination = destination)
         }
         require(items.distinctBy { it.destination }.size == items.size) { "Duplicate download destination" }
-        val handle = DownloadHandle(task.copy(items = items), scope, log, ::execute)
+        val handle = DownloadHandle(task.copy(items = items), scope, ::execute)
         if (networkGuard != null) {
             guardedHandles[handle] = GuardedHandle(handle, networkGuard)
             handle.invokeOnCompletion { guardedHandles.remove(handle) }
@@ -156,7 +277,7 @@ class DownloadEngine(
     private suspend fun execute(
         handle: DownloadHandle,
         attempt: TransferAttempt,
-        mode: DownloadMode
+        mode: DownloadMode,
     ) = coroutineScope {
         val ticker = launch {
             while (true) {
@@ -171,7 +292,8 @@ class DownloadEngine(
             runItems(
                 task,
                 attempt,
-                task.items.indices.filter { handle.checks[it] == null }) { index, item ->
+                task.items.indices.filter { handle.checks[it] == null },
+            ) { index, item ->
                 val check =
                     transfer.check(item, attempt) { tracker.verificationBytes.addAndGet(it) }
                 val reuse = !verifyOnly && check.status == DownloadItemStatus.Verified
@@ -185,7 +307,6 @@ class DownloadEngine(
             val pending =
                 task.items.indices.filter { handle.checks[it]?.status != DownloadItemStatus.Verified }
             if (pending.isEmpty()) return@coroutineScope
-            val sources = sourceSettings()
             handle.downloading(attempt, pending)
             if (guardedHandles[handle]?.pauseIfMeteredBeforeDownload() == true) {
                 return@coroutineScope
@@ -197,11 +318,9 @@ class DownloadEngine(
                     check.copy(status = DownloadItemStatus.Reused)
                 } else {
                     try {
-                        handle.log("[download] ${item.destination.fileName}")
                         val bytes = transfer.download(
-                            item.copy(url = sources?.resolve(item.url) ?: item.url),
-                            attempt,
-                            handle.log,
+                            item = item,
+                            attempt = attempt,
                             onBytes = { tracker.networkBytes.addAndGet(it) },
                             onProgress = { tracker.fileProgress(index, it) },
                         )
@@ -212,7 +331,7 @@ class DownloadEngine(
                         DownloadItemResult(
                             item,
                             DownloadItemStatus.Failed,
-                            error = error.message ?: error.toString()
+                            error = error.message ?: error.toString(),
                         )
                     }
                 }

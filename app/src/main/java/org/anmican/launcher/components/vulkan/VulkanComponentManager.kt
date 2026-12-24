@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
+import org.anmican.launcher.tasks.TaskIcon
 import org.anmican.launcher.components.common.operation.ComponentController
 import org.anmican.launcher.components.common.operation.ComponentOperations
 import org.anmican.launcher.components.common.operation.ComponentReadiness
@@ -68,7 +69,13 @@ internal class VulkanComponentManager private constructor(
 
     fun importDriver(uri: Uri, approve: suspend (KnownVulkanDrivers.Identity) -> Boolean) =
         controller.run(
-            appString(R.string.importing), startTask = { app.tasks.start(appString(R.string.vulkan_import_title)) },
+            appString(R.string.importing),
+            startTask = {
+                app.tasks.start(
+                    title = appString(R.string.vulkan_import_title),
+                    icon = TaskIcon.Drawable(R.drawable.ic_import),
+                )
+            },
         ) { progress ->
             val record = VulkanRecord(
                 UUID.randomUUID().toString(), app.getString(R.string.vulkan_drivers), VulkanDetails(VulkanSource.IMPORTED),

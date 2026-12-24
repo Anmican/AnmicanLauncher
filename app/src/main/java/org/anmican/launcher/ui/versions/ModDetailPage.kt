@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.anmican.launcher.download.formatByteCount
 import org.anmican.launcher.ui.Panel
+import org.anmican.launcher.ui.tasks.TaskOriginHandle
+import org.anmican.launcher.ui.tasks.rememberTaskOrigin
+import org.anmican.launcher.ui.tasks.taskOrigin
 import org.anmican.launcher.version.mods.InstanceMods
 import org.anmican.launcher.version.mods.LocalMod
 import org.anmican.launcher.version.mods.ModTarget
@@ -124,9 +127,14 @@ internal fun ModDetailPage(manager: InstanceMods, instanceId: String, source: Mo
 
     pending?.let { version ->
         if (project != null && available != null) {
-            fun start(includeRequired: Boolean) {
+            val depOrigin = rememberTaskOrigin()
+            val onlyOrigin = rememberTaskOrigin()
+            fun start(includeRequired: Boolean, origin: TaskOriginHandle) {
+                origin.capture()
                 pending = null
-                manager.startInstall(available.target, version, project.title, includeRequired)
+                if (manager.startInstall(available.target, version, project.title, includeRequired, project.iconUrl)) {
+                    navigator.dismissForTask()
+                }
             }
             SceneAlertDialog(
                 onDismissRequest = { pending = null },
@@ -136,10 +144,16 @@ internal fun ModDetailPage(manager: InstanceMods, instanceId: String, source: Mo
                         .joinToString("、") { it.label(projects) }
                     Text("必需前置：$names。将递归下载缺少的必需前置，保留已启用的兼容版本。")
                 },
-                confirmButton = { TextButton(onClick = { start(true) }) { Text("连同前置安装") } },
+                confirmButton = {
+                    TextButton(onClick = { start(true, depOrigin) }, modifier = Modifier.taskOrigin(depOrigin)) {
+                        Text("连同前置安装")
+                    }
+                },
                 dismissButton = {
                     TextButton(onClick = { pending = null }) { Text("取消") }
-                    TextButton(onClick = { start(false) }) { Text("仅安装本体") }
+                    TextButton(onClick = { start(false, onlyOrigin) }, modifier = Modifier.taskOrigin(onlyOrigin)) {
+                        Text("仅安装本体")
+                    }
                 },
             )
         }
@@ -200,10 +214,6 @@ internal fun ModDetailPage(manager: InstanceMods, instanceId: String, source: Mo
                     }
                 }
                 if (available != null && available.versions.isNotEmpty()) {
-                    if (installingVersion != null) item {
-                        Text("正在安装 ${installingVersion?.number}，可在任务列表查看进度或取消。",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
                     items(available.versions, key = { it.id }) { version ->
                         Panel {
                             Row(
@@ -226,11 +236,18 @@ internal fun ModDetailPage(manager: InstanceMods, instanceId: String, source: Mo
                                 if (version.id == resolved.installed?.id || version.id in installedIds) {
                                     Text("已安装", color = MaterialTheme.colorScheme.primary)
                                 } else if (local == null) {
+                                    val modOrigin = rememberTaskOrigin()
                                     TextButton(
                                         enabled = installingVersion == null,
+                                        modifier = Modifier.taskOrigin(modOrigin),
                                         onClick = {
                                             if (version.dependencies.any { it.type == "required" }) pending = version
-                                            else manager.startInstall(available.target, version, project.title, false)
+                                            else {
+                                                modOrigin.capture()
+                                                if (manager.startInstall(available.target, version, project.title, false, project.iconUrl)) {
+                                                    navigator.dismissForTask()
+                                                }
+                                            }
                                         },
                                     ) { Text("安装") }
                                 }

@@ -91,9 +91,6 @@ internal object VersionFileResolver {
     ): Map<Path, VersionJson.Library> {
         val notes = mutableListOf<String>()
         val groups = version.resolveLibraries(context, notes)
-        onLog(
-            appString(R.string.rule_profile_os_arch, context.label, context.osName, context.osArch) +
-                    (context.osVersion?.let { ", version=$it" } ?: "") + ")")
         notes.forEach(onLog)
         val files = linkedMapOf<Path, VersionJson.Library>()
         for (library in groups.classpath) {

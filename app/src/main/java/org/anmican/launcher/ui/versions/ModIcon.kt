@@ -57,7 +57,7 @@ internal fun ModIcon(name: String, url: String? = null, size: Dp = 44.dp, local:
             withContext(Dispatchers.IO) {
                 val cdn = url?.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host == "cdn.modrinth.com" }
                 if (cdn != null) {
-                    decodeIcon(DownloadEngine.shared.fetchBytes(cdn.toString()))?.also { icons.put(cdn.toString(), it) }
+                    decodeIcon(DownloadEngine.shared.fetch(cdn.toString()))?.also { icons.put(cdn.toString(), it) }
                 } else local?.invoke()?.let(::decodeIcon)
             }
         } catch (cancelled: CancellationException) {

@@ -8,8 +8,7 @@ package org.anmican.launcher.settings
 
 import kotlinx.serialization.Serializable
 import org.anmican.launcher.account.AccountCatalog
-import org.anmican.launcher.download.DownloadSource
-import org.anmican.launcher.download.DownloadSources
+import org.anmican.launcher.download.DownloadSettings
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.InstanceGameSettingsData
 import org.anmican.launcher.version.VersionSettingsData
@@ -17,11 +16,7 @@ import org.anmican.launcher.version.VersionSettingsData
 @Serializable
 data class SettingsData(
     val account: AccountCatalog = AccountCatalog(),
-    val download: DownloadSources = DownloadSources(
-        game = DownloadSource.DEFAULT,
-        fabric = DownloadSource.DEFAULT,
-        neoForge = DownloadSource.BMCLAPI,
-    ),
+    val download: DownloadSettings = DownloadSettings(),
     val version: VersionSettingsData = VersionSettingsData(),
     val game: GameSettingsData = GameSettingsData(),
 )

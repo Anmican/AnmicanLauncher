@@ -15,15 +15,18 @@ import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadItemStatus
 import org.anmican.launcher.download.DownloadResult
-import org.anmican.launcher.tasks.TaskDetails
+import org.anmican.launcher.tasks.TaskLogSource
 
 /** Owned by one task snapshot. Clearing/evicting the task releases its history. */
-internal class InstallTaskLog(val instance: String) : TaskDetails {
+internal class InstallTaskLog(val instance: String) : TaskLogSource {
     @Volatile
     var directory: Path? = null
 
     @Volatile
-    var failures: Map<String, List<String>> = emptyMap()
+    override var failures: Map<String, List<String>> = emptyMap()
+        private set
+    @Volatile
+    override var revision: Int = 0
         private set
     private val chunks = mutableListOf<ByteArray>()
     private val recent = mutableListOf<String>()
@@ -39,9 +42,10 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
             chunks.add(buffer.toByteArray())
             recent.clear()
         }
+        revision++
     }
 
-    fun lines(): List<String> {
+    override fun lines(): List<String> {
         val (archive, tail) = synchronized(this) { chunks.toList() to recent.toList() }
         return buildList {
             for (chunk in archive) GZIPInputStream(chunk.inputStream()).bufferedReader()
@@ -53,7 +57,10 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
     fun failure(message: String): String {
         append(message)
         val reason = reason(message, null)
-        failures = mapOf(reason to listOf(message))
+        synchronized(this) {
+            failures = mapOf(reason to listOf(message))
+            revision++
+        }
         return reason
     }
 
@@ -63,10 +70,14 @@ internal class InstallTaskLog(val instance: String) : TaskDetails {
                     it.status != DownloadItemStatus.Verified
         }
         if (failed.isEmpty()) return failure(result.error ?: appString(R.string.file_preparation_incomplete))
-        failures = failed.groupBy(
+        val grouped = failed.groupBy(
             { reason(it.error ?: result.error ?: appString(R.string.file_verification_failed), it.item.url) },
             { "${it.item.destination}\n${it.error ?: it.item.url}" },
         ).entries.sortedByDescending { it.value.size }.associate { it.toPair() }
+        synchronized(this) {
+            failures = grouped
+            revision++
+        }
         result.error?.let(::append)
         val more = if (failures.size > 1) appString(R.string.across_error_types, failures.size) else ""
         return appString(R.string.file_summary, result.items.size - failed.size, failed.size, failures.keys.first(), more)

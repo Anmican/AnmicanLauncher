@@ -94,9 +94,7 @@ class VersionFilesTest : StringResourceTest() {
             plan.byKind(VersionFileKind.LIBRARY).map { it.destination },
         )
         assertEquals(Path.of("versions/26.3/26.3.jar"), plan.byKind(VersionFileKind.CLIENT_JAR)[0].destination)
-        assertEquals(1, logs.filter { it.startsWith("[native]") }.size)
-        assertTrue(logs.filter { it.startsWith("[native]") }[0].contains("natives-linux"))
-        assertTrue(logs.filter { it.startsWith("[skip]") }.any { it.contains("win-only") })
+        assertTrue(logs.none { it.contains("win-only") || it.contains("natives-linux") || it.startsWith("[native]") })
         // logging 配置无条件加入
         assertEquals(1, plan.byKind(VersionFileKind.LOGGING_CONFIG).size)
     }
@@ -143,10 +141,11 @@ class VersionFilesTest : StringResourceTest() {
         val logs = mutableListOf<String>()
         val plan = VersionFileResolver.plan(version, Path.of("versions/26.3/26.3.jar"), profile, onLog = logs::add)
 
-        // linux 的那个是"画像需要但我们没有 Android 版" → 待替换
-        assertEquals(1, logs.count { it.startsWith("[native]") && it.contains("natives-linux") })
-        // macos 的那个规则就不命中 → 只是跳过
-        assertTrue(logs.filter { it.startsWith("[skip]") }.any { it.contains("natives-macos") })
+        // linux 的那个会记录到原生依赖需求中，macos 的规则不命中直接排除，二者都不产生日志或下载目标
+        val resolved = version.resolveLibraries(profile)
+        assertEquals(listOf("natives-linux"), resolved.natives.lwjgl.map { it.classifier })
+        assertTrue(logs.isEmpty())
+        assertTrue(plan.targets.isEmpty())
     }
 
     @Test
@@ -172,10 +171,12 @@ class VersionFilesTest : StringResourceTest() {
         val logs = mutableListOf<String>()
         val plan = VersionFileResolver.plan(version, Path.of("versions/26.3/26.3.jar"), profile, onLog = logs::add)
 
-        assertEquals(2, logs.filter { it.startsWith("[native]") }.size)
-        assertTrue(logs.filter { it.startsWith("[native]") }.all { it.contains("linux-") })
-        // 纯 Java 的 netty-transport 仍然是普通库
-        assertEquals(1, plan.byKind(VersionFileKind.LIBRARY).size)
+        // 两个平台专属 jar 都被静默过滤，纯 Java 的 netty-transport 保留为普通库
+        assertTrue(logs.isEmpty())
+        assertEquals(
+            listOf(Path.of("libraries/io/netty/netty-transport/4.2.16.Final/netty-transport-4.2.16.Final.jar")),
+            plan.byKind(VersionFileKind.LIBRARY).map { it.destination },
+        )
     }
 
     @Test

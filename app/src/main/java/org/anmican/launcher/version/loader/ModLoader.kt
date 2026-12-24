@@ -54,7 +54,8 @@ interface ModLoaderProvider {
     suspend fun builds(
         gameVersion: String,
         operation: DownloadSession,
-        refresh: Boolean = false
+        refresh: Boolean = false,
+        onUpdate: (suspend (List<LoaderBuild>) -> Unit)? = null,
     ): List<LoaderBuild>
 
     /** Both installation and repair may need loader-specific generated files. */

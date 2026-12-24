@@ -278,9 +278,9 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         val downloads = DownloadSession(root.resolve("cache"), engine = DownloadEngine(client, attempts = 1))
         val release = checkNotNull(JnaMavenCentral.releaseFor("5.19.1"))
         assertEquals("net.java.dev.jna:jna:5.19.1", release.maven)
-        assertEquals("https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.aar", release.url(useAliyun = false))
+        assertEquals("https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.aar", release.url)
         assertEquals("https://maven.aliyun.com/repository/central/net/java/dev/jna/jna/5.19.1/jna-5.19.1.aar",
-            release.url(useAliyun = true))
+            org.anmican.launcher.download.mirrorCandidate(release.url)?.url)
         assertEquals(listOf("5.19.1"), JnaMavenCentral.upstreamVersions)
         assertEquals(listOf("5.17.0", "5.19.1", "5.19.1-mojang"), release.compatibleVersions)
         assertEquals(release, JnaMavenCentral.releaseFor("5.17.0"))
@@ -321,9 +321,10 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         val custom = spec("Custom JNA", NativeRequirements.JNA, "libjnidispatch.so",
             release.compatibleVersions, group = null, salt = 42)
         val imported = storage.importArchive(archive(listOf(custom)).inputStream()).imported
-        for ((code, useAliyun) in listOf(503 to false, 200 to true)) {
+        val allowedUrls = setOfNotNull(release.url, org.anmican.launcher.download.mirrorCandidate(release.url)?.url)
+        for (code in listOf(503, 200)) {
             val client = OkHttpClient.Builder().addInterceptor { chain ->
-                assertEquals(release.url(useAliyun), chain.request().url.toString())
+                assertTrue(chain.request().url.toString() in allowedUrls)
                 val payload = if (code == 200) ByteArray(release.aar.size.toInt()) else byteArrayOf()
                 Response.Builder()
                     .request(chain.request())
@@ -335,7 +336,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
             }.build()
             val downloads = DownloadSession(root.resolve("cache"), engine = DownloadEngine(client, attempts = 1))
             val error = assertFailsWith<IllegalStateException> {
-                JnaMavenCentral.install("5.19.1", storage, downloads, useAliyun)
+                JnaMavenCentral.install("5.19.1", storage, downloads)
             }
             assertTrue("下载或校验失败" in error.message.orEmpty())
             assertEquals(imported, storage.installed())

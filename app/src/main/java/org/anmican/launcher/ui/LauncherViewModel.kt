@@ -302,15 +302,15 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         defaultGameSidePadding.value = value
     }
 
-    fun repairVersion(id: String) {
-        if (!canMutateLauncher) return
+    fun repairVersion(id: String): Boolean {
+        if (!canMutateLauncher) return false
         val accepted = installer.repair(id)
-        mutableState.update {
-            it.copy(
-                message = if (accepted) getApplication<Application>().getString(R.string.repair_queued)
-                else getApplication<Application>().getString(R.string.installer_busy_try_again_later)
-            )
+        if (!accepted) {
+            mutableState.update {
+                it.copy(message = getApplication<Application>().getString(R.string.installer_busy_try_again_later))
+            }
         }
+        return accepted
     }
 
     internal fun clearLandscapeEditError() {

@@ -26,7 +26,8 @@ import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.tasks.TaskId
-import org.anmican.launcher.version.VersionInstallTaskState
+import org.anmican.launcher.version.MeteredDownloadPrompt
+import org.anmican.launcher.version.VanillaUpdate
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.instanceNameMessageRes
 import org.anmican.launcher.version.loader.LoaderBuild
@@ -43,19 +44,11 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
     private var loaderJob: Job? = null
     private var loaderDownloader: DownloadSession? = null
 
-    val tasks = anmican.tasks.tasks
-
     val state: StateFlow<VersionInstallUiState> = combine(
         formState,
-        installer.state,
+        installer.busyState,
         operations.locks,
-    ) { form, op, locks ->
-        val task = when {
-            form.loadingVersions -> VersionInstallTaskState.LoadingVersions
-            op.task !is VersionInstallTaskState.Idle -> op.task
-            form.formError != null -> VersionInstallTaskState.Failed(form.formError)
-            else -> VersionInstallTaskState.Idle
-        }
+    ) { form, installerBusy, locks ->
         VersionInstallUiState(
             versions = form.versions,
             installTarget = form.installTarget,
@@ -64,10 +57,10 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
             loaderBuild = form.loaderBuild,
             instanceName = form.instanceName,
             busyInstances = locks,
-            lastOperationInstance = op.lastOperationInstance,
             settingsReady = form.settingsReady,
-            task = task,
-            downloadMessage = form.formMessage ?: op.message,
+            installerBusy = installerBusy,
+            loadingVersions = form.loadingVersions,
+            formError = form.formError,
             log = form.log,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, VersionInstallUiState())
@@ -86,24 +79,24 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         loaderDownloader?.cancel()
     }
 
-    internal fun reopenModal(id: TaskId) = anmican.tasks.reopenModal(id)
+    internal val meteredPrompt: StateFlow<MeteredDownloadPrompt?> = installer.meteredPrompt
+    internal val pendingVanillaUpdates: StateFlow<List<VanillaUpdate>> = installer.pendingVanillaUpdates
+
     internal fun canContinueOnMetered(id: TaskId) = installer.canContinueOnMetered(id)
     internal fun continueOnMetered(id: TaskId) = installer.continueOnMetered(id)
-    fun continueActiveOnMetered() = installer.continueActiveOnMetered()
+    internal fun waitForWifi(id: TaskId) = installer.waitForWifi(id)
+    internal fun confirmVanillaUpdate(update: VanillaUpdate) = installer.confirmVanillaUpdate(update)
+    internal fun skipVanillaUpdate(update: VanillaUpdate) = installer.skipVanillaUpdate(update)
 
     fun repair(name: String, directory: Path) = installer.repair(name, directory)
-
-    fun clearLog() = formState.update { it.copy(log = emptyList()) }
 
     fun selectInstallTarget(version: VersionManifest.VersionSummary) {
         if (state.value.versionBusy) return
         if (formState.value.installTarget?.id == version.id) return
-        installer.clearMessage()
         updateLoaderForm {
             it.copy(
                 installTarget = version,
                 loaderBuild = null,
-                formMessage = null,
                 formError = null,
             )
         }
@@ -120,19 +113,16 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         val snapshot = state.value
         val builds = (snapshot.loaderCatalogue as? LoaderCatalogue.Available)?.builds.orEmpty()
         if (snapshot.versionBusy || snapshot.loader == null || build !in builds) return
-        installer.clearMessage()
-        updateLoaderForm { it.copy(loaderBuild = build, formMessage = null, formError = null) }
+        updateLoaderForm { it.copy(loaderBuild = build, formError = null) }
     }
 
     fun refreshLoader() = loadLoader(refresh = true)
 
     fun prepareInstallForm() {
         if (state.value.versionBusy) return
-        installer.clearMessage()
         formState.update {
             it.copy(
                 instanceName = it.defaultInstanceName(),
-                formMessage = null,
                 formError = null,
             )
         }
@@ -140,14 +130,12 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setInstanceName(name: String) {
         if (state.value.versionBusy) return
-        installer.clearMessage()
-        formState.update { it.copy(instanceName = name, formMessage = null, formError = null) }
+        formState.update { it.copy(instanceName = name, formError = null) }
     }
 
     fun refreshVersions() {
         if (!formState.value.settingsReady || refreshJob?.isActive == true || installer.busy) return
-        installer.clearMessage()
-        formState.update { it.copy(loadingVersions = true, formMessage = null, formError = null) }
+        formState.update { it.copy(loadingVersions = true, formError = null) }
         refreshJob = viewModelScope.launch {
             try {
                 anmican.manifestStore.refresh()
@@ -166,15 +154,13 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun install() {
+    fun install(): Boolean {
         val snapshot = state.value
-        if (!snapshot.canInstall) return
-        val target = snapshot.installTarget ?: return
-        formState.update { it.copy(formMessage = null, formError = null) }
-        installer.install(target, snapshot.instanceName, snapshot.loader, snapshot.loaderBuild?.version)
+        if (!snapshot.canInstall) return false
+        val target = snapshot.installTarget ?: return false
+        formState.update { it.copy(formError = null) }
+        return installer.install(target, snapshot.instanceName, snapshot.loader, snapshot.loaderBuild?.version)
     }
-
-    fun cancelInstall() = installer.cancelInstall()
 
     private fun log(message: String) {
         Log.i("AnmicanLauncher", message)
@@ -219,7 +205,31 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         updateLoaderForm { it.copy(loaderCatalogue = LoaderCatalogue.Loading, loaderBuild = null) }
         loaderJob = viewModelScope.launch {
             try {
-                val builds = withContext(Dispatchers.IO) { loader.builds(game, downloader, refresh) }
+                val builds = withContext(Dispatchers.IO) {
+                    loader.builds(
+                        gameVersion = game,
+                        operation = downloader,
+                        refresh = refresh,
+                        onUpdate = { updatedBuilds ->
+                            viewModelScope.launch {
+                                if (loaderDownloader !== downloader || downloader.cancelled) return@launch
+                                updateLoaderForm { current ->
+                                    if (current.installTarget?.id != game || current.loader != loader) {
+                                        current
+                                    } else {
+                                        val kept = current.loaderBuild?.takeIf { it in updatedBuilds }
+                                        current.copy(
+                                            loaderCatalogue = LoaderCatalogue.Available(updatedBuilds),
+                                            loaderBuild = kept
+                                                ?: updatedBuilds.firstOrNull(LoaderBuild::stable)
+                                                ?: updatedBuilds.firstOrNull(),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
                 updateLoaderForm {
                     it.copy(
                         loaderCatalogue = LoaderCatalogue.Available(builds),
@@ -245,7 +255,6 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         val settingsReady: Boolean = false,
         val loadingVersions: Boolean = false,
         val formError: String? = null,
-        val formMessage: String? = null,
     ) {
         fun defaultInstanceName(): String {
             val game = installTarget?.id.orEmpty()

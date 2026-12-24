@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
@@ -55,15 +57,17 @@ import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.tasks.TaskRegistry
-import org.anmican.launcher.tasks.TaskState
 import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.home.homeEntries
 import org.anmican.launcher.ui.settings.settingsEntries
-import org.anmican.launcher.ui.tasks.TaskModalHost
+import org.anmican.launcher.ui.tasks.LocalTaskFlight
+import org.anmican.launcher.ui.tasks.TaskFlightController
 import org.anmican.launcher.ui.tasks.TaskPanel
+import org.anmican.launcher.ui.versions.MeteredNetworkDownloadDialog
+import org.anmican.launcher.ui.versions.VanillaUpdateConfirmation
 import org.anmican.launcher.ui.versions.VersionInstallViewModel
 import org.anmican.launcher.ui.versions.VersionRoute
-import org.anmican.launcher.ui.versions.installLog
+import org.anmican.launcher.ui.versions.installTaskActions
 import org.anmican.launcher.ui.versions.versionEntries
 
 @Composable
@@ -88,12 +92,38 @@ fun LauncherApp(
     val launchGate = vm.launchGate.collectAsState()
     val installationVm: VersionInstallViewModel = viewModel()
     val installation by installationVm.state.collectAsState()
-    if (interactive) TaskModalHost(tasks, taskRegistry)
+    val meteredPrompt by installationVm.meteredPrompt.collectAsState()
+    val pendingVanillaUpdates by installationVm.pendingVanillaUpdates.collectAsState()
+    val taskFlight = remember { TaskFlightController() }
+    LaunchedEffect(taskRegistry) {
+        taskRegistry.launched.collect { event -> taskFlight.launch(event.icon) }
+    }
+
+    if (interactive) {
+        val activeMetered = meteredPrompt
+        val activeUpdate = pendingVanillaUpdates.firstOrNull()
+        when {
+            activeMetered != null -> MeteredNetworkDownloadDialog(
+                taskTitle = activeMetered.taskTitle,
+                onWaitForWifi = { installationVm.waitForWifi(activeMetered.taskId) },
+                onContinueOnMetered = { installationVm.continueOnMetered(activeMetered.taskId) },
+                onCancel = { taskRegistry.requestCancel(activeMetered.taskId) },
+            )
+            activeUpdate != null -> VanillaUpdateConfirmation(
+                update = activeUpdate,
+                canConfirm = !installation.isBusy(activeUpdate.instanceId),
+                onConfirm = { installationVm.confirmVanillaUpdate(activeUpdate) },
+                onSkip = { installationVm.skipVanillaUpdate(activeUpdate) },
+            )
+        }
+    }
 
     val backStack = rememberLauncherBackStack()
     val tasksVisible = rememberSaveable { mutableStateOf(false) }
-    val navigator = remember(backStack, tasksVisible, installationVm) {
-        LauncherNavigator(backStack, tasksVisible, installationVm::prepareInstallForm)
+    val focusedTaskId = rememberSaveable { mutableStateOf<Long?>(null) }
+    val taskDismissPop = remember { mutableStateOf(false) }
+    val navigator = remember(backStack, tasksVisible, focusedTaskId, taskDismissPop, installationVm) {
+        LauncherNavigator(backStack, tasksVisible, focusedTaskId, taskDismissPop, installationVm::prepareInstallForm)
     }
     val destination = backStack.last()
     val showTasks = navigator.showTasks
@@ -102,7 +132,10 @@ fun LauncherApp(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(destination, showTasks) { focusManager.clearFocus(force = true) }
 
-    CompositionLocalProvider(LocalNavigator provides navigator) {
+    CompositionLocalProvider(
+        LocalNavigator provides navigator,
+        LocalTaskFlight provides taskFlight,
+    ) {
         Box(
             modifier
                 .fillMaxSize()
@@ -113,35 +146,27 @@ fun LauncherApp(
                 page = LauncherPages.forDestination(destination),
                 tasks = tasks,
                 title = if (destination == VersionRoute.Install) stringResource(R.string.install_version) else "",
-                taskContent = {
+                taskFlight = taskFlight,
+                taskContent = { maxContentWidth ->
                     TaskPanel(
-                        tasks,
-                        taskRegistry::requestCancel,
-                        taskRegistry::acknowledge,
-                        taskRegistry::reopenModal,
-                    ) { task ->
-                        if (task.state is TaskState.Paused && installationVm.canContinueOnMetered(task.id)) {
-                            androidx.compose.material3.TextButton(
-                                onClick = { installationVm.continueOnMetered(task.id) },
-                            ) { Text(stringResource(R.string.continue_on_metered)) }
-                        }
-                        val log = task.installLog()
-                        val directory = log?.directory
-                        if (task.state is TaskState.Failed && directory != null &&
-                            state.installedVersions.any { it.directory == directory && it.minecraftVersion != null }
-                        ) {
-                            androidx.compose.material3.TextButton(
-                                enabled = !state.busy && !installation.versionBusy && !state.scanningInstalled,
-                                onClick = { installationVm.repair(log.instance, directory) },
-                            ) { Text(stringResource(R.string.repair_instance)) }
-                        }
-                    }
+                        maxContentWidth = maxContentWidth,
+                        tasks = tasks,
+                        selectedId = navigator.selectedTaskId,
+                        onSelect = navigator::selectTask,
+                        onCancel = taskRegistry::requestCancel,
+                        onClearFinished = taskRegistry::acknowledge,
+                        actionsFor = { task ->
+                            installTaskActions(task, state, installation, installationVm)
+                        },
+                    )
                 },
             ) {
                 LauncherNavDisplay(
                     backStack = backStack,
                     pageBackEnabled = interactive && !showTasks,
                     onBack = navigator::back,
+                    taskDismissPop = navigator.isTaskDismissPop,
+                    onClearTaskDismissPop = navigator::clearTaskDismissPop,
                     modifier = Modifier.fillMaxSize(),
                     entryProvider = entryProvider {
                         homeEntries(
@@ -196,9 +221,18 @@ private fun LauncherNavDisplay(
     backStack: List<Destination>,
     pageBackEnabled: Boolean,
     onBack: () -> Unit,
+    taskDismissPop: Boolean,
+    onClearTaskDismissPop: () -> Unit,
     modifier: Modifier,
     entryProvider: (Destination) -> NavEntry<Destination>,
 ) {
+    val currentTaskDismissPop by rememberUpdatedState(taskDismissPop)
+    LaunchedEffect(taskDismissPop) {
+        if (taskDismissPop) {
+            delay(250)
+            onClearTaskDismissPop()
+        }
+    }
     // Keep each primary page’s UI state when navigating back to an earlier section.
     val primaryPageState = rememberSaveableStateHolder()
     val entries = rememberDecoratedNavEntries(
@@ -249,6 +283,14 @@ private fun LauncherNavDisplay(
         navigationEventState = backEvent,
         modifier = modifier,
         transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
-        popTransitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+        popTransitionSpec = {
+            if (currentTaskDismissPop) {
+                fadeIn(tween(200)) togetherWith (
+                    scaleOut(targetScale = 0.94f, animationSpec = tween(200)) + fadeOut(tween(180))
+                )
+            } else {
+                fadeIn(tween(160)) togetherWith fadeOut(tween(100))
+            }
+        },
     )
 }

@@ -36,7 +36,6 @@ import org.anmican.launcher.version.instanceFixture
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.InstanceLock
-import org.anmican.launcher.version.VersionInstallTaskState
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionManifest
 import org.anmican.vulkan.VulkanProbe
@@ -379,10 +378,10 @@ class LauncherUiStateTest : StringResourceTest() {
 
     @Test fun downloadTasksHaveIndependentBusyState() {
         val launcher = LauncherUiState(settingsReady = true)
-        val loading = VersionInstallUiState(settingsReady = true, task = VersionInstallTaskState.LoadingVersions)
+        val loading = VersionInstallUiState(settingsReady = true, loadingVersions = true)
         assertFalse(launcher.busy)
         assertTrue(loading.versionBusy)
-        val installing = loading.copy(task = VersionInstallTaskState.Installing())
+        val installing = VersionInstallUiState(settingsReady = true, installerBusy = true)
         assertTrue(installing.busy)
         assertFalse(launcher.busy)
     }

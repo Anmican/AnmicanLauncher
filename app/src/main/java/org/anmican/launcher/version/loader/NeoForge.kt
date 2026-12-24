@@ -68,8 +68,27 @@ object NeoForge : ModLoaderProvider {
             .map { LoaderBuild(it.value, it.groupValues[3].isEmpty()) }.distinct().toList()
     }
 
-    override suspend fun builds(gameVersion: String, operation: DownloadSession, refresh: Boolean) =
-        catalogue(gameVersion, operation.metadata("$MAVEN/maven-metadata.xml", refresh))
+    override suspend fun builds(
+        gameVersion: String,
+        operation: DownloadSession,
+        refresh: Boolean,
+        onUpdate: (suspend (List<LoaderBuild>) -> Unit)?,
+    ) = catalogue(
+        gameVersion,
+        operation.metadata(
+            url = "$MAVEN/maven-metadata.xml",
+            refresh = refresh,
+            validate = { bytes ->
+                runCatching {
+                    catalogue(gameVersion, bytes.decodeToString(throwOnInvalidSequence = true))
+                    true
+                }.getOrDefault(false)
+            },
+            onUpdate = onUpdate?.let { callback ->
+                { updatedText -> callback(catalogue(gameVersion, updatedText)) }
+            },
+        ),
+    )
 
     // BMCLAPI mirrors Gradle module metadata but may omit the standalone .jar.sha1.
     internal fun installerMetadata(build: String, text: String): Pair<ExpectedHash, Long> {

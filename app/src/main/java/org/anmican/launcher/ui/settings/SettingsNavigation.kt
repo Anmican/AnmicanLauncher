@@ -35,9 +35,6 @@ internal sealed interface SettingsRoute : Destination {
     data object GameDefaults : SettingsRoute
 
     @Serializable
-    data object Downloads : SettingsRoute
-
-    @Serializable
     data object Controls : SettingsRoute
 }
 
@@ -48,7 +45,6 @@ internal val settingsRouteSerializers = SerializersModule {
         subclass(SettingsRoute.Vulkan::class)
         subclass(SettingsRoute.Natives::class)
         subclass(SettingsRoute.GameDefaults::class)
-        subclass(SettingsRoute.Downloads::class)
         subclass(SettingsRoute.Controls::class)
     }
 }
@@ -88,13 +84,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
     entry<SettingsRoute.GameDefaults> {
         SettingsPage(
             SettingsCategory.Game,
-            vm,
-            onCalibrateGamePadding
-        )
-    }
-    entry<SettingsRoute.Downloads> {
-        SettingsPage(
-            SettingsCategory.Settings,
             vm,
             onCalibrateGamePadding
         )
