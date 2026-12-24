@@ -8,6 +8,7 @@ package org.anmican.launcher.ui.versions
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,17 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.painterResource
-import org.anmican.launcher.ui.LocalNavigator
-import org.anmican.launcher.R
-import org.anmican.launcher.ui.PageHeader
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,16 +36,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
+import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.version.mods.InstanceMods
+import org.anmican.launcher.version.mods.McimTranslate
 import org.anmican.launcher.version.mods.Mcmod
-import org.anmican.launcher.version.mods.ModTarget
 import org.anmican.launcher.version.mods.ModQuery
+import org.anmican.launcher.version.mods.ModTarget
 import org.anmican.launcher.version.mods.Modrinth
 
 @Composable
@@ -60,11 +65,11 @@ internal fun ModDownloadsPage(manager: InstanceMods, instanceId: String) {
     LaunchedEffect(manager) {
         try {
             target = manager.target()
-            if (target == null) error = "该实例需要 Fabric 或 NeoForge 才能下载模组。"
+            if (target == null) error = appString(R.string.mod_requires_loader_hint)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message ?: "无法读取实例配置"
+            error = failure.message ?: appString(R.string.mod_instance_config_read_failed)
         }
     }
 
@@ -86,6 +91,7 @@ private fun ModSearchResults(target: ModTarget, instanceId: String) {
     val key = ModQuery(target, submitted, offset)
     var revision by remember(key) { mutableIntStateOf(0) }
     var results by remember(key) { mutableStateOf(Modrinth.searches[key]) }
+    var translations by remember(key) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var loading by remember(key) { mutableStateOf(false) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
@@ -99,9 +105,16 @@ private fun ModSearchResults(target: ModTarget, instanceId: String) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message ?: "无法搜索 Modrinth"
+            error = failure.message ?: appString(R.string.mod_search_failed)
         } finally {
             loading = false
+        }
+    }
+
+    val hits = results?.hits
+    LaunchedEffect(hits) {
+        if (!hits.isNullOrEmpty() && McimTranslate.isChineseLocale()) {
+            translations = McimTranslate.translateBatch(hits.map { it.id })
         }
     }
 
@@ -124,23 +137,33 @@ private fun ModSearchResults(target: ModTarget, instanceId: String) {
                 singleLine = true,
                 modifier = Modifier.weight(1f).focusRequester(requester),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { search() }),
                 decorationBox = { field ->
-                    androidx.compose.foundation.layout.Box {
-                        if (query.isEmpty()) Text("搜索 Modrinth", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box {
+                        if (query.isEmpty()) {
+                            Text(
+                                stringResource(R.string.mod_search_placeholder),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         field()
                     }
                 },
             )
         } else {
-            Text(submitted.ifBlank { "Modrinth" }, Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                submitted.ifBlank { "Modrinth" },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (!editing) {
             IconButton(onClick = { revision++ }, enabled = !loading) {
-                Icon(painterResource(R.drawable.ic_refresh), "刷新模组列表")
+                Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.mod_refresh))
             }
         }
         if (editing || submitted.isNotEmpty()) {
@@ -152,20 +175,21 @@ private fun ModSearchResults(target: ModTarget, instanceId: String) {
                     query = ""
                     search()
                 }
-            }) { Text(if (editing) "取消" else "清除") }
+            }) { Text(stringResource(if (editing) R.string.cancel else R.string.mod_clear)) }
         }
         IconButton(onClick = { if (editing) search() else editing = true }) {
-            Icon(painterResource(R.drawable.ic_search_mod), "搜索模组")
+            Icon(painterResource(R.drawable.ic_search_mod), stringResource(R.string.mod_search_action))
         }
     }
     ModPageStatus(null, error)
-    if (error != null) TextButton(onClick = { revision++ }) { Text("重试搜索") }
+    if (error != null) TextButton(onClick = { revision++ }) { Text(stringResource(R.string.mod_retry_search)) }
     val page = results
     if (page == null) {
-        if (error == null) Text("正在搜索 Modrinth…", style = MaterialTheme.typography.bodySmall)
+        if (error == null) Text(stringResource(R.string.mod_searching), style = MaterialTheme.typography.bodySmall)
         return
     }
-    if (page.hits.isEmpty()) Text("没有找到匹配此 Minecraft 版本和加载器的模组。")
+    if (page.hits.isEmpty()) Text(stringResource(R.string.mod_search_empty))
+    val openLabel = stringResource(R.string.mod_open_details)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -174,39 +198,55 @@ private fun ModSearchResults(target: ModTarget, instanceId: String) {
     ) {
         items(page.hits, key = { it.id }) { hit ->
             val entry = Mcmod.cached(hit.id)
+            val description = translations[hit.id] ?: McimTranslate.cached(hit.id) ?: hit.description
             Panel(
-                Modifier.clip(MaterialTheme.shapes.medium)
-                    .clickable(onClickLabel = "打开模组详情") {
+                Modifier
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(onClickLabel = openLabel) {
                         navigator.open(VersionRoute.ModDetail(instanceId, ModDetailSource.Online(hit.id)))
                     },
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     ModIcon(hit.title, hit.iconUrl)
                     Column(Modifier.weight(1f)) {
                         ModTitle(hit.title, entry?.title)
-                        Text(hit.author, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text(hit.description, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            hit.author,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
         }
-        if (offset > 0 || offset + page.hits.size < page.total) item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(
-                    enabled = offset > 0,
-                    onClick = {
-                        offset = (offset - Modrinth.pageSize).coerceAtLeast(0)
-                        listState.requestScrollToItem(0)
-                    },
-                ) { Text("上一页") }
-                TextButton(
-                    enabled = page.hits.isNotEmpty() && offset + page.hits.size < page.total,
-                    onClick = {
-                        offset += Modrinth.pageSize
-                        listState.requestScrollToItem(0)
-                    },
-                ) { Text("下一页") }
+        if (offset > 0 || offset + page.hits.size < page.total) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(
+                        enabled = offset > 0,
+                        onClick = {
+                            offset = (offset - Modrinth.pageSize).coerceAtLeast(0)
+                            listState.requestScrollToItem(0)
+                        },
+                    ) { Text(stringResource(R.string.mod_page_previous)) }
+                    TextButton(
+                        enabled = page.hits.isNotEmpty() && offset + page.hits.size < page.total,
+                        onClick = {
+                            offset += Modrinth.pageSize
+                            listState.requestScrollToItem(0)
+                        },
+                    ) { Text(stringResource(R.string.mod_page_next)) }
+                }
             }
         }
     }

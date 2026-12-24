@@ -21,7 +21,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.R
 import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.version.mods.Mcmod
 import org.anmican.launcher.version.mods.McmodEntry
@@ -29,8 +31,8 @@ import org.anmican.launcher.version.mods.ModrinthProject
 
 @Composable
 internal fun rememberMcmodEntry(project: ModrinthProject): McmodEntry? {
-    val entry by produceState<McmodEntry?>(null, project) {
-        value = null
+    val entry by produceState<McmodEntry?>(Mcmod.cached(project.id), project) {
+        value = Mcmod.cached(project.id)
         value = Mcmod.find(project)
     }
     return entry
@@ -40,19 +42,20 @@ internal fun rememberMcmodEntry(project: ModrinthProject): McmodEntry? {
 internal fun ModWebsiteLinks(project: ModrinthProject, entry: McmodEntry?) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
+    val openFailed = stringResource(R.string.mod_cannot_open_webpage)
 
     fun open(url: String) {
         try {
             uriHandler.openUri(url)
         } catch (_: IllegalArgumentException) {
-            Toast.makeText(context, "无法打开网页", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, openFailed, Toast.LENGTH_SHORT).show()
         }
     }
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = { open(project.url) }) { Text("打开 Modrinth") }
+        TextButton(onClick = { open(project.url) }) { Text(stringResource(R.string.mod_open_modrinth)) }
         TextButton(onClick = { open(entry?.url ?: Mcmod.searchUrl(project.title)) }) {
-            Text(if (entry == null) "在 MC 百科搜索" else "打开 MC 百科")
+            Text(stringResource(if (entry == null) R.string.mod_search_mcmod else R.string.mod_open_mcmod))
         }
     }
 }

@@ -9,6 +9,7 @@ package org.anmican.launcher.version.mods
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.tasks.TaskRegistry
@@ -59,8 +60,12 @@ class ModSessionTest : StringResourceTest() {
 
     @Test
     fun resolvesPinnedAndTransitiveDependenciesOnce() = runBlocking {
-        val root = version("a", "a1", ModDependency("required", "b", "b1"),
-            ModDependency("optional", "d"), ModDependency("required", "c"))
+        val root = version(
+            "a", "a1",
+            ModDependency("required", "b", "b1"),
+            ModDependency("optional", "d"),
+            ModDependency("required", "c"),
+        )
         val plan = modInstallPlan(root, target, emptyMap(), true) {
             when (it) {
                 "b" -> listOf(version("b", "b2"), version("b", "b1", ModDependency("required", "c")))
@@ -68,18 +73,60 @@ class ModSessionTest : StringResourceTest() {
                 else -> error("Unexpected lookup")
             }
         }
-        assertEquals(listOf("c1", "b1", "a1"), plan.map { it.id })
-        assertEquals(listOf(root), modInstallPlan(root, target, emptyMap(), false) { error("unexpected") })
+        assertEquals(listOf("c1", "b1", "a1"), plan.toDownload.map { it.id })
+        assertTrue(plan.toEnable.isEmpty())
+        assertTrue(plan.toDisable.isEmpty())
+        assertEquals(
+            listOf(root),
+            modInstallPlan(root, target, emptyMap(), false) { error("unexpected") }.toDownload,
+        )
     }
 
     @Test
-    fun protectsDisabledAndConflictingLocalVersions() = runBlocking {
-        val root = version("a", "a1", ModDependency("required", "b", "b1"))
-        suspend fun resolve(file: String, id: String) = modInstallPlan(root, target,
-            mapOf(LocalMod(file) to ModrinthFileMatch("b", id, id)), true) { emptyList() }
-        assertEquals(listOf(root), resolve("b.jar", "b1"))
-        assertFailsWith<IllegalStateException> { resolve("b.jar.disabled", "b1") }
-        assertFailsWith<IllegalStateException> { resolve("b.jar", "b2") }
-        Unit
+    fun switchesRootAndHandlesDisabledOrOutdatedDependencies() = runBlocking {
+        val rootV2 = version("a", "a2", ModDependency("required", "b", "b2"))
+
+        // Root has an older enabled version; dependency has an older enabled version.
+        val upgradePlan = modInstallPlan(
+            rootV2,
+            target,
+            mapOf(
+                LocalMod("a-1.jar") to ModrinthFileMatch("a", "a1", "1"),
+                LocalMod("b-1.jar") to ModrinthFileMatch("b", "b1", "1"),
+            ),
+            includeRequired = true,
+        ) { id ->
+            if (id == "b") listOf(version("b", "b2")) else emptyList()
+        }
+        assertEquals(listOf("b2", "a2"), upgradePlan.toDownload.map { it.id })
+        assertEquals(setOf("a-1.jar", "b-1.jar"), upgradePlan.toDisable.map { it.filename }.toSet())
+        assertTrue(upgradePlan.toEnable.isEmpty())
+
+        // Exact root and dependency versions already exist locally but are disabled.
+        val reenablePlan = modInstallPlan(
+            rootV2,
+            target,
+            mapOf(
+                LocalMod("a-2.jar.disabled") to ModrinthFileMatch("a", "a2", "2"),
+                LocalMod("a-1.jar") to ModrinthFileMatch("a", "a1", "1"),
+                LocalMod("b-2.jar.disabled") to ModrinthFileMatch("b", "b2", "2"),
+                LocalMod("b-1.jar") to ModrinthFileMatch("b", "b1", "1"),
+            ),
+            includeRequired = true,
+        ) { error("should not fetch") }
+        assertTrue(reenablePlan.toDownload.isEmpty())
+        assertEquals(setOf("a-2.jar.disabled", "b-2.jar.disabled"), reenablePlan.toEnable.map { it.filename }.toSet())
+        assertEquals(setOf("a-1.jar", "b-1.jar"), reenablePlan.toDisable.map { it.filename }.toSet())
+
+        // Already-enabled compatible dependency is reused untouched.
+        val reuseDepPlan = modInstallPlan(
+            rootV2,
+            target,
+            mapOf(LocalMod("b-2.jar") to ModrinthFileMatch("b", "b2", "2")),
+            includeRequired = true,
+        ) { error("should not fetch") }
+        assertEquals(listOf("a2"), reuseDepPlan.toDownload.map { it.id })
+        assertTrue(reuseDepPlan.toEnable.isEmpty())
+        assertTrue(reuseDepPlan.toDisable.isEmpty())
     }
 }

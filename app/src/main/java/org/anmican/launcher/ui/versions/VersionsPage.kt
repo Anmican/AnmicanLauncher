@@ -261,8 +261,10 @@ internal fun ManageVersionPage(
                 first = true,
                 click = { navigator.open(VersionRoute.LaunchSettings(name)) }
             )
-            ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify) {
-                navigator.open(VersionRoute.Mods(name))
+            if (version?.loader != null) {
+                ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify) {
+                    navigator.open(VersionRoute.Mods(name))
+                }
             }
             val repairOrigin = rememberTaskOrigin()
             ManageAction(
@@ -367,6 +369,7 @@ private fun InstanceSettingsPanel(
         }
     }
     val options = setting?.getOrNull()
+    var showTouchPassthroughInfo by rememberSaveable(instance.id) { mutableStateOf(false) }
     Panel {
         InstanceSwitch(
             stringResource(R.string.check_for_vanilla_updates_automatically),
@@ -374,20 +377,12 @@ private fun InstanceSettingsPanel(
             { enabled -> save(rescan = true) { it.copy(autoCheckVanillaUpdates = enabled) } },
         )
         InstanceSwitch(
-            stringResource(R.string.touch_passthrough),
-            options?.touchPassthrough, enabled,
-            { enabled -> save { it.copy(touchPassthrough = enabled) } },
-        )
-        Text(stringResource(R.string.touch_passthrough_hint), style = MaterialTheme.typography.bodySmall)
-        TextButton(
-            onClick = {
-                navigator.open(VersionRoute.ModDetail(instance.id, ModDetailSource.Online(TOUCH_CONTROLLER_ID)))
-            },
+            label = stringResource(R.string.touch_passthrough),
+            checked = options?.touchPassthrough,
             enabled = enabled,
-            contentPadding = PaddingValues(horizontal = 8.dp),
-        ) {
-            Text(stringResource(R.string.touch_controller_details))
-        }
+            onChange = { enabled -> save { it.copy(touchPassthrough = enabled) } },
+            onInfo = { showTouchPassthroughInfo = true },
+        )
         InstanceSwitch(
             stringResource(R.string.game_bridge),
             options?.gameBridgeEnabled, enabled,
@@ -402,12 +397,58 @@ private fun InstanceSettingsPanel(
             )
         }
     }
+    if (showTouchPassthroughInfo) {
+        SceneAlertDialog(
+            onDismissRequest = { showTouchPassthroughInfo = false },
+            title = { Text(stringResource(R.string.touch_passthrough)) },
+            text = { Text(stringResource(R.string.touch_passthrough_hint)) },
+            dismissButton = if (instance.loader != null) {
+                {
+                    TextButton(
+                        enabled = enabled,
+                        onClick = {
+                            showTouchPassthroughInfo = false
+                            navigator.open(
+                                VersionRoute.ModDetail(instance.id, ModDetailSource.Online(TOUCH_CONTROLLER_ID))
+                            )
+                        },
+                    ) { Text(stringResource(R.string.touch_controller_details)) }
+                }
+            } else null,
+            confirmButton = {
+                TextButton(onClick = { showTouchPassthroughInfo = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
+    }
 }
 
 @Composable
-private fun InstanceSwitch(label: String, checked: Boolean?, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun InstanceSwitch(
+    label: String,
+    checked: Boolean?,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+    onInfo: (() -> Unit)? = null,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall)
+            if (onInfo != null) {
+                IconButton(onClick = onInfo, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_info),
+                        contentDescription = stringResource(R.string.details),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         Switch(
             checked = checked == true,
             onCheckedChange = onChange,

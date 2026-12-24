@@ -23,6 +23,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,29 +45,47 @@ import org.anmican.launcher.version.GameInstance
 internal class InstanceMods(private val context: Context, private val selected: GameInstance) {
     private val app = context.applicationContext as AnmicanApplication
     private val current = active.computeIfAbsent(selected.directory) { MutableStateFlow(null) }
+    private val groupFlow = listings.computeIfAbsent(selected.directory) { MutableStateFlow(null) }
 
-    val cachedFiles: List<LocalMod>? get() = listings[selected.directory]
+    val groups: StateFlow<List<ModGroup>?> = groupFlow.asStateFlow()
     val searchTarget: ModTarget? = selected.modTarget()
     val installing = current.asStateFlow()
 
-    suspend fun list(): List<LocalMod> = withContext(Dispatchers.IO) {
-        InstanceModFiles(instance().directory).list().also { listings[selected.directory] = it }
+    suspend fun refreshGroups(): List<ModGroup> = withContext(Dispatchers.IO) {
+        val fresh = groupInstalledMods(InstanceModFiles(instance().directory).listInstalled())
+        groupFlow.value = fresh
+        fresh
     }
 
-    suspend fun installedIds(versions: List<ModVersion>): Set<String> = withContext(Dispatchers.IO) {
-        val files = InstanceModFiles(instance().directory)
-        val enabled = files.list().filter { it.enabled }.associateBy { it.jarName }
-        versions.mapNotNull { version ->
-            val jar = version.jar ?: return@mapNotNull null
-            val mod = enabled[jar.filename] ?: return@mapNotNull null
-            val file = files.path(mod)
-            val expected = jar.downloadTo(file).expectedHash ?: return@mapNotNull null
-            version.id.takeIf { expected.algorithm.matches(file.toFile(), expected.hex) }
-        }.toSet()
-    }
+    suspend fun installedVersionStates(versions: List<ModVersion>): Map<String, Boolean> =
+        withContext(Dispatchers.IO) {
+            val files = InstanceModFiles(instance().directory)
+            val byJarName = files.list().groupBy { it.jarName.lowercase() }
+            buildMap {
+                for (version in versions) {
+                    val jar = version.jar ?: continue
+                    val matches = byJarName[jar.filename.lowercase()].orEmpty()
+                    if (matches.isEmpty()) continue
+                    val expected = runCatching { jar.downloadTo(files.path(matches.first())).expectedHash }
+                        .getOrNull() ?: continue
+                    val matchingFiles = matches.filter { mod ->
+                        val file = files.path(mod)
+                        expected.algorithm.matches(file.toFile(), expected.hex)
+                    }
+                    if (matchingFiles.isNotEmpty()) {
+                        put(version.id, matchingFiles.any { it.enabled })
+                    }
+                }
+            }
+        }
 
-    fun icon(mod: LocalMod): ByteArray? =
+    fun readLocalMetadata(mod: LocalMod): LocalModMetadata = runCatching {
+        ModFileCache.metadata(InstanceModFiles(selected.directory).path(mod))
+    }.getOrElse { LocalModMetadata() }
+
+    fun icon(mod: LocalMod): ByteArray? = runCatching {
         readModIcon(InstanceModFiles(selected.directory).path(mod).toFile())
+    }.getOrNull()
 
     suspend fun target(): ModTarget? = withContext(Dispatchers.IO) { instance().modTarget() }
 
@@ -77,7 +96,21 @@ internal class InstanceMods(private val context: Context, private val selected: 
     }
 
     suspend fun setEnabled(mod: LocalMod, enabled: Boolean) = edit { files, _ ->
+        if (enabled) {
+            val targetMeta = runCatching { files.path(mod) }.getOrNull()?.let(ModFileCache::metadata)
+            if (!targetMeta?.modId.isNullOrBlank()) {
+                files.disableMatchingModIds(setOf(targetMeta.modId), setOf(mod.jarName))
+            }
+        }
         files.setEnabled(mod, enabled)
+    }
+
+    suspend fun enableOnly(mod: LocalMod, peers: List<LocalMod>) = edit { files, _ ->
+        files.enableExclusively(mod, peers)
+    }
+
+    suspend fun disableGroup(mods: List<LocalMod>) = edit { files, _ ->
+        files.disableAll(mods)
     }
 
     suspend fun remove(mod: LocalMod) = edit { files, _ ->
@@ -138,7 +171,7 @@ internal class InstanceMods(private val context: Context, private val selected: 
         check(instance.modTarget() == target) { appString(R.string.mod_instance_target_changed) }
         check(version.supports(target)) { appString(R.string.mod_version_incompatible) }
         val plan = planDownloads(files, target, version, includeRequired, task)
-        downloadAndPublish(files, plan, task)
+        applyPlan(files, plan, task)
     }
 
     private suspend fun planDownloads(
@@ -147,14 +180,14 @@ internal class InstanceMods(private val context: Context, private val selected: 
         version: ModVersion,
         includeRequired: Boolean,
         task: TaskHandle,
-    ): List<ModVersion> {
+    ): ModInstallPlan {
         task.update(stage = appString(R.string.mod_stage_checking_local))
         val installed = identifyFiles(files)
         val plan = modInstallPlan(version, target, installed, includeRequired) { id ->
             task.update(message = id, stage = appString(R.string.mod_stage_resolving_dependencies))
             Modrinth.versions(target, id)
         }
-        val names = plan.map { checkNotNull(it.jar).filename }
+        val names = plan.toDownload.map { checkNotNull(it.jar).filename }
         check(names.distinctBy { it.lowercase() }.size == names.size) {
             appString(R.string.mod_duplicate_filename)
         }
@@ -162,16 +195,32 @@ internal class InstanceMods(private val context: Context, private val selected: 
         return plan
     }
 
-    private suspend fun downloadAndPublish(
+    private suspend fun applyPlan(
         files: InstanceModFiles,
-        plan: List<ModVersion>,
+        plan: ModInstallPlan,
         task: TaskHandle,
     ) {
-        val names = plan.map { checkNotNull(it.jar).filename }
+        if (plan.toDownload.isEmpty()) {
+            task.update(stage = appString(R.string.mod_stage_writing))
+            val enableModIds = plan.toEnable.mapNotNull { mod ->
+                ModFileCache.metadata(files.path(mod)).modId
+            }.toSet()
+            val excludeNames = plan.toEnable.map { it.jarName }.toSet()
+            for (mod in plan.toDisable) {
+                files.setEnabled(mod, false)
+            }
+            files.disableMatchingModIds(enableModIds, excludeNames)
+            for (mod in plan.toEnable) {
+                files.setEnabled(mod, true)
+            }
+            return
+        }
+
+        val names = plan.toDownload.map { checkNotNull(it.jar).filename }
         val job = currentCoroutineContext()
         files.stageDownload { stage ->
             task.update(stage = appString(R.string.mod_stage_downloading))
-            val items = plan.mapIndexed { index, mod ->
+            val items = plan.toDownload.mapIndexed { index, mod ->
                 checkNotNull(mod.jar).downloadTo(stage.resolve("$index.jar"))
             }
             val result = transferBatch(items, names, task)
@@ -183,12 +232,25 @@ internal class InstanceMods(private val context: Context, private val selected: 
             val staged = names.zip(items.map { it.destination })
             task.update(stage = appString(R.string.mod_stage_writing))
             job.ensureActive()
+            val newModIds = mutableSetOf<String>()
             staged.forEach { (name, path) ->
                 ZipFile(path.toFile()).use {
                     check(it.size() > 0) { appString(R.string.mod_empty_jar_file, name) }
                 }
+                readLocalModMetadata(path.toFile()).modId?.let { newModIds += it }
+            }
+            plan.toEnable.forEach { mod ->
+                ModFileCache.metadata(files.path(mod)).modId?.let { newModIds += it }
             }
             job.ensureActive()
+            val excludeNames = (names + plan.toEnable.map { it.jarName }).toSet()
+            for (mod in plan.toDisable) {
+                files.setEnabled(mod, false)
+            }
+            files.disableMatchingModIds(newModIds, excludeNames)
+            for (mod in plan.toEnable) {
+                files.setEnabled(mod, true)
+            }
             staged.forEach { (name, path) -> files.publish(name, path) }
         }
     }
@@ -199,6 +261,7 @@ internal class InstanceMods(private val context: Context, private val selected: 
 
     private suspend fun identifyFiles(files: InstanceModFiles): Map<LocalMod, ModrinthFileMatch> {
         val byHash = files.list().groupBy { mod -> sha1(files.path(mod)) }
+        if (byHash.isEmpty()) return emptyMap()
         return Modrinth.identify(byHash.keys).flatMap { (hash, match) ->
             byHash[hash].orEmpty().map { it to match }
         }.toMap()
@@ -206,7 +269,7 @@ internal class InstanceMods(private val context: Context, private val selected: 
 
     private suspend fun sha1(file: Path): String {
         val job = currentCoroutineContext()
-        return HashAlgorithm.SHA1.ofFile(file.toFile(), checkActive = { job.ensureActive() })
+        return ModFileCache.sha1(file, checkActive = { job.ensureActive() })
     }
 
     private fun instance(): GameInstance = app.instanceManager.requireCurrent(selected)
@@ -220,18 +283,20 @@ internal class InstanceMods(private val context: Context, private val selected: 
         taskId = taskId,
     ) {
         withContext(Dispatchers.IO) {
+            val instance = instance()
+            val files = InstanceModFiles(instance.directory)
             try {
-                val instance = instance()
-                action(InstanceModFiles(instance.directory), instance)
+                action(files, instance)
             } finally {
-                listings.remove(selected.directory)
+                runCatching { groupInstalledMods(files.listInstalled()) }
+                    .onSuccess { groupFlow.value = it }
             }
         }
     }
 
     private companion object {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val listings = ConcurrentHashMap<Path, List<LocalMod>>()
+        val listings = ConcurrentHashMap<Path, MutableStateFlow<List<ModGroup>?>>()
         val active = ConcurrentHashMap<Path, MutableStateFlow<ModVersion?>>()
     }
 }

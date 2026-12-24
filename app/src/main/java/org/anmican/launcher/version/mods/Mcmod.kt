@@ -25,18 +25,53 @@ internal data class McmodEntry(val id: Long, val title: String) {
     val url: String get() = "https://www.mcmod.cn/class/$id.html"
 }
 
+internal data class McmodSearchHit(
+    val entry: McmodEntry,
+    val englishName: String?,
+)
+
 internal object Mcmod {
     private val searchRoot = "https://www.mcmod.cn/modlist.html".toHttpUrl()
     private val requests = Mutex()
     private var lastSearchAt: Long? = null
     private val results = ConcurrentHashMap<String, CachedEntry>()
+    private val searchCache = ConcurrentHashMap<String, CachedSearch>()
 
     private data class CachedEntry(val entry: McmodEntry?, val expiresAt: Long)
+    private data class CachedSearch(val hits: List<McmodSearchHit>, val expiresAt: Long)
 
     fun searchUrl(title: String): String =
         searchRoot.newBuilder().addQueryParameter("key", title).build().toString()
 
     fun cached(projectId: String): McmodEntry? = cachedResult(projectId)?.entry
+
+    fun rememberTitle(projectId: String, entry: McmodEntry) {
+        if (cachedResult(projectId)?.entry != null) return
+        results[projectId] = CachedEntry(entry, System.nanoTime() + TimeUnit.HOURS.toNanos(6))
+    }
+
+    suspend fun searchTerms(query: String): List<McmodSearchHit> = withContext(Dispatchers.IO) {
+        val key = query.trim().lowercase()
+        if (key.isEmpty()) return@withContext emptyList()
+        searchCache[key]?.let { cached ->
+            if (System.nanoTime() - cached.expiresAt < 0) return@withContext cached.hits
+            searchCache.remove(key, cached)
+        }
+        withTimeoutOrNull(6_000) {
+            try {
+                val html = fetch(searchUrl(query))
+                val hits = mcmodSearchHits(html)
+                if (hits.isNotEmpty()) {
+                    searchCache[key] = CachedSearch(hits, System.nanoTime() + TimeUnit.MINUTES.toNanos(10))
+                }
+                hits
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } ?: emptyList()
+    }
 
     suspend fun find(project: ModrinthProject): McmodEntry? = withContext(Dispatchers.IO) {
         requests.withLock {
@@ -51,7 +86,7 @@ internal object Mcmod {
                     val html = fetch(searchUrl(project.title))
                     val candidates = mcmodCandidates(html, project)
                     val entry = candidates.firstOrNull { matchesMcmodPage(fetch(it.url), project) }
-                        ?.let { it.copy(title = Html.fromHtml(it.title, Html.FROM_HTML_MODE_COMPACT).toString().trim()) }
+                        ?.let { it.copy(title = decodeHtml(it.title)) }
                     val lifetime = if (entry == null) TimeUnit.MINUTES.toNanos(5) else TimeUnit.HOURS.toNanos(6)
                     results[project.id] = CachedEntry(entry, System.nanoTime() + lifetime)
                     entry
@@ -83,6 +118,25 @@ private val titleRow = Regex(
     """<p\s+class=["']name["']>\s*<a\b[^>]*\bhref=["']/class/([1-9]\d*)\.html["'][^>]*>([^<]+)</a>\s*</p>\s*<p\s+class=["']ename["']>\s*<a\b[^>]*>([^<]*)</a>""",
     RegexOption.IGNORE_CASE,
 )
+
+private fun decodeHtml(text: String): String =
+    runCatching { Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT).toString().trim() }
+        .getOrElse {
+            text.replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .trim()
+        }
+
+internal fun mcmodSearchHits(html: String): List<McmodSearchHit> =
+    titleRow.findAll(html).mapNotNull { match ->
+        val id = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+        val title = decodeHtml(match.groupValues[2]).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val english = decodeHtml(match.groupValues[3]).takeIf { it.isNotEmpty() }
+        McmodSearchHit(McmodEntry(id, title), english)
+    }.distinctBy { it.entry.id }.take(8).toList()
 
 internal fun mcmodCandidates(html: String, project: ModrinthProject): List<McmodEntry> {
     val names = setOf(lookupKey(project.title), lookupKey(project.slug))

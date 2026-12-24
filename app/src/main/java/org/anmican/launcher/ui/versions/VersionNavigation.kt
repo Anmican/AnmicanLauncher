@@ -12,11 +12,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.EntryProviderScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclass
+import org.anmican.launcher.R
 import org.anmican.launcher.ui.Destination
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
@@ -127,7 +129,12 @@ private fun InstanceModDestination(
 ) {
     val instance = state.installedVersions.firstOrNull { it.id == versionId }
     if (instance == null) {
-        ModPageHeader(if (state.scanningInstalled) "正在读取实例…" else "实例不可用")
+        ModPageHeader(
+            stringResource(
+                if (state.scanningInstalled) R.string.mod_loading_instance
+                else R.string.mod_instance_unavailable
+            )
+        )
         return
     }
     val context = LocalContext.current.applicationContext
