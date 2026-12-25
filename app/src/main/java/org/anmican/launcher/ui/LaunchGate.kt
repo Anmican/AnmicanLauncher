@@ -87,7 +87,7 @@ internal fun evaluateLaunchGate(
     javaDestination: Destination = SettingsRoute.Java,
     vulkanDestination: Destination = SettingsRoute.Vulkan,
     javaFixLabel: String = appString(R.string.set_up_java),
-    vulkanFixLabel: String = appString(R.string.check_driver),
+    vulkanFixLabel: String = appString(R.string.manage_drivers),
     requirementsMatchSelection: Boolean = true,
 ): LaunchGateState {
     val items = mutableListOf<LaunchCheckItem>()

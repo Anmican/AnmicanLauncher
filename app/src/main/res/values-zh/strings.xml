@@ -153,7 +153,6 @@
     <string name="system_vulkan">系统 Vulkan</string>
     <string name="bundled_vulkan">随包 Vulkan</string>
     <string name="imported_vulkan_driver">导入的 Vulkan 驱动 (%1$s)</string>
-    <string name="vulkan_import_title">导入 VULKAN · Vulkan 驱动</string>
     <string name="pending_driver_confirmation">等待确认未知 Vulkan 驱动</string>
     <string name="import_canceled">已取消导入</string>
     <string name="imported_driver_file_missing">导入的驱动文件不存在</string>
@@ -248,7 +247,10 @@
     <string name="select_account">选择账号</string>
     <string name="preparing_environment">正在准备环境…</string>
     <string name="set_up_java">配置 Java</string>
-    <string name="check_driver">检测驱动</string>
+    <string name="driver_incompatible">驱动不符合要求</string>
+    <string name="driver_unavailable">驱动不可用</string>
+    <string name="no_usable_driver">无可用驱动</string>
+    <string name="manage_drivers">管理驱动</string>
     <string name="launch">启动游戏</string>
     <string name="file_access_required">需要文件访问权限才能读取游戏目录</string>
     <string name="select_a_working_java_runtime">请选择可用的 Java 运行时</string>
@@ -418,7 +420,7 @@
     <string name="instance_folder">实例目录</string>
     <string name="default_instance_path">默认位置：%1$s/versions</string>
     <string name="quick_start_and_troubleshooting">快速上手与排查</string>
-    <string name="quick_start_accounts">1. 在首页安装或导入游戏，点击封面管理游戏。</string>
+    <string name="quick_start_accounts">1. 在首页安装或导入游戏。点击封面打开版本库，长按进入启动设置。</string>
     <string name="quick_start_environment">2. 内置的 Java、Vulkan 和原生库会自动同步并检测。如需其他版本，可在设置中自行导入。</string>
     <string name="quick_start_touch">3. 画面与触控：如画面被挖孔/圆角遮挡，可在「全局游戏设置 → 游戏画面」微调留白；进游戏后点触控设置按钮可调灵敏度与查看手势说明。</string>
     <string name="quick_start_logs">4. 在实例目录的 logs/latest.log 与 crash-reports/ 查看日志。清除应用数据或卸载前，请将存档备份到应用目录之外。</string>
@@ -886,9 +888,13 @@
     <string name="pack_phase_overrides">解压整合包覆写文件</string>
     <string name="welcome_game">开始你的第一次冒险</string>
     <string name="install_game">安装游戏</string>
-    <string name="switch_game">切换版本</string>
     <string name="component_bundled">内置</string>
     <string name="check_failed_status">不可用</string>
     <string name="check_pending">等待检测</string>
     <string name="syncing_bundled_resources">正在准备内置资源</string>
+    <string name="more_actions">更多</string>
+    <string name="tip_cover">点击封面进入版本库，长按打开启动设置</string>
+    <string name="tip_swipe">左右滑动封面切换游戏</string>
+    <string name="tip_download">在这里查看下载进度</string>
+    <string name="reset_launcher_guide">重新显示启动器引导</string>
 </resources>

@@ -81,7 +81,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
-import org.anmican.launcher.components.probe.ProbeState
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.jre.JreResolution
 import org.anmican.launcher.components.jre.resolveForLaunch
@@ -228,6 +227,7 @@ private fun GameSettingsPage(
     val scroll = rememberScrollState()
     val fallbackLabel = stringResource(R.string.use_global_settings)
     val fields: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        if (page != null) org.anmican.launcher.ui.versions.InstanceSettingsPanel(page.instance, true)
         if (calibrate != null) {
             Panel {
                 Text(stringResource(R.string.display_and_input), style = MaterialTheme.typography.titleMedium)
@@ -352,9 +352,16 @@ private fun GameSettingsPage(
             val autoJre = remember(jreState, page.minJavaMajor) {
                 jreState.resolveForLaunch(page.minJavaMajor, null)
             }
+            val effectiveJre = remember(jreState, page.minJavaMajor, jrePinnedId) {
+                jreState.resolveForLaunch(page.minJavaMajor, jrePinnedId)
+            }
             val autoVulkan = remember(vulkanState, page.minecraftVersion) {
                 vulkanState.resolveForLaunch(page.minecraftVersion, null)
             }
+            val effectiveVulkan = remember(vulkanState, page.minecraftVersion, vulkanPinnedId) {
+                vulkanState.resolveForLaunch(page.minecraftVersion, vulkanPinnedId)
+            }
+            val currentJreTitle = jrePinnedId?.let { id -> jreState.items.firstOrNull { it.id == id }?.name }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 InstanceComponentSettingRow(
                     title = stringResource(R.string.java_runtime),
@@ -362,21 +369,27 @@ private fun GameSettingsPage(
                     autoLabel = (autoJre as? JreResolution.Matched)?.let {
                         stringResource(R.string.auto_selected_component, it.item.name)
                     } ?: stringResource(R.string.automatic_recommended),
-                    autoDetail = (autoJre as? JreResolution.Failed)?.let {
-                        listOfNotNull(it.summary, it.detail).joinToString(" · ")
+                    statusText = (effectiveJre as? JreResolution.Failed)?.let { failed ->
+                        if (failed.detail != null && failed.detail != currentJreTitle) {
+                            listOfNotNull(failed.summary, failed.detail).joinToString(" · ")
+                        } else {
+                            failed.summary
+                        }
                     },
-                    autoError = autoJre is JreResolution.Failed,
+                    statusError = effectiveJre is JreResolution.Failed,
                     autoFallbackId = (autoJre as? JreResolution.Matched)?.item?.id,
                     missingLabel = stringResource(R.string.pinned_jre_missing),
                     options = jreState.items.map { item ->
+                        val resolved = jreState.resolveForLaunch(page.minJavaMajor, item.id)
+                        val failed = resolved as? JreResolution.Failed
                         DropdownOption(
                             id = item.id,
                             title = item.name,
                             subtitle = listOfNotNull(
                                 item.version?.let { "Java $it" },
-                                item.probeState.unusableLabel(),
+                                failed?.summary,
                             ).joinToString(" · ").takeIf { it.isNotEmpty() },
-                            isError = !item.usable,
+                            isError = failed != null,
                         )
                     },
                     first = true,
@@ -391,19 +404,20 @@ private fun GameSettingsPage(
                     autoLabel = (autoVulkan as? VulkanResolution.Matched)?.let {
                         stringResource(R.string.auto_selected_component, it.item.name)
                     } ?: stringResource(R.string.automatic_recommended),
-                    autoDetail = (autoVulkan as? VulkanResolution.Failed)?.let {
-                        listOfNotNull(it.summary, it.detail).joinToString(" · ")
+                    statusText = (effectiveVulkan as? VulkanResolution.Failed)?.let { failed ->
+                        failed.detail ?: failed.summary
                     },
-                    autoError = autoVulkan is VulkanResolution.Failed,
+                    statusError = effectiveVulkan is VulkanResolution.Failed,
                     autoFallbackId = (autoVulkan as? VulkanResolution.Matched)?.item?.id,
                     missingLabel = stringResource(R.string.pinned_vulkan_missing),
                     options = vulkanState.items.map { item ->
-                        val statusSubtitle = item.probeState.unusableLabel()
+                        val resolved = vulkanState.resolveForLaunch(page.minecraftVersion, item.id)
+                        val failed = resolved as? VulkanResolution.Failed
                         DropdownOption(
                             id = item.id,
                             title = item.name,
-                            subtitle = statusSubtitle,
-                            isError = statusSubtitle != null,
+                            subtitle = failed?.let { it.detail?.lineSequence()?.firstOrNull() ?: it.summary },
+                            isError = failed != null,
                         )
                     },
                     first = false,
@@ -810,8 +824,8 @@ private fun InstanceComponentSettingRow(
     title: String,
     selectedId: String?,
     autoLabel: String,
-    autoDetail: String?,
-    autoError: Boolean,
+    statusText: String?,
+    statusError: Boolean,
     autoFallbackId: String?,
     missingLabel: String,
     options: List<DropdownOption>,
@@ -825,16 +839,8 @@ private fun InstanceComponentSettingRow(
     val colors = MaterialTheme.colorScheme
     val top = if (first) 20.dp else 6.dp
     val bottom = if (last) 20.dp else 6.dp
-    val subtitleText = when {
-        !custom -> autoDetail
-        current == null -> missingLabel
-        else -> current.subtitle
-    }
-    val subtitleError = when {
-        !custom -> autoError
-        current == null -> true
-        else -> current.isError
-    }
+    val subtitleText = if (custom && current == null) missingLabel else statusText
+    val subtitleError = if (custom && current == null) true else statusError
     Surface(
         shape = RoundedCornerShape(top, top, bottom, bottom),
         color = colors.surfaceContainerLow,
@@ -923,14 +929,6 @@ private fun InstanceComponentSettingRow(
             }
         }
     }
-}
-
-@Composable
-private fun ProbeState.unusableLabel(): String? = when (this) {
-    is ProbeState.Ready -> null
-    ProbeState.Pending -> stringResource(R.string.check_pending)
-    is ProbeState.Failed -> reason
-    is ProbeState.Missing -> reason
 }
 
 

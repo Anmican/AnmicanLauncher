@@ -31,7 +31,7 @@ internal fun List<VulkanItem>.resolveForLaunch(
             ?: return VulkanResolution.Failed(appString(R.string.pinned_vulkan_missing))
         if (!item.usable) {
             return VulkanResolution.Failed(
-                summary = appString(R.string.check_driver),
+                summary = appString(R.string.driver_unavailable),
                 detail = (item.probeState as? ProbeState.Failed)?.reason
                     ?: (item.probeState as? ProbeState.Missing)?.reason
                     ?: appString(R.string.failed_driver_check, item.name),
@@ -40,14 +40,14 @@ internal fun List<VulkanItem>.resolveForLaunch(
         if (version != null) {
             val caps = item.capabilities
                 ?: return VulkanResolution.Failed(
-                    summary = appString(R.string.check_driver),
+                    summary = appString(R.string.driver_unavailable),
                     detail = appString(R.string.driver_check_required),
                 )
             runCatching { MinecraftVulkanRequirements.check(version, caps) }
                 .exceptionOrNull()
                 ?.let { error ->
                     return VulkanResolution.Failed(
-                        summary = appString(R.string.check_driver),
+                        summary = appString(R.string.driver_incompatible),
                         detail = error.message ?: appString(R.string.unsupported_driver, version.toString()),
                     )
                 }
@@ -58,7 +58,7 @@ internal fun List<VulkanItem>.resolveForLaunch(
     val usable = filter { it.usable }
     if (usable.isEmpty()) {
         return VulkanResolution.Failed(
-            summary = appString(R.string.check_driver),
+            summary = appString(R.string.no_usable_driver),
             detail = appString(R.string.select_a_verified_vulkan_driver),
         )
     }
@@ -70,7 +70,7 @@ internal fun List<VulkanItem>.resolveForLaunch(
         }
         if (candidates.isEmpty()) {
             return VulkanResolution.Failed(
-                summary = appString(R.string.check_driver),
+                summary = appString(R.string.driver_incompatible),
                 detail = appString(R.string.unsupported_driver, version.toString()),
             )
         }

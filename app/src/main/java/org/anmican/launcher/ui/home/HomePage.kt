@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,7 +50,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.anmican.launcher.ui.GuideTip
+import org.anmican.launcher.ui.LocalGuide
 import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.ui.guideCover
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.ui.LaunchActionButton
@@ -61,7 +64,6 @@ import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LocalLaunchPresentation
 import org.anmican.launcher.ui.LocalSceneInteractive
 import org.anmican.launcher.ui.Skeleton
-import org.anmican.launcher.ui.landscape.LocalOpenLandscapeEditor
 import org.anmican.launcher.ui.theme.success
 import org.anmican.launcher.ui.versions.ImportPackButton
 import org.anmican.launcher.ui.versions.VersionRoute
@@ -75,7 +77,8 @@ internal fun HomePage(
     onSelectVersion: (String) -> Unit,
 ) {
     val navigator = LocalNavigator.current
-    val openLandscapeEditor = LocalOpenLandscapeEditor.current
+    val guide = LocalGuide.current
+    val context = LocalContext.current
     val launch = LocalLaunchPresentation.current
     val interactive = LocalSceneInteractive.current
     val versions = state.installedVersions
@@ -145,18 +148,31 @@ internal fun HomePage(
             if (!swipe) return@LaunchedEffect
             if (pager.settledPage != selected) pager.scrollToPage(selected)
             snapshotFlow { pager.settledPage }.collect { index ->
-                if (index != selected) select(ids[index])
+                if (index != selected) {
+                    guide.complete(context, GuideTip.SWIPE)
+                    select(ids[index])
+                }
             }
         }
         val cover: @Composable (Modifier) -> Unit = { modifier ->
             InstanceCover(
                 version = version,
-                modifier = modifier,
+                modifier = modifier.guideCover(
+                    ready = version != null && interactive && launch == null && !state.busy && state.instanceSelectionReady,
+                    swipe = swipe,
+                ),
                 onClick = {
-                    if (version != null && !state.busy && launch == null) navigator.open(VersionRoute.Manage(version.id))
-                    else if (version == null) pick()
+                    if (!state.busy && launch == null) {
+                        guide.complete(context, GuideTip.COVER)
+                        pick()
+                    }
                 },
-                onEdit = openLandscapeEditor.takeUnless { state.busy },
+                onLongClick = if (!state.busy && launch == null) {
+                    { target ->
+                        guide.complete(context, GuideTip.COVER)
+                        navigator.open(VersionRoute.LaunchSettings(target.id))
+                    }
+                } else null,
                 instanceSelectionReady = state.instanceSelectionReady || launch != null,
                 choices = choices,
                 pager = pager.takeIf { hasPager },
@@ -224,17 +240,6 @@ internal fun HomePage(
                             Modifier.size(18.dp),
                             tint = tint
                         )
-                    }
-                }
-                if (launch == null) Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilledTonalButton(onClick = pick, modifier = Modifier.weight(1f), enabled = !state.busy) {
-                        Text(stringResource(R.string.switch_game), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    FilledTonalIconButton(onClick = install, enabled = !state.busy) {
-                        Icon(painterResource(R.drawable.ic_add), stringResource(R.string.install_game))
                     }
                 }
                 val buttonModifier = Modifier

@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import org.anmican.launcher.ui.resetLauncherGuide
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -306,6 +307,10 @@ private fun AboutSettings() {
         val scope = LocalLifecycleOwner.current.lifecycleScope
         Panel {
             val runtimeState by RuntimeGameSettings.data.collectAsState(initial = null)
+            val guideContext = LocalContext.current
+            TextButton(onClick = { resetLauncherGuide(guideContext) }) {
+                Text(stringResource(R.string.reset_launcher_guide))
+            }
             Text(stringResource(R.string.quick_start_and_troubleshooting), style = MaterialTheme.typography.titleMedium)
             Text(
                 buildString {

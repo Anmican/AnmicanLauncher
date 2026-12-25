@@ -6,27 +6,40 @@
 
 package org.anmican.launcher.ui.versions
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,34 +52,45 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.settings.InstanceSettingsData
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LauncherViewModel
+import org.anmican.launcher.ui.LocalNavigator
+import org.anmican.launcher.ui.PageHeader
 import org.anmican.launcher.ui.Panel
 import org.anmican.launcher.ui.RefreshIconButton
-import org.anmican.launcher.ui.Skeleton
 import org.anmican.launcher.ui.SceneAlertDialog
+import org.anmican.launcher.ui.Skeleton
 import org.anmican.launcher.ui.UiSection
 import org.anmican.launcher.ui.home.subtitle
+import org.anmican.launcher.ui.landscape.Landscape
+import org.anmican.launcher.ui.landscape.LocalOpenLandscapeEditor
+import org.anmican.launcher.ui.landscape.rememberLandscapeImage
 import org.anmican.launcher.ui.tasks.rememberTaskOrigin
 import org.anmican.launcher.ui.tasks.taskOrigin
 import org.anmican.launcher.version.GameInstance
@@ -80,16 +104,61 @@ internal fun versionColumns(widthDp: Float, fontScale: Float): Int =
 
 @Composable
 internal fun VersionsPage(
-    state: LauncherUiState, vm: LauncherViewModel,
+    state: LauncherUiState,
+    vm: LauncherViewModel,
+    installationVm: VersionInstallViewModel,
+    initialSelectedId: String? = null,
 ) {
     val navigator = LocalNavigator.current
+    val installation by installationVm.state.collectAsState()
+    val edit = LocalOpenLandscapeEditor.current
+    val haptics = LocalHapticFeedback.current
+    val repairOrigin = rememberTaskOrigin()
     val onInstall = { navigator.open(VersionRoute.Install) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        org.anmican.launcher.ui.PageHeader(true, 104) { roomy ->
+    val query = rememberTextFieldState()
+    val visible = if (state.installedVersions.size <= 3) {
+        state.installedVersions
+    } else {
+        state.installedVersions.filter { it.id.contains(query.text.trim(), ignoreCase = true) }
+    }
+
+    var focusedId by rememberSaveable(initialSelectedId) {
+        mutableStateOf(initialSelectedId ?: state.launchVersionId ?: state.installedVersions.firstOrNull()?.id)
+    }
+    val selectedVersion = state.installedVersions.firstOrNull { it.id == focusedId }
+        ?: state.installedVersions.firstOrNull { it.id == state.launchVersionId }
+        ?: state.installedVersions.firstOrNull()
+
+    var showRename by rememberSaveable { mutableStateOf(false) }
+    var showDelete by rememberSaveable { mutableStateOf(false) }
+    var showExport by rememberSaveable { mutableStateOf(false) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    var editedName by rememberSaveable { mutableStateOf("") }
+    val activeTarget = selectedVersion
+    val activeName = activeTarget?.id.orEmpty()
+    val nameError = GameInstance.validateName(editedName)?.messageRes()
+        ?: R.string.name_already_in_use.takeIf {
+            editedName != activeName && state.versionDirectory.isNameOccupied(editedName)
+        }
+    val dialogCanModify = activeTarget != null &&
+        !state.busy && !installation.isBusy(activeName) && !state.scanningInstalled
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PageHeader(true, 224) { roomy ->
             val enabled = !state.busy && !state.scanningInstalled
-            if (roomy) Button(onClick = onInstall, enabled = enabled) { Text(stringResource(R.string.install_version)) }
-            else FilledTonalIconButton(onClick = onInstall, enabled = enabled) {
-                Icon(painterResource(R.drawable.ic_add), stringResource(R.string.install_version))
+            ImportPackButton(
+                directory = state.versionDirectory,
+                snapshotReady = state.installedVersionsReady,
+                enabled = enabled,
+            )
+            if (roomy) {
+                androidx.compose.material3.Button(onClick = onInstall, enabled = enabled) {
+                    Text(stringResource(R.string.install_game))
+                }
+            } else {
+                FilledTonalIconButton(onClick = onInstall, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_add), stringResource(R.string.install_game))
+                }
             }
             RefreshIconButton(
                 refreshing = state.scanningInstalled,
@@ -98,12 +167,38 @@ internal fun VersionsPage(
                 enabled = enabled,
             )
             if (roomy) {
-                if (state.installedVersionsReady) {
+                if (state.installedVersions.size > 3) {
+                    BasicTextField(
+                        state = query,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        decorator = { field ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (query.text.isEmpty()) {
+                                    Text(
+                                        stringResource(R.string.version_count, visible.size) +
+                                            "  ·  " + stringResource(R.string.instance_name),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                                field()
+                            }
+                        },
+                    )
+                } else if (state.installedVersionsReady) {
                     Text(
                         stringResource(R.string.version_count, state.installedVersions.size),
                         maxLines = 1,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     Skeleton(Modifier.width(56.dp).height(12.dp))
@@ -114,249 +209,487 @@ internal fun VersionsPage(
             UiSection(stringResource(R.string.no_game_versions_yet), stringResource(R.string.first_install_hint)) {
                 Text(
                     stringResource(R.string.version_isolation_hint),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            return@Column
         }
-        BoxWithConstraints(
+        val colors = MaterialTheme.colorScheme
+        Row(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val fontScale = LocalDensity.current.fontScale
-            val columns = versionColumns(maxWidth.value, fontScale)
-            LazyVerticalGrid(
-                GridCells.Fixed(columns), Modifier.selectableGroup(),
-                contentPadding = PaddingValues(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.40f)
+                    .fillMaxHeight()
+                    .selectableGroup(),
+                contentPadding = PaddingValues(bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (!state.installedVersionsReady) {
-                    items(columns) {
+                    items(4) {
                         Skeleton(
-                            Modifier.fillMaxWidth().height(68.dp + 20.dp * fontScale),
-                            shape = MaterialTheme.shapes.medium,
+                            Modifier
+                                .fillMaxWidth()
+                                .height(68.dp),
+                            shape = RoundedCornerShape(14.dp),
                         )
                     }
                 }
-                items(state.installedVersions, key = { it.id }) { version ->
-                    val selected = state.launchVersionId == version.id
-                    val colors = MaterialTheme.colorScheme
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .selectable(
-                                selected, role = Role.RadioButton,
-                                enabled = !state.busy && version.launchable
-                            ) { vm.selectInstalled(version.id) }) {
-                        Column(
-                            Modifier.padding(
-                                start = 16.dp,
-                                end = 12.dp,
-                                top = 6.dp,
-                                bottom = 14.dp
+                items(visible, key = { it.id }) { version ->
+                    val isFocused = selectedVersion?.id == version.id
+                    val isActive = state.launchVersionId == version.id
+                    VersionListCard(
+                        version = version,
+                        focused = isFocused,
+                        active = isActive,
+                        onClick = {
+                            if (!isFocused) {
+                                focusedId = version.id
+                            } else if (!isActive && version.launchable && !state.busy) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                vm.selectInstalled(version.id)
+                            }
+                        },
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = selectedVersion?.id,
+                modifier = Modifier
+                    .weight(0.60f)
+                    .fillMaxHeight(),
+                transitionSpec = {
+                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.97f, animationSpec = tween(180))) togetherWith
+                        fadeOut(tween(120))
+                },
+                label = "version-detail",
+            ) { targetId ->
+                val target = state.installedVersions.firstOrNull { it.id == targetId }
+                if (target == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (!state.installedVersionsReady) {
+                            Skeleton(
+                                Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(20.dp),
                             )
+                        }
+                    }
+                    return@AnimatedContent
+                }
+                val name = target.id
+                val operating = installation.isBusy(name)
+                val canModify = !state.busy && !operating && !state.scanningInstalled
+                val editLabel = stringResource(R.string.landscape_edit)
+                val issue = target.configurationError ?: target.unsupportedReason
+                Column(
+                    Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .combinedClickable(
+                                enabled = canModify && edit != null,
+                                onClickLabel = null,
+                                onClick = {},
+                                onLongClickLabel = editLabel,
+                                hapticFeedbackEnabled = false,
+                                onLongClick = if (canModify && edit != null) ({
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val _ = edit(target)
+                                }) else null,
+                            ),
+                    ) {
+                        Landscape(
+                            target.id,
+                            rememberLandscapeImage(target),
+                            Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Black.copy(alpha = 0.10f),
+                                        0.45f to Color.Black.copy(alpha = 0.20f),
+                                        1f to Color.Black.copy(alpha = 0.68f),
+                                    ),
+                                ),
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Surface(
+                                onClick = { more = true },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.36f),
+                                contentColor = Color.White,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .taskOrigin(repairOrigin),
                             ) {
-                                VersionIcon(
-                                    version.loaderName
-                                        ?: if (version.launchable) null else "unknown", 32.dp
-                                )
-                                Text(
-                                    version.id,
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                if (selected) Icon(
-                                    painterResource(R.drawable.ic_check), stringResource(R.string.selected_version),
-                                    Modifier.size(18.dp), tint = colors.primary
-                                )
-                                IconButton(
-                                    onClick = { navigator.open(VersionRoute.Manage(version.id)) },
-                                    enabled = !state.busy
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.manage_version, version.id))
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_more_vert),
+                                        contentDescription = stringResource(R.string.more_actions),
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
                             }
-                            Text(
-                                version.subtitle(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant
-                            )
-                            (version.configurationError ?: version.unsupportedReason)?.let {
-                                Text(
-                                    it,
-                                    color = colors.error,
-                                    style = MaterialTheme.typography.bodySmall
+                            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                if (edit != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.landscape_edit)) },
+                                        enabled = canModify,
+                                        onClick = {
+                                            more = false
+                                            val _ = edit(target)
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.repair_version)) },
+                                    enabled = !state.busy && !installation.versionBusy && target.minecraftVersion != null,
+                                    onClick = {
+                                        more = false
+                                        repairOrigin.capture()
+                                        if (vm.repairVersion(name)) navigator.dismissForTask()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.rename_version_action)) },
+                                    enabled = canModify,
+                                    onClick = {
+                                        more = false
+                                        editedName = name
+                                        showRename = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(R.string.delete_version),
+                                            color = colors.error,
+                                        )
+                                    },
+                                    enabled = canModify,
+                                    onClick = {
+                                        more = false
+                                        showDelete = true
+                                    },
                                 )
                             }
                         }
+                        Text(
+                            target.id,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = canModify) {
+                                    editedName = name
+                                    showRename = true
+                                },
+                        )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ManageVersionPage(
-    state: LauncherUiState,
-    vm: LauncherViewModel,
-    versionId: String,
-    installationVm: VersionInstallViewModel,
-) {
-    val navigator = LocalNavigator.current
-    val installation by installationVm.state.collectAsState()
-    var name by rememberSaveable(versionId) { mutableStateOf(versionId) }
-    val version = state.installedVersions.firstOrNull { it.id == name }
-    var showRename by rememberSaveable(name) { mutableStateOf(false) }
-    var showDelete by rememberSaveable(name) { mutableStateOf(false) }
-    var showExport by rememberSaveable(name) { mutableStateOf(false) }
-    var editedName by rememberSaveable(name) { mutableStateOf(name) }
-    val nameError = GameInstance.validateName(editedName)?.messageRes()
-        ?: R.string.name_already_in_use.takeIf {
-            editedName != name && state.versionDirectory.isNameOccupied(
-                editedName
-            )
-        }
-    val operating = installation.isBusy(name)
-    val canModify = !state.busy && !operating && !state.scanningInstalled && version != null
-    org.anmican.launcher.ui.InstancePage(stringResource(R.string.manage_versions), name, rememberScrollState(), summary = {
-        Panel {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                VersionIcon(version?.loaderName, 36.dp)
-                Column {
-                    Text(name, style = MaterialTheme.typography.titleMedium)
-                    version?.let {
-                        Text(it.subtitle(), style = MaterialTheme.typography.bodyMedium)
-                        (it.configurationError ?: it.unsupportedReason)?.let { problem ->
-                            Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (issue != null) {
+                        Text(
+                            issue,
+                            color = colors.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        VersionTile(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            icon = R.drawable.ic_tune,
+                            label = R.string.launch_settings,
+                            enabled = canModify,
+                            onClick = { navigator.open(VersionRoute.LaunchSettings(name)) },
+                        )
+                        if (target.loader != null) {
+                            VersionTile(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                icon = R.drawable.ic_layers,
+                                label = R.string.manage_mods,
+                                enabled = canModify,
+                                onClick = { navigator.open(VersionRoute.Mods(name)) },
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = { showExport = true },
+                        enabled = canModify && target.minecraftVersion != null,
+                        shape = MaterialTheme.shapes.large,
+                        color = colors.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp),
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_download_mod),
+                                contentDescription = null,
+                                tint = colors.primary,
+                            )
+                            Text(
+                                stringResource(R.string.pack_export),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                painterResource(R.drawable.ic_next),
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                            )
                         }
                     }
                 }
             }
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(
-                    version?.directory?.toString().orEmpty(),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
         }
-    }) {
-        if (version != null) {
-            key(version) { InstanceSettingsPanel(version, canModify) }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            ManageAction(
-                stringResource(R.string.launch_settings),
-                R.drawable.ic_tune,
-                canModify,
-                first = true,
-                click = { navigator.open(VersionRoute.LaunchSettings(name)) }
-            )
-            if (version?.loader != null) {
-                ManageAction(stringResource(R.string.manage_mods), R.drawable.ic_layers, canModify) {
-                    navigator.open(VersionRoute.Mods(name))
-                }
-            }
-            ManageAction(
-                stringResource(R.string.pack_export),
-                R.drawable.ic_download_mod,
-                canModify && version.minecraftVersion != null,
-            ) { showExport = true }
-            val repairOrigin = rememberTaskOrigin()
-            ManageAction(
-                stringResource(R.string.repair_version), R.drawable.ic_refresh,
-                !state.busy && !installation.versionBusy && version?.minecraftVersion != null,
-                modifier = Modifier.taskOrigin(repairOrigin),
-            ) {
-                repairOrigin.capture()
-                if (vm.repairVersion(name)) navigator.dismissForTask()
-            }
-            ManageAction(stringResource(R.string.rename_version_action), R.drawable.ic_edit, canModify, last = true) {
-                editedName = name
-                showRename = true
-            }
-        }
-        ManageAction(
-            stringResource(R.string.delete_version),
-            R.drawable.ic_delete,
-            canModify,
-            first = true,
-            last = true,
-            danger = true
-        ) { showDelete = true }
     }
-    if (showRename) {
+
+    if (showRename && activeTarget != null) {
         SceneAlertDialog(
-            onDismissRequest = { showRename = false }, title = { Text(stringResource(R.string.rename_version)) },
+            onDismissRequest = { showRename = false },
+            title = { Text(stringResource(R.string.rename_version)) },
             text = {
                 OutlinedTextField(
-                    value = editedName, onValueChange = { editedName = it },
-                    label = { Text(stringResource(R.string.version_name)) }, singleLine = true, enabled = canModify,
+                    value = editedName,
+                    onValueChange = { editedName = it },
+                    label = { Text(stringResource(R.string.version_name)) },
+                    singleLine = true,
+                    enabled = dialogCanModify,
                     isError = nameError != null,
-                    supportingText = { Text(stringResource(nameError ?: R.string.version_name_hint)) })
+                    supportingText = { Text(stringResource(nameError ?: R.string.version_name_hint)) },
+                )
             },
             confirmButton = {
                 TextButton(
-                    enabled = canModify && editedName != name && nameError == null,
+                    enabled = dialogCanModify && editedName != activeName && nameError == null,
                     onClick = {
-                        vm.renameVersion(checkNotNull(version), editedName) { renamed ->
+                        vm.renameVersion(activeTarget, editedName) { renamed ->
                             showRename = false
-                            name = renamed
+                            focusedId = renamed
                         }
-                    }) { Text(stringResource(R.string.save)) }
+                    },
+                ) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = { showRename = false }) { Text(stringResource(R.string.cancel)) } })
+            dismissButton = { TextButton(onClick = { showRename = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
-    if (showDelete) {
+    if (showDelete && activeTarget != null) {
         SceneAlertDialog(
-            onDismissRequest = { showDelete = false }, title = { Text(stringResource(R.string.confirm_version_deletion)) },
+            onDismissRequest = { showDelete = false },
+            title = { Text(stringResource(R.string.confirm_version_deletion)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.delete_version_warning, name))
+                    Text(stringResource(R.string.delete_version_warning, activeName))
                     Text(
-                        version?.directory?.toString().orEmpty(),
-                        style = MaterialTheme.typography.bodySmall
+                        activeTarget.directory.toString(),
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = canModify,
+                    enabled = dialogCanModify,
                     onClick = {
                         showDelete = false
-                        vm.deleteVersion(checkNotNull(version)) {
-                            navigator.popIfCurrent(VersionRoute.Manage(versionId))
+                        val deletedId = activeTarget.id
+                        vm.deleteVersion(activeTarget) {
+                            if (initialSelectedId != null && deletedId == initialSelectedId) {
+                                navigator.popIfCurrent(VersionRoute.Manage(initialSelectedId))
+                            }
                         }
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = { showDelete = false }) { Text(stringResource(R.string.cancel)) } })
+            dismissButton = { TextButton(onClick = { showDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
-    if (showExport && version != null) {
-        ExportPackDialog(version) { showExport = false }
+    if (showExport && activeTarget != null) {
+        ExportPackDialog(activeTarget) { showExport = false }
     }
 }
 
 @Composable
-private fun InstanceSettingsPanel(
+private fun VersionTile(
+    modifier: Modifier,
+    icon: Int,
+    label: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp),
+            )
+            Text(
+                stringResource(label),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VersionListCard(
+    version: GameInstance,
+    focused: Boolean,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        border = if (focused) {
+            BorderStroke(2.dp, colors.primary)
+        } else {
+            BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.25f))
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(68.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .selectable(
+                selected = focused,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Landscape(
+                version.id,
+                rememberLandscapeImage(version),
+                Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.72f),
+                            0.65f to Color.Black.copy(alpha = 0.45f),
+                            1f to Color.Black.copy(alpha = 0.26f),
+                        ),
+                    ),
+            )
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                VersionIcon(
+                    version.loaderName ?: if (version.launchable) null else "unknown",
+                    28.dp,
+                )
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        version.id,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        version.subtitle(),
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (active) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ) {
+                        Text(
+                            stringResource(R.string.selected_version),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                } else if (!version.launchable) {
+                    Icon(
+                        painterResource(R.drawable.ic_warning),
+                        contentDescription = null,
+                        tint = colors.errorContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun InstanceSettingsPanel(
     instance: GameInstance,
     enabled: Boolean,
 ) {
     val navigator = LocalNavigator.current
-    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as org.anmican.launcher.AnmicanApplication
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val app = LocalContext.current.applicationContext as AnmicanApplication
+    val scope = rememberCoroutineScope()
     fun save(rescan: Boolean = false, change: (InstanceSettingsData) -> InstanceSettingsData) {
         scope.launch {
             try {
@@ -380,25 +713,28 @@ private fun InstanceSettingsPanel(
     }
     val options = setting?.getOrNull()
     var showTouchPassthroughInfo by rememberSaveable(instance.id) { mutableStateOf(false) }
+    var showGameBridgeInfo by rememberSaveable(instance.id) { mutableStateOf(false) }
     Panel {
         InstanceSwitch(
-            stringResource(R.string.check_for_vanilla_updates_automatically),
-            options?.autoCheckVanillaUpdates, enabled,
-            { enabled -> save(rescan = true) { it.copy(autoCheckVanillaUpdates = enabled) } },
+            label = stringResource(R.string.check_for_vanilla_updates_automatically),
+            checked = options?.autoCheckVanillaUpdates,
+            enabled = enabled,
+            onChange = { next -> save(rescan = true) { it.copy(autoCheckVanillaUpdates = next) } },
         )
         InstanceSwitch(
             label = stringResource(R.string.touch_passthrough),
             checked = options?.touchPassthrough,
             enabled = enabled,
-            onChange = { enabled -> save { it.copy(touchPassthrough = enabled) } },
+            onChange = { next -> save { it.copy(touchPassthrough = next) } },
             onInfo = { showTouchPassthroughInfo = true },
         )
         InstanceSwitch(
-            stringResource(R.string.game_bridge),
-            options?.gameBridgeEnabled, enabled,
-            { enabled -> save { it.copy(gameBridgeEnabled = enabled) } },
+            label = stringResource(R.string.game_bridge),
+            checked = options?.gameBridgeEnabled,
+            enabled = enabled,
+            onChange = { next -> save { it.copy(gameBridgeEnabled = next) } },
+            onInfo = { showGameBridgeInfo = true },
         )
-        Text(stringResource(R.string.game_bridge_hint), style = MaterialTheme.typography.bodySmall)
         if (setting?.isFailure == true) {
             Text(
                 stringResource(R.string.cannot_read_instance_settings),
@@ -419,7 +755,7 @@ private fun InstanceSettingsPanel(
                         onClick = {
                             showTouchPassthroughInfo = false
                             navigator.open(
-                                VersionRoute.ModDetail(instance.id, ModDetailSource.Online(TOUCH_CONTROLLER_ID))
+                                VersionRoute.ModDetail(instance.id, ModDetailSource.Online(TOUCH_CONTROLLER_ID)),
                             )
                         },
                     ) { Text(stringResource(R.string.touch_controller_details)) }
@@ -427,6 +763,18 @@ private fun InstanceSettingsPanel(
             } else null,
             confirmButton = {
                 TextButton(onClick = { showTouchPassthroughInfo = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
+    }
+    if (showGameBridgeInfo) {
+        SceneAlertDialog(
+            onDismissRequest = { showGameBridgeInfo = false },
+            title = { Text(stringResource(R.string.game_bridge)) },
+            text = { Text(stringResource(R.string.game_bridge_hint)) },
+            confirmButton = {
+                TextButton(onClick = { showGameBridgeInfo = false }) {
                     Text(stringResource(R.string.close))
                 }
             },
@@ -465,34 +813,5 @@ private fun InstanceSwitch(
             enabled = enabled && checked != null,
             modifier = Modifier.semantics { contentDescription = label },
         )
-    }
-}
-
-@Composable
-private fun ManageAction(
-    label: String, icon: Int, enabled: Boolean, first: Boolean = false,
-    last: Boolean = false, danger: Boolean = false, modifier: Modifier = Modifier, click: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val top = if (first) 20.dp else 6.dp
-    val bottom = if (last) 20.dp else 6.dp
-    Surface(
-        onClick = click, enabled = enabled, modifier = modifier,
-        shape = RoundedCornerShape(top, top, bottom, bottom),
-        color = colors.surfaceContainerLow,
-        contentColor = if (!enabled) colors.outline else if (danger) colors.error else colors.onSurface
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(painterResource(icon), null)
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Icon(painterResource(R.drawable.ic_next), null)
-        }
     }
 }

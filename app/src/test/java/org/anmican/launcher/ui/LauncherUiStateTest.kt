@@ -212,9 +212,32 @@ class LauncherUiStateTest : StringResourceTest() {
         assertFalse(javaTooLow.isError)
 
         val badVulkan = readyVulkan.launchReadiness(req.minecraftVersion) as ComponentReadiness.Unavailable
-        assertEquals(appString(R.string.check_driver), badVulkan.summary)
+        assertEquals(appString(R.string.driver_incompatible), badVulkan.summary)
         assertTrue(badVulkan.detail.orEmpty().contains("26.3"))
         assertFalse(badVulkan.isError)
+
+        val pinnedBadVulkan = readyVulkan.launchReadiness(req.minecraftVersion, preferredId = driver.id)
+            as ComponentReadiness.Unavailable
+        assertEquals(appString(R.string.driver_incompatible), pinnedBadVulkan.summary)
+        assertTrue(pinnedBadVulkan.detail.orEmpty().contains("26.3"))
+        assertFalse(pinnedBadVulkan.isError)
+
+        val failedDriver = driver.copy(probeState = ProbeState.Failed("boom"))
+        val unavailablePinnedVulkan = VulkanState(
+            items = listOf(failedDriver),
+            loaded = true,
+            syncing = false,
+        ).launchReadiness(req.minecraftVersion, preferredId = failedDriver.id) as ComponentReadiness.Unavailable
+        assertEquals(appString(R.string.driver_unavailable), unavailablePinnedVulkan.summary)
+        assertEquals("boom", unavailablePinnedVulkan.detail)
+
+        val noUsableVulkan = VulkanState(
+            items = listOf(failedDriver),
+            loaded = true,
+            syncing = false,
+        ).launchReadiness(req.minecraftVersion) as ComponentReadiness.Unavailable
+        assertEquals(appString(R.string.no_usable_driver), noUsableVulkan.summary)
+        assertEquals(appString(R.string.select_a_verified_vulkan_driver), noUsableVulkan.detail)
 
         val missingNatives = RuntimeNativePackages.launchReadiness(
             busy = false,

@@ -9,9 +9,11 @@ package org.anmican.launcher.ui
 import android.app.Application
 import android.view.WindowInsets
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -35,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -216,6 +219,11 @@ fun LauncherApp(
     }
 }
 
+private const val SETTINGS_SCENE_META = "isSettings"
+
+private fun isSettingsScene(scene: androidx.navigation3.scene.Scene<Destination>): Boolean =
+    scene.entries.lastOrNull()?.metadata?.get(SETTINGS_SCENE_META) == true
+
 @Composable
 private fun LauncherNavDisplay(
     backStack: List<Destination>,
@@ -248,8 +256,13 @@ private fun LauncherNavDisplay(
 
             else -> 54.dp
         }
+        val entryMetadata = if (destination is org.anmican.launcher.ui.settings.SettingsRoute) {
+            entry.metadata + (SETTINGS_SCENE_META to true)
+        } else {
+            entry.metadata
+        }
         if (destination.secondary) {
-            NavEntry(destination, contentKey = entry.contentKey, metadata = entry.metadata) {
+            NavEntry(destination, contentKey = entry.contentKey, metadata = entryMetadata) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -257,7 +270,7 @@ private fun LauncherNavDisplay(
                 ) { entry.Content() }
             }
         } else {
-            NavEntry(destination, contentKey = entry.contentKey, metadata = entry.metadata) {
+            NavEntry(destination, contentKey = entry.contentKey, metadata = entryMetadata) {
                 primaryPageState.SaveableStateProvider(LauncherPages.forDestination(destination).name) {
                     Box(
                         Modifier
@@ -278,16 +291,35 @@ private fun LauncherNavDisplay(
         isBackEnabled = pageBackEnabled && backStack.size > 1,
         onBackCompleted = onBack,
     )
+    val gearOrigin = TransformOrigin(0.95f, 0.08f)
     NavDisplay(
         sceneState = sceneState,
         navigationEventState = backEvent,
         modifier = modifier,
-        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+        transitionSpec = {
+            if (isSettingsScene(targetState) && !isSettingsScene(initialState)) {
+                (scaleIn(
+                    initialScale = 0.08f,
+                    transformOrigin = gearOrigin,
+                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                ) + fadeIn(tween(180))) togetherWith fadeOut(tween(120))
+            } else {
+                fadeIn(tween(160)) togetherWith fadeOut(tween(100))
+            }
+        },
         popTransitionSpec = {
             if (currentTaskDismissPop) {
                 fadeIn(tween(200)) togetherWith (
                     scaleOut(targetScale = 0.94f, animationSpec = tween(200)) + fadeOut(tween(180))
                 )
+            } else if (isSettingsScene(initialState) && !isSettingsScene(targetState)) {
+                (fadeIn(tween(180)) togetherWith (
+                    scaleOut(
+                        targetScale = 0.08f,
+                        transformOrigin = gearOrigin,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    ) + fadeOut(tween(160))
+                )).apply { targetContentZIndex = -1f }
             } else {
                 fadeIn(tween(160)) togetherWith fadeOut(tween(100))
             }

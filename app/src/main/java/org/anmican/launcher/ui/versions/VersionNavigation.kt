@@ -83,6 +83,7 @@ internal fun EntryProviderScope<Destination>.versionEntries(
         VersionsPage(
             state = state,
             vm = vm,
+            installationVm = installationVm,
         )
     }
     entry<VersionRoute.Install> {
@@ -112,11 +113,11 @@ internal fun EntryProviderScope<Destination>.versionEntries(
         }
     }
     entry<VersionRoute.Manage> { route ->
-        ManageVersionPage(
+        VersionsPage(
             state = state,
             vm = vm,
-            versionId = route.versionId,
             installationVm = installationVm,
+            initialSelectedId = route.versionId,
         )
     }
 }

@@ -27,7 +27,6 @@ import org.anmican.launcher.components.bundled.BundledVulkanAsset
 import org.anmican.launcher.components.probe.ComponentProbeClient
 import org.anmican.launcher.components.probe.ProbeState
 import org.anmican.launcher.components.probe.toProbeState
-import org.anmican.launcher.tasks.TaskIcon
 import org.anmican.launcher.utils.osFingerprint
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.vulkan.KnownVulkanDrivers
@@ -160,40 +159,15 @@ internal class VulkanComponentManager private constructor(
         uri: Uri,
         approve: suspend (KnownVulkanDrivers.Identity) -> Boolean,
     ): Job = scope.launch {
-        val task = app.tasks.start(
-            title = appString(R.string.vulkan_import_title),
-            icon = TaskIcon.Drawable(R.drawable.ic_import),
-        )
-        opMutex.withLock {
-            mutable.update {
-                it.copy(
-                    operating = true,
-                    progress = app.getString(R.string.importing),
-                    operationMessage = null,
-                )
+        runOperation(app.getString(R.string.importing)) {
+            val record = repository.importDriver(app, uri, approve) { step ->
+                mutable.update { it.copy(progress = step) }
             }
-            try {
-                task.update(app.getString(R.string.importing))
-                val record = withContext(Dispatchers.IO) {
-                    repository.importDriver(app, uri, approve) { step ->
-                        mutable.update { it.copy(progress = step) }
-                        task.update(step)
-                    }
-                }
-                importedRecords = importedRecords + record
-                publishItems()
-                val item = currentItems().first { it.id == record.id }
-                task.update(app.getString(R.string.checking))
-                runProbe(item)
-                task.succeed(app.getString(R.string.done))
-            } catch (cancelled: CancellationException) {
-                task.cancelled()
-                throw cancelled
-            } catch (error: Exception) {
-                task.fail(error.message ?: app.getString(R.string.operation_failed))
-            } finally {
-                mutable.update { it.copy(operating = false, progress = null) }
-            }
+            importedRecords = importedRecords + record
+            publishItems()
+            val item = currentItems().first { it.id == record.id }
+            runProbe(item)
+            app.getString(R.string.done)
         }
     }
 

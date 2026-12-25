@@ -9,8 +9,6 @@ package org.anmican.launcher.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,13 +17,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -35,14 +28,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
@@ -62,30 +51,23 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.anmican.launcher.R
@@ -144,14 +126,14 @@ internal fun LauncherScaffold(
                 pulseScale.animateTo(1f, tween(180))
             }
         }
+        val context = LocalContext.current
+        val guide = remember { LauncherGuide() }
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .then(margins)
                 .then(if (showTasks) Modifier.clearAndSetSemantics {} else Modifier)) {
-            val labels = maxWidth >= 400.dp && density.fontScale <= 1.35f
-            val extra = if (labels) 6.dp + 44.dp * density.fontScale else 0.dp
-            CompositionLocalProvider(LocalMenuWidth provides (208.dp + extra)) {
+            CompositionLocalProvider(LocalMenuWidth provides 112.dp, LocalGuide provides guide) {
                 Box(Modifier.fillMaxSize()) { content() }
             }
             Row(
@@ -173,10 +155,15 @@ internal fun LauncherScaffold(
                 }
                 FloatingControl(
                     label = taskTitle,
-                    click = { navigator.openTasks() },
+                    click = {
+                        guide.complete(context, GuideTip.DOWNLOAD)
+                        navigator.openTasks()
+                    },
                     modifier = Modifier
                         .onGloballyPositioned { coords ->
-                            taskFlight?.updateTarget(coords.boundsInRoot().center)
+                            val bounds = coords.boundsInRoot()
+                            guide.tasks = bounds
+                            taskFlight?.updateTarget(bounds.center)
                         }
                         .graphicsLayer {
                             scaleX = pulseScale.value
@@ -184,8 +171,21 @@ internal fun LauncherScaffold(
                         },
                 ) { TaskStatusIcon(tasks) }
                 Spacer(Modifier.width(8.dp))
-                FloatingMenu(page, labels, navigator::selectPrimaryPage)
+                val inSettings = page == LauncherPages.SETTINGS
+                FloatingControl(
+                    label = stringResource(if (inSettings) R.string.back else R.string.settings),
+                    selected = inSettings,
+                    click = {
+                        if (inSettings) navigator.back()
+                        else navigator.selectPrimaryPage(LauncherPages.SETTINGS)
+                    },
+                ) {
+                    Icon(painterResource(R.drawable.ic_settings), null)
+                }
             }
+        }
+        if (!showTasks && LocalSceneInteractive.current) {
+            GuideOverlay(guide, tasks, page)
         }
         var dragPx by remember { mutableFloatStateOf(0f) }
         var drawerWidth by remember { mutableIntStateOf(1) }
@@ -290,10 +290,14 @@ private fun FloatingControl(
     label: String,
     click: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
     icon: @Composable () -> Unit,
 ) {
     Surface(
-        onClick = click, shape = CircleShape,
+        onClick = click,
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .size(48.dp)
             .semantics { contentDescription = label }) {
@@ -303,134 +307,6 @@ private fun FloatingControl(
 
 internal fun dismissTasks(fraction: Float, velocityDp: Float): Boolean =
     fraction > 0f && velocityDp > -650f && (fraction >= .33f || velocityDp >= 650f)
-
-// Each tab keeps a 48dp base. The extra label space moves between adjacent tabs.
-internal fun labelShare(position: Float, index: Int): Float =
-    (1f - abs(position - index)).coerceIn(0f, 1f)
-
-internal fun slidePosition(origin: Float, deltaInTabs: Float): Float =
-    (origin + deltaInTabs).coerceIn(0f, LauncherPages.entries.lastIndex.toFloat())
-
-@Composable
-private fun FloatingMenu(
-    current: LauncherPages,
-    labels: Boolean,
-    navigate: (LauncherPages) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val pages = LauncherPages.entries
-    val base = 48.dp
-    val extra = if (labels) 6.dp + 44.dp * LocalDensity.current.fontScale else 0.dp
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val select by rememberUpdatedState(navigate)
-    val selected by rememberUpdatedState(current)
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    val animated by animateFloatAsState(
-        dragging ?: current.ordinal.toFloat(),
-        animationSpec = if (dragging != null) snap() else tween(180), label = "tab position"
-    )
-    val position = dragging ?: animated
-    Surface(shape = CircleShape) {
-        Box(
-            Modifier
-                .width(base * pages.size + extra)
-                .height(base)
-                .selectableGroup()
-                .pointerInput(extra, rtl) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val start = if (rtl) size.width - down.position.x else down.position.x
-                        val step = base.toPx()
-                        val initial = animated
-                        var edge = 0f
-                        val touched = pages.firstOrNull {
-                            edge += step + extra.toPx() * labelShare(initial, it.ordinal)
-                            start < edge
-                        } ?: pages.last()
-                        val first =
-                            awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                                ?: return@awaitEachGesture
-                        var last = selected
-                        fun move(x: Float) {
-                            val delta = (x - down.position.x) * if (rtl) -1f else 1f
-                            val next = slidePosition(touched.ordinal.toFloat(), delta / step)
-                            dragging = next
-                            val target = pages[next.roundToInt()]
-                            if (target != last) {
-                                last = target
-                                select(target)
-                            }
-                        }
-                        try {
-                            move(first.position.x)
-                            horizontalDrag(first.id) { change ->
-                                change.consume()
-                                move(change.position.x)
-                            }
-                        } finally {
-                            dragging = null
-                        }
-                    }
-                }) {
-            Box(
-                Modifier
-                    .offset(x = base * position)
-                    .width(base + extra)
-                    .fillMaxHeight()
-                    .background(colors.primaryContainer, CircleShape)
-            )
-            Row {
-                pages.forEach { page ->
-                    val share = labelShare(position, page.ordinal)
-                    val tint = androidx.compose.ui.graphics.lerp(
-                        colors.onSurfaceVariant,
-                        colors.onPrimaryContainer,
-                        share
-                    )
-                    Row(
-                        Modifier
-                            .width(base + extra * share)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .selectable(
-                                selected = page == current,
-                                interactionSource = null,
-                                indication = null,
-                                role = Role.Tab,
-                                onClick = { navigate(page) }),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painterResource(page.icon),
-                            stringResource(page.titleRes),
-                            Modifier.size(22.dp),
-                            tint = tint
-                        )
-                        if (labels && share > 0f) {
-                            Box(
-                                Modifier
-                                    .width(extra * share)
-                                    .graphicsLayer { clip = true; alpha = share }
-                                    .clearAndSetSemantics {}, contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    stringResource(page.titleRes),
-                                    Modifier
-                                        .wrapContentWidth(unbounded = true)
-                                        .padding(start = 6.dp),
-                                    color = tint,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun TaskStatusIcon(tasks: List<TaskSnapshot>) {

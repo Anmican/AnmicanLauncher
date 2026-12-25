@@ -122,7 +122,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             ),
             vulkanDestination = if (vulkanPinnedMissing) VersionRoute.LaunchSettings(req.instanceId) else SettingsRoute.Vulkan,
             vulkanFixLabel = app.getString(
-                if (vulkanPinnedMissing) R.string.change_instance_settings else R.string.check_driver
+                if (vulkanPinnedMissing) R.string.change_instance_settings else R.string.manage_drivers
             ),
         )
     }

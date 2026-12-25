@@ -20,7 +20,7 @@ internal enum class LauncherPages(
 ) {
     HOME(HomeRoute.Overview, R.string.home, R.drawable.ic_play_arrow),
     VERSIONS(VersionRoute.Overview, R.string.versions, R.drawable.ic_layers),
-    SETTINGS(SettingsRoute.Overview, R.string.settings, R.drawable.ic_tune);
+    SETTINGS(SettingsRoute.Overview, R.string.settings, R.drawable.ic_settings);
 
     companion object {
         fun forDestination(destination: Destination): LauncherPages =

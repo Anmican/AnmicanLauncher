@@ -154,7 +154,6 @@
     <string name="system_vulkan">System Vulkan</string>
     <string name="bundled_vulkan">Bundled Vulkan</string>
     <string name="imported_vulkan_driver">Imported Vulkan driver (%1$s)</string>
-    <string name="vulkan_import_title">Import VULKAN · Vulkan driver</string>
     <string name="pending_driver_confirmation">Awaiting confirmation for unknown Vulkan driver</string>
     <string name="import_canceled">Import canceled</string>
     <string name="imported_driver_file_missing">Imported driver file missing</string>
@@ -249,7 +248,10 @@
     <string name="select_account">Select account</string>
     <string name="preparing_environment">Preparing…</string>
     <string name="set_up_java">Set up Java</string>
-    <string name="check_driver">Check driver</string>
+    <string name="driver_incompatible">Driver incompatible</string>
+    <string name="driver_unavailable">Driver unavailable</string>
+    <string name="no_usable_driver">No usable driver</string>
+    <string name="manage_drivers">Manage drivers</string>
     <string name="launch">Launch</string>
     <string name="file_access_required">File access required to read the game directory</string>
     <string name="select_a_working_java_runtime">Select a working Java runtime</string>
@@ -420,7 +422,7 @@
     <string name="instance_folder">Instance folder</string>
     <string name="default_instance_path">Default: %1$s/versions</string>
     <string name="quick_start_and_troubleshooting">Quick start and troubleshooting</string>
-    <string name="quick_start_accounts">1. Install or import a game on Home. Tap its cover to manage it.</string>
+    <string name="quick_start_accounts">1. Install or import a game on Home. Tap its cover to open Versions, or hold for launch settings.</string>
     <string name="quick_start_environment">2. Built-in Java, Vulkan, and native libraries are synced and checked automatically. You can import additional components in Settings.</string>
     <string name="quick_start_touch">3. Adjust side padding in Global game settings if corners or camera cutouts obscure the game. Open Touch settings in game for sensitivity and gestures.</string>
     <string name="quick_start_logs">4. Find logs/latest.log and crash-reports/ in the instance folder. Back up worlds outside app storage before clearing data or uninstalling.</string>
@@ -890,9 +892,13 @@
     <string name="pack_phase_overrides">Extracting modpack overrides</string>
     <string name="welcome_game">Your first game</string>
     <string name="install_game">Install game</string>
-    <string name="switch_game">Switch game</string>
     <string name="component_bundled">Built-in</string>
     <string name="check_failed_status">Unavailable</string>
     <string name="check_pending">Pending check</string>
     <string name="syncing_bundled_resources">Preparing built-in resources</string>
+    <string name="more_actions">More</string>
+    <string name="tip_cover">Tap the cover for versions, hold for launch settings</string>
+    <string name="tip_swipe">Swipe the cover to switch games</string>
+    <string name="tip_download">Check download progress here</string>
+    <string name="reset_launcher_guide">Show launcher tips again</string>
 </resources>

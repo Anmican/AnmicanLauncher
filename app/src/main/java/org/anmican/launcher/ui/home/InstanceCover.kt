@@ -57,7 +57,7 @@ internal fun InstanceCover(
     version: GameInstance?,
     modifier: Modifier,
     onClick: () -> Unit,
-    onEdit: ((GameInstance) -> Boolean)?,
+    onLongClick: ((GameInstance) -> Unit)?,
     instanceSelectionReady: Boolean,
     choices: List<GameInstance> = emptyList(),
     pager: PagerState? = null,
@@ -92,7 +92,7 @@ internal fun InstanceCover(
         if (!instanceSelectionReady) return@Box
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(HomeLandscapeRadius))) {
             if (pager == null) {
-                CoverActions(version, null, onClick, onEdit, sharedCaption = true)
+                CoverActions(version, null, onClick, onLongClick, sharedCaption = true)
             } else {
                 HorizontalPager(
                     state = pager,
@@ -105,8 +105,10 @@ internal fun InstanceCover(
                         instance,
                         "${index + 1} / ${choices.size}",
                         onClick = { if (!pager.isScrollInProgress) onClick() },
-                        onEdit = onEdit?.let { edit ->
-                            { if (!pager.isScrollInProgress && pager.settledPage == index) edit(it) else false }
+                        onLongClick = onLongClick?.let { longPress ->
+                            { target ->
+                                if (!pager.isScrollInProgress && pager.settledPage == index) longPress(target)
+                            }
                         },
                         sharedCaption = index == pager.currentPage,
                     )
@@ -121,22 +123,21 @@ private fun CoverActions(
     version: GameInstance?,
     position: String?,
     onClick: () -> Unit,
-    onEdit: ((GameInstance) -> Boolean)?,
+    onLongClick: ((GameInstance) -> Unit)?,
     sharedCaption: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
-    val edit by rememberUpdatedState(onEdit)
-    val editLabel = stringResource(R.string.landscape_edit)
-    val openEditor = { version != null && edit?.invoke(version) == true }
-    val feedback = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val longPress by rememberUpdatedState(onLongClick)
+    val longPressLabel = stringResource(R.string.launch_settings)
     Box(
         Modifier.fillMaxSize().combinedClickable(
-            onClickLabel = stringResource(R.string.manage),
+            onClickLabel = stringResource(R.string.manage_versions),
             onClick = onClick,
-            onLongClickLabel = editLabel,
+            onLongClickLabel = longPressLabel,
             hapticFeedbackEnabled = false,
-            onLongClick = if (version != null && onEdit != null) ({
-                if (openEditor()) feedback()
+            onLongClick = if (version != null && onLongClick != null) ({
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                longPress?.invoke(version)
             }) else null,
         )
     ) {
@@ -170,12 +171,6 @@ private fun CoverCaption(
             title = version?.id ?: stringResource(R.string.select_game_version),
             modifier = Modifier.weight(1f),
             shared = shared,
-        )
-        if (version != null) Text(
-            stringResource(R.string.manage) + "  ›",
-            Modifier.padding(top = 8.dp),
-            color = Color.White,
-            style = MaterialTheme.typography.labelLarge,
         )
         if (position != null) Text(
             position, Modifier.padding(start = 10.dp, top = 8.dp),
