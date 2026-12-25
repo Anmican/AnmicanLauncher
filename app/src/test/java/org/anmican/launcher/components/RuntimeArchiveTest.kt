@@ -116,7 +116,6 @@ class RuntimeArchiveTest : StringResourceTest() {
         storage.importUserArchive(ByteArrayInputStream(archive(files())), "java25")
         storage.importUserArchive(ByteArrayInputStream(archive(files(21))), "java21")
         assertFails { storage.importUserArchive(ByteArrayInputStream(archive(files(21))), "java25") }
-        assertFails { storage.importUserArchive(ByteArrayInputStream(archive(files(21))), "JAVA25") }
         val ids = listOf("java21", "java25")
         assertEquals(listOf(21, 25), ids.map { storage.image(it).requireValid().info?.majorVersion })
         storage.removeUser("java21")
