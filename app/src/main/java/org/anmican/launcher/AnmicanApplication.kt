@@ -15,10 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.anmican.launcher.components.ComponentSettings
+import org.anmican.launcher.components.bundled.BundledManifest
 import org.anmican.launcher.components.jre.JreStorage
 import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.natives.runtimeNativePackages
+import org.anmican.launcher.components.probe.ProbeCache
 import org.anmican.launcher.download.AndroidDownloadNetworkMonitor
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.game.AndroidGameProcessProbe
@@ -57,9 +58,24 @@ class AnmicanApplication : Application() {
         InstanceManager(checkNotNull(getExternalFilesDir(null)).toPath())
     }
     internal val versionInstaller by lazy { VersionInstallService(this, tasks, instanceManager) }
-    internal val jreStorage by lazy { JreStorage(noBackupFilesDir.toPath().resolve("jre")) }
-    internal val nativeComponents by lazy { NativeComponentManager(runtimeNativePackages(), cacheDir.toPath(), backgroundScope) }
-    internal val componentSettings by lazy { ComponentSettings(noBackupFilesDir) }
+    internal val bundledManifest by lazy { BundledManifest.load(assets) }
+    internal val probeCache by lazy { ProbeCache(noBackupFilesDir.toPath().resolve("probe-cache.json")) }
+    internal val jreStorage by lazy {
+        JreStorage(
+            userRoot = filesDir.toPath().resolve("components/jre"),
+            bundledRoot = noBackupFilesDir.toPath().resolve("bundled/jre"),
+        )
+    }
+    internal val nativeComponents by lazy {
+        NativeComponentManager(
+            storage = runtimeNativePackages(),
+            cacheDir = cacheDir.toPath(),
+            scope = backgroundScope,
+            bundledRoot = noBackupFilesDir.toPath().resolve("bundled/natives"),
+            bundledAssets = bundledManifest.natives,
+            openBundledAsset = { assets.open(it) },
+        )
+    }
     internal val gameRun by lazy {
         LauncherRunController(
             AndroidGameProcessProbe(this),

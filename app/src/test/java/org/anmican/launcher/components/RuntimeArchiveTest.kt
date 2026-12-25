@@ -72,6 +72,7 @@ class RuntimeArchiveTest : StringResourceTest() {
             output.use { it.write(raw) }
         }.toByteArray()
     }
+    private fun jreStorage(userRoot: java.nio.file.Path) = JreStorage(userRoot, userRoot.resolve("_bundled"))
     @Test fun importsXzAndZstdFromNonSeekableStreamsWithoutCachingArchives() {
         val zst = archive(files(), zstd = true)
         val skippableHeader = byteArrayOf(0x50, 0x2a, 0x4d, 0x18, 0, 0, 0, 0)
@@ -82,7 +83,7 @@ class RuntimeArchiveTest : StringResourceTest() {
                 override fun available() = 0
                 override fun read(bytes: ByteArray, offset: Int, length: Int) = super.read(bytes, offset, minOf(length, 7))
             }
-            assertTrue(JreStorage(root).importArchive(stream, "java25").inspect().ok)
+            assertTrue(jreStorage(root).importUserArchive(stream, "java25").inspect().ok)
             assertEquals(25, testJreImage(home).readRelease()!!.majorVersion)
             assertEquals(setOf("java25"), Files.list(root).use { it.map { it.fileName.toString() }.toList().toSet() })
         }
@@ -104,83 +105,74 @@ class RuntimeArchiveTest : StringResourceTest() {
     @Test fun acceptsAWrapperDirectoryAndMaterializesSafeLinks() {
         val home = root().resolve("wrapped")
         val input = archive(files().mapKeys { "jdk/" + it.key }, link = "jdk/lib/copy.so" to "libjava.so")
-        JreStorage(home.parent).importArchive(ByteArrayInputStream(input), "wrapped")
+        jreStorage(home.parent).importUserArchive(ByteArrayInputStream(input), "wrapped")
         assertContentEquals(elf(), Files.readAllBytes(home.resolve("lib/copy.so")))
         assertFalse(Files.isSymbolicLink(home.resolve("lib/copy.so")))
         assertFalse(Files.exists(home.resolve("jdk")))
     }
     @Test fun multipleJresCoexistAndExistingNamesAreNotOverwritten() {
         val root = root()
-        val storage = JreStorage(root)
-        storage.importArchive(ByteArrayInputStream(archive(files())), "java25")
-        storage.importArchive(ByteArrayInputStream(archive(files(21))), "java21")
-        assertFails { storage.importArchive(ByteArrayInputStream(archive(files(21))), "java25") }
-        assertFails { storage.importArchive(ByteArrayInputStream(archive(files(21))), "JAVA25") }
+        val storage = jreStorage(root)
+        storage.importUserArchive(ByteArrayInputStream(archive(files())), "java25")
+        storage.importUserArchive(ByteArrayInputStream(archive(files(21))), "java21")
+        assertFails { storage.importUserArchive(ByteArrayInputStream(archive(files(21))), "java25") }
+        assertFails { storage.importUserArchive(ByteArrayInputStream(archive(files(21))), "JAVA25") }
         val ids = listOf("java21", "java25")
         assertEquals(listOf(21, 25), ids.map { storage.image(it).requireValid().info?.majorVersion })
-        storage.remove("java21")
+        storage.removeUser("java21")
         assertFalse(Files.exists(root.resolve("java21")))
         assertTrue(Files.isDirectory(root.resolve("java25")))
     }
     @Test fun corruptOrInterruptedImportLeavesOtherJresUntouchedAndNoPartialDirectory() {
         val root = root()
-        val storage = JreStorage(root)
-        storage.importArchive(ByteArrayInputStream(archive(files())), "existing")
+        val storage = jreStorage(root)
+        storage.importUserArchive(ByteArrayInputStream(archive(files())), "existing")
         val input = archive(files()).let { it.copyOf(it.size / 2) }
-        assertFails { storage.importArchive(ByteArrayInputStream(input), "broken") }
+        assertFails { storage.importUserArchive(ByteArrayInputStream(input), "broken") }
         val zst = archive(files(), zstd = true)
         val corruptChecksum = zst.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }
         for (bytes in listOf(zst.copyOf(zst.size - 1), corruptChecksum)) {
-            assertFailsWith<IOException> { storage.importArchive(ByteArrayInputStream(bytes), "broken") }
+            assertFailsWith<IOException> { storage.importUserArchive(ByteArrayInputStream(bytes), "broken") }
             assertFalse(Files.exists(root.resolve("broken")))
         }
         val broken = object : java.io.InputStream() { override fun read(): Int = throw IOException("document disappeared") }
-        assertFailsWith<IOException> { storage.importArchive(broken, "broken") }
+        assertFailsWith<IOException> { storage.importUserArchive(broken, "broken") }
         assertFalse(Files.exists(root.resolve("broken")))
         assertTrue(Files.isDirectory(root.resolve("existing")))
     }
     @Test fun rejectsTraversalDuplicatePathsAndEscapingLinks() {
         val root = root()
-        val storage = JreStorage(root)
+        val storage = jreStorage(root)
         for (name in listOf("../escaped", "/escaped", "C:/escaped", "lib/../../escaped", "lib\\escaped", "lib//escaped")) {
-            assertFails("Must reject archive path: $name") { storage.importArchive(ByteArrayInputStream(archive(files(), extra = name to byteArrayOf(1))), "bad") }
+            assertFails("Must reject archive path: $name") { storage.importUserArchive(ByteArrayInputStream(archive(files(), extra = name to byteArrayOf(1))), "bad") }
         }
-        assertFails { storage.importArchive(ByteArrayInputStream(archive(files(), extra = "lib/modules" to byteArrayOf(1))), "bad") }
-        assertFails { storage.importArchive(ByteArrayInputStream(archive(files(), link = "lib/escape" to "../../escaped")), "bad") }
+        assertFails { storage.importUserArchive(ByteArrayInputStream(archive(files(), extra = "lib/modules" to byteArrayOf(1))), "bad") }
+        assertFails { storage.importUserArchive(ByteArrayInputStream(archive(files(), link = "lib/escape" to "../../escaped")), "bad") }
         assertFalse(Files.exists(root.resolve("escaped")))
     }
     @Test fun rejectsMissingFilesAndWrongElfArchitecture() {
         val home = root().resolve("bad")
         for (bytes in listOf(archive(files().filterKeys { it != "lib/modules" }), archive(files(machine = 62)))) {
-            assertFails { JreStorage(home.parent).importArchive(ByteArrayInputStream(bytes), "bad") }
+            assertFails { jreStorage(home.parent).importUserArchive(ByteArrayInputStream(bytes), "bad") }
             assertFalse(Files.exists(home))
         }
     }
     @Test fun rejectsIncompleteJresAndInvalidIds() {
         val root = root(); Files.createDirectory(root.resolve(".java.staging-aborted"))
         Files.createDirectory(root.resolve("incomplete")); Files.write(root.resolve("occupied"), byteArrayOf(1))
-        val storage = JreStorage(root)
+        val storage = jreStorage(root)
         assertFalse(storage.image("incomplete").inspect().ok)
-        assertFails { storage.importArchive(ByteArrayInputStream(archive(files())), "occupied") }
+        assertFails { storage.importUserArchive(ByteArrayInputStream(archive(files())), "occupied") }
         for (name in listOf("", ".hidden", "../bad", "x/y", "x\\y", " name", "name ", "name.")) {
             assertFailsWith<IllegalArgumentException> { storage.image(name) }
         }
     }
-    @Test fun bundledArchiveDiscoverySupportsZstAndXzAndSkipsInvalidNames() {
-        val entries = JreStorage.bundledArchiveEntries(arrayOf(
-            "README.txt",
-            "jre25-android-arm64.tar.zst",
-            "legacy-jre.tar.xz",
-            ".hidden.tar.zst",
-            "bad?.tar.zst",
-        ))
-        assertEquals(
-            mapOf(
-                "jre25-android-arm64" to "jre/jre25-android-arm64.tar.zst",
-                "legacy-jre" to "jre/legacy-jre.tar.xz",
-            ),
-            entries,
-        )
+    @Test fun bundledPrefixResolvesInsideBundledRoot() {
+        val userRoot = root()
+        val bundledRoot = root()
+        val storage = JreStorage(userRoot, bundledRoot)
+        assertEquals(bundledRoot.resolve("jre25"), storage.image(JreStorage.bundledId("jre25")).home)
+        assertEquals(userRoot.resolve("custom"), storage.image("custom").home)
     }
 }
 

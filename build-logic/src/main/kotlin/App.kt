@@ -37,21 +37,25 @@ private fun Project.configureAppNatives() {
 
     extensions.configure<ApplicationAndroidComponentsExtension> {
         onVariants { variant ->
-            if (bundleJre) {
-                variant.sources.assets?.addGeneratedSourceDirectory(
-                    stageBundledJre(variant.name), StageBundledJreTask::outputDir,
-                )
-            }
-            if (bundleVulkan) {
-                variant.sources.assets?.addGeneratedSourceDirectory(
-                    stageBundledTurnip(variant.name), StageBundledTurnipTask::outputDir,
-                )
-            }
-            if (bundleNatives) {
-                variant.sources.assets?.addGeneratedSourceDirectory(
-                    stageBundledNatives(variant.name), StageBundledNativesTask::outputDir,
-                )
-            }
+            val jreTask = if (bundleJre) {
+                stageBundledJre(variant.name).also {
+                    variant.sources.assets?.addGeneratedSourceDirectory(it, StageBundledJreTask::outputDir)
+                }
+            } else null
+            val vulkanTask = if (bundleVulkan) {
+                stageBundledTurnip(variant.name).also {
+                    variant.sources.assets?.addGeneratedSourceDirectory(it, StageBundledTurnipTask::outputDir)
+                }
+            } else null
+            val nativesTask = if (bundleNatives) {
+                stageBundledNatives(variant.name).also {
+                    variant.sources.assets?.addGeneratedSourceDirectory(it, StageBundledNativesTask::outputDir)
+                }
+            } else null
+            variant.sources.assets?.addGeneratedSourceDirectory(
+                stageBundledManifest(variant.name, jreTask, nativesTask, vulkanTask),
+                StageBundledManifestTask::outputDir,
+            )
             variant.sources.assets?.addStaticSourceDirectory(sdlDirectory.get().dir("assets").asFile.absolutePath)
             variant.sources.jniLibs?.addStaticSourceDirectory(sdlDirectory.get().dir("jniLibs").asFile.absolutePath)
 

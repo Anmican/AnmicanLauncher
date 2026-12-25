@@ -9,14 +9,15 @@ package org.anmican.launcher.components.jre
 import android.content.Context
 import java.nio.file.Files
 import kotlinx.parcelize.Parcelize
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
-import org.anmican.launcher.components.common.ProbeRecord
-import org.anmican.launcher.components.common.probe.ProbeRequest
+import org.anmican.launcher.components.IMPORTING_MARKER
+import org.anmican.launcher.components.probe.ProbeRequest
 import org.anmican.launcher.game.utils.NativeLibraries
 import org.anmican.launcher.jre.JvmProbe
 import org.anmican.launcher.jre.JvmProbeResult
@@ -27,8 +28,9 @@ internal object JreComponentProbe {
     fun run(context: Context, id: String): JvmProbeResult {
         val storage = (context.applicationContext as AnmicanApplication).jreStorage
         val jre = storage.image(id)
-        if (Files.exists(jre.home.resolve(".importing")))
+        if (Files.exists(jre.home.resolve(IMPORTING_MARKER))) {
             throw InvalidState(R.string.jre_import_incomplete)
+        }
         val apkLibraryDir =
             NativeLibraries.directPath(context, "libc++_shared.so").substringBeforeLast('/')
         val namespace = LinkerNamespace.create(
@@ -42,10 +44,10 @@ internal object JreComponentProbe {
     }
 }
 
-internal fun JvmProbeResult.toPayload() = buildJsonObject { put("javaVersion", javaVersion) }
+internal fun JvmProbeResult.toPayload(): JsonObject = buildJsonObject { put("javaVersion", javaVersion) }
 
-internal val ProbeRecord.probedJavaVersion: String?
-    get() = (payload["javaVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+internal val JsonObject.probedJavaVersion: String?
+    get() = (this["javaVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 @Parcelize
 internal data class JreProbeRequest(val id: String) : ProbeRequest {

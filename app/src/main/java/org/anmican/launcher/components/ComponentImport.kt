@@ -74,15 +74,15 @@ internal class ComponentImport(private val app: Application) {
 
             ComponentImportKind.JRE -> {
                 val jre = JreComponentManager.get(app)
-                val state = jre.state.first { !it.initializing }
-                check(state.idle) { state.initializationProblem ?: app.getString(R.string.jre_busy) }
+                val state = jre.state.first { it.loaded && !it.syncing }
+                check(state.idle) { state.error ?: app.getString(R.string.jre_busy) }
                 awaitImport(jre.importArchive(uri, jreName), R.string.jre_busy)
             }
 
             ComponentImportKind.VULKAN -> {
                 val drivers = VulkanComponentManager.get(app)
-                val state = drivers.state.first { !it.initializing }
-                check(state.idle) { state.initializationProblem ?: app.getString(R.string.vulkan_busy) }
+                val state = drivers.state.first { it.loaded && !it.syncing }
+                check(state.idle) { state.error ?: app.getString(R.string.vulkan_busy) }
                 awaitImport(drivers.importDriver(uri, approveDriver), R.string.vulkan_busy)
             }
 

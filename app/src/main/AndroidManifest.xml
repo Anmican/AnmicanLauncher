@@ -65,7 +65,7 @@
             android:launchMode="singleTask"
             android:theme="@style/Theme.AnmicanLauncher.Game" />
 
-        <service android:name=".components.common.probe.ComponentProbeService"
+        <service android:name=".components.probe.ComponentProbeService"
             android:exported="false" android:process=":componentProbe" />
 
         <activity

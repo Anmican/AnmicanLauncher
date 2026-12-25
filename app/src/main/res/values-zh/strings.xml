@@ -57,7 +57,6 @@
     <string name="signing_certificate_missing">无法确定 Anmican Launcher 的签名证书</string>
     <string name="cannot_refresh_version_manifest">无法刷新版本清单</string>
     <string name="cannot_read_component">无法读取组件</string>
-    <string name="pending_component_operation">组件有未完成的操作</string>
     <string name="component_initialization_failed">组件初始化失败</string>
     <string name="operation_failed">操作失败</string>
     <string name="operation_failed_with_reason">操作失败：%1$s</string>
@@ -89,12 +88,10 @@
     <string name="cannot_read_jre_package">无法读取 JRE 包</string>
     <string name="importing">正在导入</string>
     <string name="component_name_hint">请输入不超过 160 字的名称</string>
-    <string name="import_check_required">导入完成，检测通过后才能选择使用。</string>
     <string name="jre_files_missing_or_import_incomplete">JRE 文件缺失或导入未完成</string>
     <string name="jre_import_incomplete">JRE 导入未完成</string>
     <string name="jvm_started_java">JVM 启动成功，Java %1$s</string>
     <string name="invalid_jre_name">无效的 JRE 名称</string>
-    <string name="bundled_jre_not_found">未找到此内置 JRE</string>
     <string name="imported_layout">已导入布局「%1$s」</string>
     <string name="renamed_to">已重命名为「%1$s」</string>
     <string name="layout_deleted">已删除布局</string>
@@ -151,8 +148,6 @@
     <string name="invalid_arm64_shared_library">%1$s 不是 ARM64 ELF 动态库</string>
     <string name="library_exceeds_size_limit">原生库文件超过允许大小</string>
     <string name="bundled_vulkan_driver_missing_from_apk">APK 中缺少随包 Vulkan 驱动</string>
-    <string name="bundled_driver_checksum_missing">APK 中缺少随包 Vulkan 驱动校验值</string>
-    <string name="bundled_vulkan_driver_checksum_mismatch">随包 Vulkan 驱动与校验值不一致</string>
     <string name="bundled_vulkan_driver_must_be_uncompressed">APK 中的随包 Vulkan 驱动必须未压缩</string>
     <string name="cannot_clean_up_pending_vulkan_operation">未完成的 Vulkan 操作暂时无法清理，请退出游戏后重启启动器：%1$s\n%2$s</string>
     <string name="system_vulkan">系统 Vulkan</string>
@@ -302,9 +297,7 @@
     <string name="import_in_progress">导入中</string>
     <string name="check_in_progress">检测中</string>
     <string name="deletion_in_progress">删除中</string>
-    <string name="unchecked">未检测</string>
     <string name="check_failed">检测失败</string>
-    <string name="recheck_needed">需要重新检测</string>
     <string name="files_missing">文件缺失</string>
     <string name="check">检测</string>
     <string name="details">详情</string>
@@ -312,7 +305,6 @@
     <string name="check_required">需要检测</string>
     <string name="check_component">检测组件</string>
     <string name="select_after_check">该项目尚未通过有效检测，不能选择。检测通过后将完成本次选择。\n\n检测会实际加载并运行组件，请确认外部文件来源可信。</string>
-    <string name="check_warning">检测会实际加载并运行组件，请确认外部文件来源可信。检测期间该项目不可用于新的启动，失败后需重新检测通过才能使用。</string>
     <string name="run_check">开始检测</string>
     <string name="edit_name">修改名称</string>
     <string name="delete_component">删除组件？</string>
@@ -388,10 +380,9 @@
     <string name="physical_memory">物理内存 %1$s MiB%2$s</string>
     <string name="heap_over_budget">游戏最大堆超出当前可用预算 %1$s MiB。</string>
     <string name="import_jre">导入 JRE</string>
-    <string name="jre_import_hint">支持 Android arm64 的 tar.xz / tar.zst 包；导入后需单独检测。</string>
+    <string name="jre_import_hint">支持 Android arm64 的 tar.xz 和 tar.zst 包，请确认来源可信。导入后会自动运行检测。</string>
     <string name="name">名称</string>
     <string name="import_label">导入</string>
-    <string name="import_bundled_jre">导入内置 JRE：%1$s</string>
     <string name="confirm_library_removal">移除 %1$s？</string>
     <string name="remove_the_entire_group">移除整组 %1$s %2$s？</string>
     <string name="native_library_operation_failed">原生库组件操作失败</string>
@@ -427,8 +418,8 @@
     <string name="instance_folder">实例目录</string>
     <string name="default_instance_path">默认位置：%1$s/versions</string>
     <string name="quick_start_and_troubleshooting">快速上手与排查</string>
-    <string name="quick_start_accounts">1. 版本与账号：在「版本库」安装游戏（支持原版、Fabric 与 NeoForge，MC 26.3 Snapshot 4+），在首页添加离线或微软账号。</string>
-    <string name="quick_start_environment">2. 环境检测：首次使用需在「Java 运行时」与「Vulkan 驱动」中检测并选中可用项；若系统驱动异常，可使用带 Turnip 的安装包或导入外部驱动。</string>
+    <string name="quick_start_accounts">1. 在首页安装或导入游戏，点击封面管理游戏。</string>
+    <string name="quick_start_environment">2. 内置的 Java、Vulkan 和原生库会自动同步并检测。如需其他版本，可在设置中自行导入。</string>
     <string name="quick_start_touch">3. 画面与触控：如画面被挖孔/圆角遮挡，可在「全局游戏设置 → 游戏画面」微调留白；进游戏后点触控设置按钮可调灵敏度与查看手势说明。</string>
     <string name="quick_start_logs">4. 在实例目录的 logs/latest.log 与 crash-reports/ 查看日志。清除应用数据或卸载前，请将存档备份到应用目录之外。</string>
     <string name="tutorial_reset">已重置：下次启动游戏时将重新显示触控引导</string>
@@ -454,7 +445,7 @@
     <string name="import_component_title">导入%1$s</string>
     <string name="choose_import_type">选择导入类型</string>
     <string name="jre_name">JRE 名称</string>
-    <string name="driver_import_hint">识别为 ARM64 动态库，导入后可检测 Vulkan 兼容性。</string>
+    <string name="driver_import_hint">识别为 ARM64 动态库，请确认来源可信。导入后会自动检测 Vulkan 兼容性。</string>
     <string name="native_library_warning">原生库会在游戏进程中运行，请确认文件来源。</string>
     <string name="ok">确定</string>
     <string name="clear_finished">清除已结束</string>
@@ -551,7 +542,7 @@
     <string name="refresh_local_versions">刷新本地版本</string>
     <string name="version_count">%1$s 个版本</string>
     <string name="no_game_versions_yet">还没有游戏版本</string>
-    <string name="first_install_hint">安装第一个 Minecraft 版本，然后返回首页启动游戏。</string>
+    <string name="first_install_hint">安装 Minecraft 或整合包，也可以从本地文件导入。</string>
     <string name="version_isolation_hint">支持原版、Fabric 和 NeoForge，每个版本独立保存存档与模组。</string>
     <string name="selected_version">当前启动</string>
     <string name="manage_version">管理 %1$s</string>
@@ -685,7 +676,6 @@
     <string name="probe_exited">检测进程意外退出</string>
     <string name="probe_failure">组件检测失败</string>
     <string name="component_missing">组件文件缺失</string>
-    <string name="invalid_probe">检测结果无效</string>
     <string name="unrecognized_version">无法识别 Minecraft 版本</string>
     <string name="caps_collected">已采集能力</string>
     <string name="graphics_compute_queue">同时支持图形与计算的队列族</string>
@@ -754,7 +744,6 @@
     <string name="instance_auto_select_with_match">自动选择（推荐）· %1$s</string>
     <string name="change_instance_settings">版本设置</string>
     <string name="native_components">%1$d 个组件</string>
-    <string name="import_bundled_native">导入内置包 %1$s</string>
     <string name="native_compatible">兼容 %1$s</string>
     <string name="download_jna">下载 JNA</string>
     <string name="jna_installed">已安装</string>
@@ -895,4 +884,11 @@
     <string name="pack_phase_archive">读取整合包压缩包</string>
     <string name="pack_phase_files">下载整合包文件</string>
     <string name="pack_phase_overrides">解压整合包覆写文件</string>
+    <string name="welcome_game">开始你的第一次冒险</string>
+    <string name="install_game">安装游戏</string>
+    <string name="switch_game">切换版本</string>
+    <string name="component_bundled">内置</string>
+    <string name="check_failed_status">不可用</string>
+    <string name="check_pending">等待检测</string>
+    <string name="syncing_bundled_resources">正在准备内置资源</string>
 </resources>

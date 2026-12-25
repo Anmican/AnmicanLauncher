@@ -6,8 +6,7 @@
 
 package org.anmican.launcher.ui.home
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
@@ -133,28 +129,21 @@ private fun CoverActions(
     val editLabel = stringResource(R.string.landscape_edit)
     val openEditor = { version != null && edit?.invoke(version) == true }
     val feedback = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
-    Box(Modifier.fillMaxSize()) {
-        if (version != null && onEdit != null) {
-            Box(
-                Modifier.matchParentSize()
-                    .semantics {
-                        onLongClick(label = editLabel) {
-                            openEditor().also { if (it) feedback() }
-                        }
-                    }
-                    .pointerInput(version.directory, haptics) {
-                        detectTapGestures(onLongPress = { if (openEditor()) feedback() })
-                    },
-            )
-        }
+    Box(
+        Modifier.fillMaxSize().combinedClickable(
+            onClickLabel = stringResource(R.string.manage),
+            onClick = onClick,
+            onLongClickLabel = editLabel,
+            hapticFeedbackEnabled = false,
+            onLongClick = if (version != null && onEdit != null) ({
+                if (openEditor()) feedback()
+            }) else null,
+        )
+    ) {
         Box(
             Modifier.align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .landscapeCaptionOverlay(enabled = sharedCaption)
-                .clickable(
-                    onClickLabel = stringResource(R.string.select_version),
-                    onClick = onClick,
-                ),
+                .landscapeCaptionOverlay(enabled = sharedCaption),
         ) {
             CoverCaption(
                 version = version,
@@ -182,11 +171,23 @@ private fun CoverCaption(
             modifier = Modifier.weight(1f),
             shared = shared,
         )
+        if (version != null) Text(
+            stringResource(R.string.manage) + "  ›",
+            Modifier.padding(top = 8.dp),
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+        )
         if (position != null) Text(
             position, Modifier.padding(start = 10.dp, top = 8.dp),
             color = Color.White, style = MaterialTheme.typography.labelMedium,
         )
     }
+}
+
+@Composable
+internal fun GameInstance.subtitle(): String {
+    val loader = this.loader?.label ?: stringResource(R.string.vanilla)
+    return stringResource(R.string.minecraft_version, minecraftVersion?.id ?: stringResource(R.string.unknown), loader)
 }
 
 @Composable

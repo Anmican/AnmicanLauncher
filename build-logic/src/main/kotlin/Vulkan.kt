@@ -155,7 +155,6 @@ abstract class StageBundledTurnipTask : PrepareDirectoryTask() {
     override fun produce(destination: File) {
         val driver = driverFile.get().asFile
         driver.copyTo(destination.resolve(VulkanLayout.TURNIP_DRIVER))
-        destination.resolve("${VulkanLayout.TURNIP_DRIVER}.sha256").writeText(sha256Of(driver))
     }
 }
 

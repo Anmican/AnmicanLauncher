@@ -6,50 +6,39 @@
 
 package org.anmican.launcher.components.vulkan
 
-import kotlinx.serialization.Serializable
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.ComponentDetails
-import org.anmican.launcher.components.common.ComponentRecord
-import org.anmican.launcher.components.common.ProbeRecord
-import org.anmican.launcher.components.common.operation.ComponentState
-import org.anmican.launcher.components.common.storage.ComponentCatalog
+import org.anmican.launcher.components.ComponentReadiness
+import org.anmican.launcher.components.probe.ProbeState
 import org.anmican.launcher.version.metadata.MinecraftVersion
 
-@Serializable
-data class VulkanDetails(
-    val source: VulkanSource,
-) : ComponentDetails {
-    override val removable get() = source == VulkanSource.IMPORTED
-    override fun isProbeCurrent(probe: ProbeRecord) = probe.vulkanCapabilities?.collected == true
-}
-
-typealias VulkanRecord = ComponentRecord<VulkanDetails>
-typealias VulkanSettingsData = ComponentCatalog<VulkanDetails>
-
-internal typealias VulkanState = ComponentState<VulkanDetails>
-
 internal sealed interface VulkanResolution {
-    data class Matched(val record: VulkanRecord, val automatic: Boolean) : VulkanResolution
+    data class Matched(val item: VulkanItem, val automatic: Boolean) : VulkanResolution
     data class Failed(val summary: String, val detail: String? = null) : VulkanResolution
 }
 
-internal fun VulkanSettingsData.resolveForLaunch(
-    environment: String,
+internal fun VulkanState.resolveForLaunch(
+    version: MinecraftVersion? = null,
+    preferredId: String? = null,
+): VulkanResolution = items.resolveForLaunch(version, preferredId)
+
+internal fun List<VulkanItem>.resolveForLaunch(
     version: MinecraftVersion? = null,
     preferredId: String? = null,
 ): VulkanResolution {
     if (preferredId != null) {
-        val record = records.firstOrNull { it.id == preferredId }
+        val item = firstOrNull { it.id == preferredId }
             ?: return VulkanResolution.Failed(appString(R.string.pinned_vulkan_missing))
-        if (!record.canUse(environment)) {
+        if (!item.usable) {
             return VulkanResolution.Failed(
                 summary = appString(R.string.check_driver),
-                detail = appString(R.string.failed_driver_check, record.name),
+                detail = (item.probeState as? ProbeState.Failed)?.reason
+                    ?: (item.probeState as? ProbeState.Missing)?.reason
+                    ?: appString(R.string.failed_driver_check, item.name),
             )
         }
         if (version != null) {
-            val caps = record.probe?.vulkanCapabilities
+            val caps = item.capabilities
                 ?: return VulkanResolution.Failed(
                     summary = appString(R.string.check_driver),
                     detail = appString(R.string.driver_check_required),
@@ -63,10 +52,10 @@ internal fun VulkanSettingsData.resolveForLaunch(
                     )
                 }
         }
-        return VulkanResolution.Matched(record, automatic = false)
+        return VulkanResolution.Matched(item, automatic = false)
     }
 
-    val usable = records.filter { it.canUse(environment) }
+    val usable = filter { it.usable }
     if (usable.isEmpty()) {
         return VulkanResolution.Failed(
             summary = appString(R.string.check_driver),
@@ -74,10 +63,10 @@ internal fun VulkanSettingsData.resolveForLaunch(
         )
     }
     if (version != null) {
-        val candidates = usable.mapNotNull { record ->
-            record.probe?.vulkanCapabilities
+        val candidates = usable.mapNotNull { item ->
+            item.capabilities
                 ?.let { MinecraftVulkanRequirements.highestCompatibleApiVersion(version, it) }
-                ?.let { apiVersion -> record to apiVersion }
+                ?.let { apiVersion -> item to apiVersion }
         }
         if (candidates.isEmpty()) {
             return VulkanResolution.Failed(
@@ -88,7 +77,7 @@ internal fun VulkanSettingsData.resolveForLaunch(
         val best = candidates.maxWith(
             compareBy(
                 { it.second },
-                { it.first.details.source.autoPriority },
+                { it.first.source.autoPriority },
                 { it.first.name },
             )
         )
@@ -98,20 +87,37 @@ internal fun VulkanSettingsData.resolveForLaunch(
     val best = usable.maxWith(
         compareBy(
             { it.maxDeviceApiVersion() },
-            { it.details.source.autoPriority },
+            { it.source.autoPriority },
             { it.name },
         )
     )
     return VulkanResolution.Matched(best, automatic = true)
 }
 
-internal fun VulkanSettingsData.requireForLaunch(
-    environment: String,
+internal fun VulkanState.requireForLaunch(
     version: MinecraftVersion? = null,
     preferredId: String? = null,
-): VulkanRecord = when (val resolved = resolveForLaunch(environment, version, preferredId)) {
-    is VulkanResolution.Matched -> resolved.record
+): VulkanItem = when (val resolved = resolveForLaunch(version, preferredId)) {
+    is VulkanResolution.Matched -> resolved.item
     is VulkanResolution.Failed -> error(listOfNotNull(resolved.summary, resolved.detail).joinToString(": "))
+}
+
+internal fun VulkanState.launchReadiness(
+    version: MinecraftVersion?,
+    preferredId: String? = null,
+): ComponentReadiness = when {
+    syncing -> ComponentReadiness.Busy(appString(R.string.blocker_vulkan_initializing), progress)
+    !loaded -> ComponentReadiness.Unavailable(appString(R.string.blocker_vulkan_init_failed), error, isError = true)
+    operating -> ComponentReadiness.Busy(appString(R.string.blocker_vulkan_operating), progress)
+    probingId != null || items.any { it.probeState is ProbeState.Pending } ->
+        ComponentReadiness.Busy(appString(R.string.blocker_vulkan_probing), progress)
+    else -> when (val resolved = resolveForLaunch(version, preferredId)) {
+        is VulkanResolution.Matched -> ComponentReadiness.Ready(
+            if (resolved.automatic) appString(R.string.auto_selected_component, resolved.item.name)
+            else resolved.item.name
+        )
+        is VulkanResolution.Failed -> ComponentReadiness.Unavailable(resolved.summary, resolved.detail)
+    }
 }
 
 private val VulkanSource.autoPriority: Int
@@ -121,8 +127,8 @@ private val VulkanSource.autoPriority: Int
         VulkanSource.SYSTEM -> 0
     }
 
-private fun VulkanRecord.maxDeviceApiVersion(): Int =
-    probe?.vulkanCapabilities?.devices
+private fun VulkanItem.maxDeviceApiVersion(): Int =
+    capabilities?.devices
         ?.filter { !it.hasError && it.apiVersion ushr 29 == 0 }
         ?.maxOfOrNull { it.apiVersion }
         ?: -1

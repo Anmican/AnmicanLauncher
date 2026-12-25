@@ -4,7 +4,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-package org.anmican.launcher.components.common.probe
+package org.anmican.launcher.components.probe
 
 import android.content.ComponentName
 import android.content.Context
@@ -54,8 +54,10 @@ internal object ComponentProbeClient {
             }
             val reply = Messenger(Handler(Looper.getMainLooper()) { msg ->
                 if (msg.what == ComponentProbeService.RESULT) {
+                    val errorText = msg.data.getString(ComponentProbeService.ERROR)
                     val response = msg.data.getString(ComponentProbeService.REPLY)
                     try {
+                        if (errorText != null) throw IllegalStateException(errorText)
                         checkNotNull(response) { context.getString(R.string.probe_failure) }
                         result.complete(Json.decodeFromString<JsonObject>(response))
                     } catch (error: Exception) {
@@ -74,10 +76,7 @@ internal object ComponentProbeClient {
                             what = ComponentProbeService.RUN
                             replyTo = reply
                             data = Bundle().apply {
-                                putParcelable(
-                                    ComponentProbeService.REQUEST,
-                                    request
-                                )
+                                putParcelable(ComponentProbeService.REQUEST, request)
                             }
                         })
                     } catch (error: Exception) {
@@ -100,16 +99,17 @@ internal object ComponentProbeClient {
             val bound = context.bindService(
                 Intent(context, ComponentProbeService::class.java),
                 connection,
-                Context.BIND_AUTO_CREATE
+                Context.BIND_AUTO_CREATE,
             )
             check(bound) { context.getString(R.string.cannot_start_check_process) }
             try {
-                withTimeoutOrNull(90_000.milliseconds) { result.await() } ?: error(context.getString(R.string.check_timed_out_90_seconds))
+                withTimeoutOrNull(90_000.milliseconds) { result.await() }
+                    ?: error(context.getString(R.string.check_timed_out_90_seconds))
             } finally {
                 withContext(NonCancellable) {
-                    runCatching {
-                        remote?.send(
-                            Message.obtain().apply { what = ComponentProbeService.STOP })
+                    try {
+                        remote?.send(Message.obtain().apply { what = ComponentProbeService.STOP })
+                    } catch (_: Exception) {
                     }
                     context.unbindService(connection)
                     // Do not start another probe until the previous native process has exited.
@@ -117,7 +117,10 @@ internal object ComponentProbeClient {
                         unavailable = true
                         error(context.getString(R.string.check_still_running))
                     }
-                    runCatching { binder?.unlinkToDeath(death, 0) }
+                    try {
+                        binder?.unlinkToDeath(death, 0)
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }

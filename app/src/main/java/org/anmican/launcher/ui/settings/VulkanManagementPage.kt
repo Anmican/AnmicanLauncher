@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.anmican.launcher.R
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
-import org.anmican.launcher.components.vulkan.vulkanCapabilities
+import org.anmican.launcher.components.vulkan.VulkanSource
 import org.anmican.launcher.ui.LauncherViewModel
 
 @Composable
@@ -35,24 +35,24 @@ internal fun VulkanManagementPage(vm: LauncherViewModel) {
     val manager = VulkanComponentManager.get(context.applicationContext as Application)
     val state by manager.state.collectAsState()
     ComponentManagementLayout(
-        busy = state.busy && state.probeId == null,
+        busy = state.busy && state.probingId == null,
         progress = state.progress,
-        message = state.initializationProblem
-            ?: state.operationMessage.takeIf { state.probeId == null },
+        message = state.error ?: state.operationMessage.takeIf { state.probingId == null },
     ) {
-        items(state.records, key = { it.id }) { record ->
-            val caps = remember(record.probe) { record.probe?.vulkanCapabilities }
+        items(state.items, key = { it.id }) { item ->
+            val caps = remember(item.probeState) { item.capabilities }
             ComponentRecordItem(
-                record = record,
-                probing = state.operating && state.probeId == record.id,
-                probeError = state.operationMessage.takeIf { state.probeId == record.id },
-                environment = state.environment,
+                name = item.name,
+                removable = item.removable,
+                builtIn = item.source != VulkanSource.IMPORTED,
+                probing = state.probingId == item.id,
+                probeState = item.probeState,
                 passedLabel = stringResource(R.string.caps_collected),
                 probeReport = caps?.let { { it.report(context) } },
                 enabled = !state.busy,
-                onTest = { vm.testVulkan(record.id) },
-                onRename = { vm.renameVulkan(record.id, it) },
-                onRemove = { vm.removeVulkan(record.id) },
+                onTest = { vm.testVulkan(item.id) },
+                onRename = { vm.renameVulkan(item.id, it) },
+                onRemove = { vm.removeVulkan(item.id) },
             )
         }
     }

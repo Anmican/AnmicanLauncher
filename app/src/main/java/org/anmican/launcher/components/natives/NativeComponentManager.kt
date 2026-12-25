@@ -7,6 +7,7 @@
 package org.anmican.launcher.components.natives
 
 import android.app.Application
+import android.os.Build
 import java.io.InputStream
 import java.nio.file.Path
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,9 @@ import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.operation.ComponentReadiness
+import org.anmican.launcher.components.ComponentReadiness
+import org.anmican.launcher.components.bundled.BundledNativeAsset
+import org.anmican.launcher.components.bundled.BundledSync
 import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.metadata.NativeRequirements
 
@@ -54,6 +57,10 @@ internal class NativeComponentManager(
     private val storage: RuntimeNativePackages,
     private val cacheDir: Path,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val bundledRoot: Path? = null,
+    private val bundledAssets: List<BundledNativeAsset> = emptyList(),
+    private val openBundledAsset: (String) -> InputStream = { error(it) },
+    private val deviceApi: Int = Build.VERSION.SDK_INT,
 ) {
     sealed interface Event {
         data class Notice(val text: String) : Event
@@ -65,7 +72,35 @@ internal class NativeComponentManager(
     private val notifications = Channel<Event>(Channel.UNLIMITED)
     val events = notifications.receiveAsFlow()
     private val mutex = Mutex()
-    private val initialization = scope.launch { refresh() }
+    private val initialization = scope.launch { initialize() }
+
+    private fun initialize() {
+        mutable.value = try {
+            if (bundledRoot != null) {
+                val expected = bundledAssets.associate { it.id to it.sha256 }
+                BundledSync.syncEntries(
+                    stagingRoot = bundledRoot,
+                    expected = expected,
+                    isHealthy = { id -> storage.isBundledHealthy(bundledRoot.resolve(id)) },
+                    unpack = { id, target ->
+                        val asset = bundledAssets.first { it.id == id }
+                        mutable.value = mutable.value.copy(progress = appString(R.string.syncing_bundled_resources))
+                        openBundledAsset(asset.asset).use { input ->
+                            RuntimeNativePackages(target, deviceApi).importArchive(input)
+                        }
+                    },
+                )
+            }
+            NativeComponentState(storage.installed(), initializing = false)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            mutable.value.copy(
+                initializing = false,
+                progress = null,
+                initializationProblem = error.message ?: appString(R.string.component_initialization_failed),
+            )
+        }
+    }
 
     private fun refresh() {
         mutable.value = try {
@@ -73,7 +108,8 @@ internal class NativeComponentManager(
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             mutable.value.copy(
-                initializing = false, progress = null,
+                initializing = false,
+                progress = null,
                 initializationProblem = error.message ?: appString(R.string.component_initialization_failed),
             )
         }
@@ -114,9 +150,6 @@ internal class NativeComponentManager(
         val result = importArchive(open)
         if (result.replacements.isNotEmpty()) notifications.send(Event.Replacements(result.replacements))
     }
-
-    val bundledNames get() = storage.bundledNames
-    fun importBundled(name: String) = importFromSettings { storage.openBundled(name) }
 
     fun removeFromSettings(ids: List<String>) = runOperation { remove(ids) }
 

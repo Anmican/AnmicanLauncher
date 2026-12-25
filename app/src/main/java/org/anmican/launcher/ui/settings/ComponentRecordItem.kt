@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,19 +42,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
-import org.anmican.launcher.components.common.CheckState
-import org.anmican.launcher.components.common.ComponentOperation
-import org.anmican.launcher.components.common.ComponentRecord
+import org.anmican.launcher.components.probe.ProbeState
+import org.anmican.launcher.ui.SceneAlertDialog
 
-private enum class RecordDialog { Test, Rename, Delete, Detail }
+private enum class RecordDialog { Rename, Delete, Detail }
 
 @Composable
 internal fun ComponentRecordItem(
-    record: ComponentRecord<*>,
-    environment: String,
-    enabled: Boolean,
+    name: String,
+    removable: Boolean,
+    builtIn: Boolean,
     probing: Boolean,
-    probeError: String?,
+    probeState: ProbeState,
+    enabled: Boolean,
     versionLabel: String? = null,
     passedLabel: String = stringResource(R.string.check_passed),
     probeReport: (() -> String)? = null,
@@ -66,19 +65,17 @@ internal fun ComponentRecordItem(
     var dialog by rememberSaveable { mutableStateOf<RecordDialog?>(null) }
     var renameText by rememberSaveable { mutableStateOf("") }
     val dismiss = { dialog = null }
-    val check = record.effectiveState(environment)
-    val status = if (probing) stringResource(R.string.checking_progress) else when (record.operation) {
-        ComponentOperation.IMPORTING -> stringResource(R.string.import_in_progress)
-        ComponentOperation.CHECKING -> stringResource(R.string.check_in_progress)
-        ComponentOperation.DELETING -> stringResource(R.string.deletion_in_progress)
-        null -> when (check) {
-            CheckState.UNTESTED -> stringResource(R.string.unchecked)
-            CheckState.PASSED -> passedLabel
-            CheckState.STALE -> stringResource(R.string.recheck_needed)
-            CheckState.MISSING -> stringResource(R.string.files_missing)
-        }
+    val status = if (probing) stringResource(R.string.checking_progress) else when (probeState) {
+        ProbeState.Pending -> stringResource(R.string.check_pending)
+        is ProbeState.Ready -> passedLabel
+        is ProbeState.Failed -> stringResource(R.string.check_failed_status)
+        is ProbeState.Missing -> stringResource(R.string.files_missing)
     }
-    val reason = if (probing) null else probeError ?: record.fileProblem
+    val reason = if (probing) null else when (probeState) {
+        is ProbeState.Failed -> probeState.reason
+        is ProbeState.Missing -> probeState.reason
+        else -> null
+    }
     Surface(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -97,34 +94,50 @@ internal fun ComponentRecordItem(
                     .widthIn(min = 200.dp)
                     .padding(vertical = 4.dp),
             ) {
-                Text(record.name, style = MaterialTheme.typography.titleMedium)
+                Text(name, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (reason == null) MaterialTheme.colorScheme.surfaceContainerHigh
-                    else MaterialTheme.colorScheme.errorContainer,
-                ) {
-                    Text(
-                        listOfNotNull(status, versionLabel).joinToString(" · "),
-                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (builtIn) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                stringResource(R.string.component_bundled),
+                                Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = if (reason == null) MaterialTheme.colorScheme.surfaceContainerHigh
+                        else MaterialTheme.colorScheme.errorContainer,
+                    ) {
+                        Text(
+                            listOfNotNull(status, versionLabel).joinToString(" · "),
+                            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
                 if (reason != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         reason,
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (record.removable) {
+                if (removable) {
                     IconButton(
                         onClick = {
-                            renameText = record.name
+                            renameText = name
                             dialog = RecordDialog.Rename
                         },
                         enabled = enabled,
@@ -142,7 +155,7 @@ internal fun ComponentRecordItem(
                         )
                     }
                 }
-                IconButton(onClick = { dialog = RecordDialog.Test }, enabled = enabled) {
+                IconButton(onClick = onTest, enabled = enabled && probeState !is ProbeState.Missing) {
                     Icon(painterResource(R.drawable.ic_probe), contentDescription = stringResource(R.string.check))
                 }
                 IconButton(onClick = { dialog = RecordDialog.Detail }) {
@@ -151,54 +164,53 @@ internal fun ComponentRecordItem(
             }
         }
     }
-    if (dialog == RecordDialog.Test) {
-        SceneAlertDialog(
-            onDismissRequest = dismiss,
-            title = { Text(stringResource(R.string.check_component)) },
-            text = { Text(record.name + "\n\n" + stringResource(R.string.check_warning)) },
-            confirmButton = {
-                TextButton(enabled = enabled, onClick = {
-                    onTest()
-                    dismiss()
-                }) { Text(stringResource(R.string.run_check)) }
-            },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
     if (dialog == RecordDialog.Rename) {
         SceneAlertDialog(
-            onDismissRequest = dismiss, title = { Text(stringResource(R.string.edit_name)) },
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(R.string.edit_name)) },
             text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true) },
             confirmButton = {
                 TextButton(
                     enabled = renameText.isNotBlank() && renameText.length <= 160 && enabled,
-                    onClick = { onRename(renameText); dismiss() }) { Text(stringResource(R.string.save)) }
+                    onClick = {
+                        onRename(renameText)
+                        dismiss()
+                    },
+                ) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (dialog == RecordDialog.Delete) {
         SceneAlertDialog(
-            onDismissRequest = dismiss, title = { Text(stringResource(R.string.delete_component)) },
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(R.string.delete_component)) },
             text = { Text(stringResource(R.string.delete_component_warning)) },
             confirmButton = {
                 TextButton(
                     enabled = enabled,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    onClick = { onRemove(); dismiss() }) { Text(stringResource(R.string.delete)) }
+                    onClick = {
+                        onRemove()
+                        dismiss()
+                    },
+                ) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (dialog == RecordDialog.Detail) {
         SceneAlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(record.name) },
+            title = { Text(name) },
             text = {
                 Text(
-                    probeError ?: record.fileProblem ?: probeReport?.invoke() ?: status,
-                    Modifier.verticalScroll(rememberScrollState())
+                    reason ?: probeReport?.invoke() ?: status,
+                    Modifier.verticalScroll(rememberScrollState()),
                 )
             },
-            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } })
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } },
+        )
     }
 }
 

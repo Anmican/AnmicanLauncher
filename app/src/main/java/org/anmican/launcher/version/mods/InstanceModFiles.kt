@@ -13,7 +13,7 @@ import java.nio.file.Path
 import java.util.zip.ZipFile
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.storage.deleteTree
+import org.anmican.launcher.components.deleteTree
 
 internal data class LocalMod(val filename: String) {
     val enabled: Boolean get() = !filename.endsWith(".disabled", true)

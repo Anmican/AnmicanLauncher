@@ -22,17 +22,19 @@ import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.operation.ComponentReadiness
-import org.anmican.launcher.components.common.storage.ComponentStorage
-import org.anmican.launcher.components.common.storage.withStagingDirectory
+import org.anmican.launcher.components.ComponentReadiness
+import org.anmican.launcher.components.IMPORTING_MARKER
+import org.anmican.launcher.components.createDirectoryAtomically
+import org.anmican.launcher.components.deleteTree
+import org.anmican.launcher.components.withStagingDirectory
 import org.anmican.launcher.download.HashAlgorithm
 import org.anmican.launcher.utils.writeAtomically
 import org.anmican.launcher.version.metadata.NativeRequirements
 
 internal fun Context.runtimeNativePackages() = RuntimeNativePackages(
-    noBackupFilesDir.toPath().resolve("game-native-packages"), Build.VERSION.SDK_INT,
-    { RuntimeNativePackages.bundledArchiveNames(assets.list("natives")) },
-    { assets.open("natives/$it") },
+    root = filesDir.toPath().resolve("components/natives"),
+    deviceApi = Build.VERSION.SDK_INT,
+    bundledRoot = noBackupFilesDir.toPath().resolve("bundled/natives"),
 )
 
 internal class NativePackagesMissing(val requirements: List<String>) : IllegalStateException(
@@ -172,13 +174,13 @@ internal data class InstalledLibraryRecord(
 internal class RuntimeNativePackages(
     private val root: Path,
     private val deviceApi: Int,
-    private val archives: () -> List<String> = { emptyList() },
-    private val openArchive: (String) -> InputStream = { error(it) },
+    private val bundledRoot: Path? = null,
 ) {
     data class InstalledLibrary(
         val id: String,
         val directory: Path,
-        val record: InstalledLibraryRecord
+        val record: InstalledLibraryRecord,
+        val bundled: Boolean = false,
     ) {
         val file: Path get() = directory.resolve(record.filename)
         val installedAt: Long get() = record.installedAt
@@ -209,29 +211,47 @@ internal class RuntimeNativePackages(
         fun libraryPath(artifact: String): Path = libraries.getValue(artifact).file
     }
 
-    val bundledNames by lazy(archives)
-
-    fun openBundled(name: String): InputStream {
-        require(name in bundledNames) { appString(R.string.cannot_open_zip) }
-        return openArchive(name)
+    fun installed(): List<InstalledLibrary> = synchronized(mutations) {
+        val user = recordsIn(root, bundled = false)
+        val userIds = user.mapTo(mutableSetOf()) { it.id }
+        val bundled = bundledSubdirs()
+            .flatMap { recordsIn(it, bundled = true) }
+            .filterNot { it.id in userIds }
+            .distinctBy { it.id }
+        (user + bundled).sortedWith(compareByDescending<InstalledLibrary> { it.installedAt }.thenBy { it.id })
     }
 
-    fun installed(): List<InstalledLibrary> = synchronized(mutations) { records() }
+    private fun records(): List<InstalledLibrary> = recordsIn(root, bundled = false)
 
-    private fun records(): List<InstalledLibrary> {
-        if (!Files.isDirectory(root)) return emptyList()
-        return Files.newDirectoryStream(root).use { paths ->
+    private fun recordsIn(directory: Path, bundled: Boolean): List<InstalledLibrary> {
+        if (!Files.isDirectory(directory)) return emptyList()
+        return Files.newDirectoryStream(directory).use { paths ->
             paths.filter {
                 NativePackageManifest.SHA256.matches(it.fileName.toString()) && Files.isDirectory(
                     it,
-                    NOFOLLOW_LINKS
+                    NOFOLLOW_LINKS,
                 )
             }
-                .filterNot { Files.exists(it.resolve(".importing")) }
+                .filterNot { Files.exists(it.resolve(IMPORTING_MARKER)) }
                 .filter { Files.isRegularFile(it.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) }
-                .mapNotNull { runCatching { read(it.fileName.toString()) }.getOrNull() }
+                .mapNotNull { runCatching { readFrom(directory, it.fileName.toString(), bundled) }.getOrNull() }
                 .sortedWith(compareByDescending<InstalledLibrary> { it.installedAt }.thenBy { it.id })
         }
+    }
+
+    private fun bundledSubdirs(): List<Path> {
+        val base = bundledRoot ?: return emptyList()
+        if (!Files.isDirectory(base, NOFOLLOW_LINKS)) return emptyList()
+        return Files.newDirectoryStream(base).use { paths ->
+            paths.filter {
+                val name = it.fileName.toString()
+                !name.startsWith(".") && Files.isDirectory(it, NOFOLLOW_LINKS)
+            }.sortedBy { it.fileName.toString() }
+        }
+    }
+
+    fun isBundledHealthy(subdir: Path): Boolean {
+        return recordsIn(subdir, bundled = true).isNotEmpty()
     }
 
     fun importArchive(input: InputStream): ImportResult = synchronized(mutations) {
@@ -338,31 +358,31 @@ internal class RuntimeNativePackages(
 
     private fun installLibrary(record: InstalledLibraryRecord, staged: Path): InstalledLibrary {
         val filename = record.filename
-        val storage = storage(record.sha256)
+        val path = libraryPath(root, record.sha256)
         val recordBytes = json.encodeToString(InstalledLibraryRecord.serializer(), record).encodeToByteArray()
-        if (Files.isRegularFile(storage.path.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
-            !Files.exists(storage.path.resolve(".importing"))
+        if (Files.isRegularFile(path.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
+            !Files.exists(path.resolve(IMPORTING_MARKER))
         ) {
-            val existing = read(record.sha256).record
+            val existing = readFrom(root, record.sha256, bundled = false).record
             require(existing.artifact == record.artifact && existing.filename == filename) {
                 appString(R.string.library_path_does_not_match_coordinates, filename)
             }
-            verifyBinary(storage.path.resolve(filename), record.sha256, record.size)
-            storage.path.resolve(LIBRARY_RECORD).writeAtomically(recordBytes)
+            verifyBinary(path.resolve(filename), record.sha256, record.size)
+            path.resolve(LIBRARY_RECORD).writeAtomically(recordBytes)
         } else {
-            storage.createDirectory { home ->
+            createDirectoryAtomically(path) { home ->
                 val destination = home.resolve(filename)
                 Files.move(staged, destination)
                 verifyBinary(destination, record.sha256, record.size)
                 Files.write(home.resolve(LIBRARY_RECORD), recordBytes)
             }
         }
-        return read(record.sha256)
+        return readFrom(root, record.sha256, bundled = false)
     }
 
     fun remove(id: String) {
         synchronized(mutations) {
-            storage(id).remove()
+            deleteTree(libraryPath(root, id))
         }
     }
 
@@ -374,7 +394,7 @@ internal class RuntimeNativePackages(
 
     /** Reopen exactly the libraries chosen by the launcher, in classpath order. */
     fun loadSelected(ids: List<String>): Selection {
-        val libraries = ids.map(::read).associateBy { it.record.artifact }
+        val libraries = ids.map(::readAny).associateBy { it.record.artifact }
         check(libraries.size == ids.size) { appString(R.string.duplicate_native_coordinates) }
         return Selection(libraries)
     }
@@ -383,23 +403,41 @@ internal class RuntimeNativePackages(
         verifyBinary(library.file, library.record.sha256, library.record.size)
     }
 
-    private fun read(id: String): InstalledLibrary {
-        val home = storage(id).path
+    private fun readAny(id: String): InstalledLibrary {
+        val userPath = libraryPath(root, id)
+        if (Files.isRegularFile(userPath.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
+            !Files.exists(userPath.resolve(IMPORTING_MARKER))
+        ) {
+            return readFrom(root, id, bundled = false)
+        }
+        for (subdir in bundledSubdirs()) {
+            val bundledPath = libraryPath(subdir, id)
+            if (Files.isRegularFile(bundledPath.resolve(LIBRARY_RECORD), NOFOLLOW_LINKS) &&
+                !Files.exists(bundledPath.resolve(IMPORTING_MARKER))
+            ) {
+                return readFrom(subdir, id, bundled = true)
+            }
+        }
+        return readFrom(root, id, bundled = false)
+    }
+
+    private fun readFrom(base: Path, id: String, bundled: Boolean): InstalledLibrary {
+        val home = libraryPath(base, id)
         val path = home.resolve(LIBRARY_RECORD)
-        check(!Files.exists(home.resolve(".importing")) && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
+        check(!Files.exists(home.resolve(IMPORTING_MARKER)) && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
             appString(R.string.native_libraries_removed_or_import_incomplete)
         }
         if (Files.size(path) !in 1..MAX_MANIFEST)
             throw InvalidState(R.string.invalid_library_record_size)
         val record = json.decodeFromString(InstalledLibraryRecord.serializer(), Files.readAllBytes(path).decodeToString())
         record.validate(id, deviceApi)
-        return InstalledLibrary(id, home, record)
+        return InstalledLibrary(id, home, record, bundled = bundled)
     }
 
-    private fun storage(id: String): ComponentStorage {
+    private fun libraryPath(base: Path, id: String): Path {
         if (!NativePackageManifest.SHA256.matches(id))
             throw InvalidInput(R.string.invalid_library_component_id)
-        return ComponentStorage(root.resolve(id))
+        return base.resolve(id)
     }
 
     fun inspectArchive(zip: ZipFile): NativePackageManifest {
@@ -487,15 +525,6 @@ internal class RuntimeNativePackages(
 
         private val json = Json { ignoreUnknownKeys = true }
         private val mutations = Any()
-
-        internal fun bundledArchiveNames(entries: Array<String>?): List<String> =
-            entries.orEmpty()
-                .filter { name ->
-                    name.isNotBlank() &&
-                            name.lowercase().endsWith(".zip") &&
-                            name.none { it in "/\\:" || it.isISOControl() }
-                }
-                .sorted()
 
         private fun copyBounded(input: InputStream, output: OutputStream, maximum: Long) {
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)

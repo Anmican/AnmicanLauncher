@@ -6,86 +6,87 @@
 
 package org.anmican.launcher.components.jre
 
-import android.content.res.AssetManager
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import org.anmican.launcher.InvalidInput
-import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.storage.ComponentStorage
+import org.anmican.launcher.components.IMPORTING_MARKER
+import org.anmican.launcher.components.createDirectoryAtomically
+import org.anmican.launcher.components.deleteTree
 import org.anmican.launcher.jre.JreArchive
 import org.anmican.launcher.jre.JreImage
 import org.anmican.launcher.resolveString
 
-internal class JreStorage(private val root: Path) {
+/** Resolves both read-only bundled JREs (in `noBackupFilesDir/bundled/jre`) and user-imported JREs (`filesDir/components/jre`). */
+internal class JreStorage(
+    val userRoot: Path,
+    val bundledRoot: Path,
+) {
     fun image(id: String): JreImage {
-        if (!validId(id)) throw InvalidInput(R.string.invalid_jre_name)
-        return JreImage(root.resolve(id), resolveString)
+        val path = pathFor(id)
+        return JreImage(path, resolveString)
+    }
+
+    fun bundledImage(name: String): JreImage {
+        if (!isValidSegment(name)) throw InvalidInput(R.string.invalid_jre_name)
+        return JreImage(bundledRoot.resolve(name), resolveString)
     }
 
     fun checkForLaunch(id: String, minimumJavaVersion: Int) {
         val image = image(id)
-        check(!Files.exists(image.home.resolve(".importing"))) { appString(R.string.jre_import_incomplete) }
+        check(!Files.exists(image.home.resolve(IMPORTING_MARKER), NOFOLLOW_LINKS)) {
+            appString(R.string.jre_import_incomplete)
+        }
         image.requireLaunchable(minimumJavaVersion)
     }
 
-    fun remove(id: String) = ComponentStorage(image(id).home).remove()
-
-    fun bundledNames(assets: AssetManager): List<String> =
-        bundledArchiveEntries(assets.list("jre")).keys.toList()
-
-    fun installBundled(assets: AssetManager, name: String, id: String, progress: (String) -> Unit) {
-        val assetPath = requireNotNull(bundledArchiveEntries(assets.list("jre"))[name]) { appString(R.string.bundled_jre_not_found) }
-        assets.open(assetPath).use { input ->
-            importArchive(input, id, progress)
+    fun unpackInto(target: Path, input: InputStream, progress: (String) -> Unit = {}): JreImage {
+        createDirectoryAtomically(target) { destination ->
+            JreArchive.unpackInto(input, destination, resolveString, progress)
         }
+        return JreImage(target, resolveString)
     }
 
-    fun importArchive(input: InputStream, id: String, progress: (String) -> Unit = {}): JreImage =
-        install(id) { JreArchive.unpackInto(input, it, resolveString, progress) }
-
-    private fun install(id: String, populate: (Path) -> Unit): JreImage {
-        val image = image(id)
-        val occupied = entries { path ->
-            val name = path.fileName.toString()
-            !name.startsWith('.') && !Files.exists(path.resolve(".importing"), NOFOLLOW_LINKS)
-        }
-        if (occupied.any { it.equals(id, ignoreCase = true) })
-            throw InvalidState(R.string.name_already_in_use)
-        ComponentStorage(image.home).createDirectory(populate)
-        return image
+    fun importUserArchive(input: InputStream, id: String, progress: (String) -> Unit = {}): JreImage {
+        if (!isValidSegment(id)) throw InvalidInput(R.string.invalid_jre_name)
+        return unpackInto(userRoot.resolve(id), input, progress)
     }
 
-    private fun entries(include: (Path) -> Boolean): List<String> = try {
-        Files.newDirectoryStream(root).use { paths ->
-            paths.filter(include).map { it.fileName.toString() }
+    fun removeUser(id: String) {
+        if (!isValidSegment(id)) throw InvalidInput(R.string.invalid_jre_name)
+        deleteTree(userRoot.resolve(id))
+    }
+
+    fun isBundledHealthy(name: String): Boolean {
+        if (!isValidSegment(name)) return false
+        val home = bundledRoot.resolve(name)
+        if (!Files.isDirectory(home, NOFOLLOW_LINKS) || Files.exists(home.resolve(IMPORTING_MARKER), NOFOLLOW_LINKS)) {
+            return false
         }
-    } catch (_: NoSuchFileException) {
-        emptyList()
+        return runCatching { JreImage(home, resolveString).requireValid() }.isSuccess
+    }
+
+    private fun pathFor(id: String): Path {
+        return if (id.startsWith(BUNDLED_PREFIX)) {
+            val name = id.removePrefix(BUNDLED_PREFIX)
+            if (!isValidSegment(name)) throw InvalidInput(R.string.invalid_jre_name)
+            bundledRoot.resolve(name)
+        } else {
+            if (!isValidSegment(id)) throw InvalidInput(R.string.invalid_jre_name)
+            userRoot.resolve(id)
+        }
     }
 
     companion object {
-        internal fun bundledArchiveEntries(entries: Array<String>?): Map<String, String> =
-            entries.orEmpty()
-                .mapNotNull { fileName ->
-                    val lower = fileName.lowercase()
-                    val suffixLength = when {
-                        lower.endsWith(".tar.zst") -> ".tar.zst".length
-                        lower.endsWith(".tar.xz") -> ".tar.xz".length
-                        else -> return@mapNotNull null
-                    }
-                    val displayName = fileName.dropLast(suffixLength)
-                    if (!validId(displayName)) return@mapNotNull null
-                    displayName to "jre/$fileName"
-                }
-                .sortedBy { it.first }
-                .toMap(LinkedHashMap())
+        const val BUNDLED_PREFIX = "bundled:"
 
-        private fun validId(id: String): Boolean = id.isNotBlank() && id == id.trim() &&
+        fun bundledId(assetId: String): String = "$BUNDLED_PREFIX$assetId"
+
+        internal fun isValidSegment(id: String): Boolean =
+            id.isNotBlank() && id == id.trim() &&
                 !id.startsWith('.') && !id.endsWith('.') &&
                 id.none { it.isISOControl() || it in "<>:\"/\\|?*" } &&
                 id.toByteArray(Charsets.UTF_8).size <= 200

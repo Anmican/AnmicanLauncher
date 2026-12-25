@@ -13,8 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.items
-import org.anmican.launcher.ui.SceneAlertDialog
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,8 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
-import org.anmican.launcher.components.jre.probedJavaVersion
+import org.anmican.launcher.components.jre.JreSource
 import org.anmican.launcher.ui.LauncherViewModel
+import org.anmican.launcher.ui.SceneAlertDialog
 
 @Composable
 internal fun rememberJreImporter(vm: LauncherViewModel, busy: Boolean): () -> Unit {
@@ -86,32 +85,24 @@ internal fun JreManagementPage(vm: LauncherViewModel) {
     val manager = JreComponentManager.get(context.applicationContext as Application)
     val state by manager.state.collectAsState()
     ComponentManagementLayout(
-        busy = state.busy && state.probeId == null,
+        busy = state.busy && state.probingId == null,
         progress = state.progress,
-        message = state.initializationProblem
-            ?: state.operationMessage.takeIf { state.probeId == null },
+        message = state.error ?: state.operationMessage.takeIf { state.probingId == null },
     ) {
-        items(state.records, key = { it.id }) { record ->
+        items(state.items, key = { it.id }) { item ->
             ComponentRecordItem(
-                record = record,
-                probing = state.operating && state.probeId == record.id,
-                probeError = state.operationMessage.takeIf { state.probeId == record.id },
-                environment = state.environment,
+                name = item.name,
+                removable = item.removable,
+                builtIn = item.source == JreSource.BUNDLED,
+                probing = state.probingId == item.id,
+                probeState = item.probeState,
                 enabled = !state.busy,
-                versionLabel = record.details.version?.let { "Java $it" },
-                probeReport = record.probe?.probedJavaVersion?.let { { context.getString(R.string.jvm_started_java, it) } },
-                onTest = { vm.testJre(record.id) },
-                onRename = { vm.renameJre(record.id, it) },
-                onRemove = { vm.removeJre(record.id) },
+                versionLabel = item.version?.let { "Java $it" },
+                probeReport = item.probedJavaVersion?.let { { context.getString(R.string.jvm_started_java, it) } },
+                onTest = { vm.testJre(item.id) },
+                onRename = { vm.renameJre(item.id, it) },
+                onRemove = { vm.removeJre(item.id) },
             )
-        }
-        items(manager.bundledNames) { name ->
-            OutlinedButton(
-                onClick = { vm.installBundledJre(name) },
-                enabled = state.loaded && !state.busy
-            ) {
-                Text(stringResource(R.string.import_bundled_jre, name))
-            }
         }
     }
 }

@@ -218,23 +218,49 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertFailsWith<NativePackagesMissing> { storage.select(other.nativeRequirements) }
     }
 
-    @Test fun bundledArchivesAreOnlyOpenedOnRequestAndCanBeRemoved() = runBlocking<Unit> {
+    @Test fun bundledNativeArchivesSyncIncrementallyAndMarkBundled() = runBlocking<Unit> {
         val root = temporary.root.toPath()
+        val userRoot = root.resolve("user")
+        val bundledRoot = root.resolve("bundled")
         val bundled = spec("Default", "org.lwjgl:lwjgl", "liblwjgl.so", listOf("3.4.3"), null, salt = 41)
+        val zipBytes = archive(listOf(bundled))
         var opens = 0
-        val storage = RuntimeNativePackages(root, 30, { listOf("core.zip") }) {
-            opens++
-            archive(listOf(bundled)).inputStream()
-        }
-        val manager = NativeComponentManager(storage, root.resolve("cache"), this)
-        assertTrue(manager.state.first { !it.busy }.records.isEmpty())
-        assertEquals(0, opens)
-        manager.importBundled("core.zip").join()
-        assertEquals(bundled.entry.sha256, manager.state.value.records.single().id)
-        manager.remove(listOf(bundled.entry.sha256))
-        assertTrue(storage.installed().isEmpty())
+        val asset = org.anmican.launcher.components.bundled.BundledNativeAsset("core.zip", "natives/core.zip", "sha-1")
+        val storage = RuntimeNativePackages(userRoot, 30, bundledRoot)
+        val manager = NativeComponentManager(
+            storage = storage,
+            cacheDir = root.resolve("cache"),
+            scope = this,
+            bundledRoot = bundledRoot,
+            bundledAssets = listOf(asset),
+            openBundledAsset = {
+                opens++
+                zipBytes.inputStream()
+            },
+            deviceApi = 30,
+        )
+        val loaded = manager.state.first { !it.busy }.records
+        assertEquals(1, loaded.size)
+        assertEquals(bundled.entry.sha256, loaded.single().id)
+        assertTrue(loaded.single().bundled)
         assertEquals(1, opens)
-        assertTrue(Files.notExists(root.resolve("bundled.json")))
+        assertEquals(listOf(bundled.entry.sha256), storage.loadSelected(listOf(bundled.entry.sha256)).ids)
+
+        // Second startup with same manifest skips unpacking completely.
+        val manager2 = NativeComponentManager(
+            storage = storage,
+            cacheDir = root.resolve("cache"),
+            scope = this,
+            bundledRoot = bundledRoot,
+            bundledAssets = listOf(asset),
+            openBundledAsset = {
+                opens++
+                zipBytes.inputStream()
+            },
+            deviceApi = 30,
+        )
+        assertEquals(1, manager2.state.first { !it.busy }.records.size)
+        assertEquals(1, opens)
     }
 
     @Test fun nativeManagerSharesSnapshotAndRefreshesAfterMutations() = runBlocking<Unit> {
@@ -259,16 +285,6 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertFailsWith<NativePackagesMissing> { manager.prepareForLaunch(game.nativeRequirements) }
         assertFailsWith<IllegalStateException> { manager.importArchive { error("failed") } }
         assertTrue(!manager.state.value.busy)
-    }
-
-    @Test fun bundledArchiveNamesFilterAndSortZipEntries() {
-        assertEquals(
-            listOf("jna-5.19.1-android-arm64.zip", "lwjgl-3.4.3-android-arm64.zip"),
-            RuntimeNativePackages.bundledArchiveNames(
-                arrayOf("README.txt", "lwjgl-3.4.3-android-arm64.zip", "../escape.zip", "jna-5.19.1-android-arm64.zip", "dir/a.zip"),
-            ),
-        )
-        assertTrue(RuntimeNativePackages.bundledArchiveNames(null).isEmpty())
     }
 
     @Test fun jnaCatalogResolvesAliasesAndRejectsUnmappedVersions() = runBlocking<Unit> {

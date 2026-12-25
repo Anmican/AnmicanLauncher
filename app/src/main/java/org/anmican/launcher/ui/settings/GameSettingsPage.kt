@@ -81,8 +81,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.R
-import org.anmican.launcher.components.common.CheckState
-import org.anmican.launcher.components.common.ComponentRecord
+import org.anmican.launcher.components.probe.ProbeState
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.jre.JreResolution
 import org.anmican.launcher.components.jre.resolveForLaunch
@@ -351,33 +350,33 @@ private fun GameSettingsPage(
             val jrePinnedId = page.settings.jreId
             val vulkanPinnedId = page.settings.vulkanId
             val autoJre = remember(jreState, page.minJavaMajor) {
-                jreState.catalog.resolveForLaunch(jreState.environment, page.minJavaMajor, null)
+                jreState.resolveForLaunch(page.minJavaMajor, null)
             }
             val autoVulkan = remember(vulkanState, page.minecraftVersion) {
-                vulkanState.catalog.resolveForLaunch(vulkanState.environment, page.minecraftVersion, null)
+                vulkanState.resolveForLaunch(page.minecraftVersion, null)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 InstanceComponentSettingRow(
                     title = stringResource(R.string.java_runtime),
                     selectedId = jrePinnedId,
                     autoLabel = (autoJre as? JreResolution.Matched)?.let {
-                        stringResource(R.string.auto_selected_component, it.record.name)
+                        stringResource(R.string.auto_selected_component, it.item.name)
                     } ?: stringResource(R.string.automatic_recommended),
                     autoDetail = (autoJre as? JreResolution.Failed)?.let {
                         listOfNotNull(it.summary, it.detail).joinToString(" · ")
                     },
                     autoError = autoJre is JreResolution.Failed,
-                    autoFallbackId = (autoJre as? JreResolution.Matched)?.record?.id,
+                    autoFallbackId = (autoJre as? JreResolution.Matched)?.item?.id,
                     missingLabel = stringResource(R.string.pinned_jre_missing),
-                    options = jreState.records.map { record ->
+                    options = jreState.items.map { item ->
                         DropdownOption(
-                            id = record.id,
-                            title = record.name,
+                            id = item.id,
+                            title = item.name,
                             subtitle = listOfNotNull(
-                                record.details.version?.let { "Java $it" },
-                                record.unusableLabel(jreState.environment),
+                                item.version?.let { "Java $it" },
+                                item.probeState.unusableLabel(),
                             ).joinToString(" · ").takeIf { it.isNotEmpty() },
-                            isError = !record.canUse(jreState.environment),
+                            isError = !item.usable,
                         )
                     },
                     first = true,
@@ -390,19 +389,19 @@ private fun GameSettingsPage(
                     title = stringResource(R.string.vulkan_drivers),
                     selectedId = vulkanPinnedId,
                     autoLabel = (autoVulkan as? VulkanResolution.Matched)?.let {
-                        stringResource(R.string.auto_selected_component, it.record.name)
+                        stringResource(R.string.auto_selected_component, it.item.name)
                     } ?: stringResource(R.string.automatic_recommended),
                     autoDetail = (autoVulkan as? VulkanResolution.Failed)?.let {
                         listOfNotNull(it.summary, it.detail).joinToString(" · ")
                     },
                     autoError = autoVulkan is VulkanResolution.Failed,
-                    autoFallbackId = (autoVulkan as? VulkanResolution.Matched)?.record?.id,
+                    autoFallbackId = (autoVulkan as? VulkanResolution.Matched)?.item?.id,
                     missingLabel = stringResource(R.string.pinned_vulkan_missing),
-                    options = vulkanState.records.map { record ->
-                        val statusSubtitle = record.unusableLabel(vulkanState.environment)
+                    options = vulkanState.items.map { item ->
+                        val statusSubtitle = item.probeState.unusableLabel()
                         DropdownOption(
-                            id = record.id,
-                            title = record.name,
+                            id = item.id,
+                            title = item.name,
                             subtitle = statusSubtitle,
                             isError = statusSubtitle != null,
                         )
@@ -927,15 +926,11 @@ private fun InstanceComponentSettingRow(
 }
 
 @Composable
-private fun ComponentRecord<*>.unusableLabel(environment: String): String? {
-    if (canUse(environment)) return null
-    fileProblem?.let { return it }
-    return when (effectiveState(environment)) {
-        CheckState.UNTESTED -> stringResource(R.string.unchecked)
-        CheckState.STALE -> stringResource(R.string.recheck_needed)
-        CheckState.MISSING -> stringResource(R.string.files_missing)
-        CheckState.PASSED -> stringResource(R.string.check_required)
-    }
+private fun ProbeState.unusableLabel(): String? = when (this) {
+    is ProbeState.Ready -> null
+    ProbeState.Pending -> stringResource(R.string.check_pending)
+    is ProbeState.Failed -> reason
+    is ProbeState.Missing -> reason
 }
 
 

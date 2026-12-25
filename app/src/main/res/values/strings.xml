@@ -58,7 +58,6 @@
     <string name="signing_certificate_missing">Cannot identify the Anmican Launcher signing certificate</string>
     <string name="cannot_refresh_version_manifest">Cannot refresh version manifest</string>
     <string name="cannot_read_component">Cannot read component</string>
-    <string name="pending_component_operation">Pending component operation</string>
     <string name="component_initialization_failed">Component initialization failed</string>
     <string name="operation_failed">Operation failed</string>
     <string name="operation_failed_with_reason">Operation failed: %1$s</string>
@@ -90,12 +89,10 @@
     <string name="cannot_read_jre_package">Cannot read JRE package</string>
     <string name="importing">Importing</string>
     <string name="component_name_hint">Enter a name up to 160 characters</string>
-    <string name="import_check_required">Imported. Run a successful check before selecting it.</string>
     <string name="jre_files_missing_or_import_incomplete">JRE files missing or import incomplete</string>
     <string name="jre_import_incomplete">JRE import incomplete</string>
     <string name="jvm_started_java">JVM started, Java %1$s</string>
     <string name="invalid_jre_name">Invalid JRE name</string>
-    <string name="bundled_jre_not_found">Bundled JRE not found</string>
     <string name="imported_layout">Imported layout “%1$s”</string>
     <string name="renamed_to">Renamed to “%1$s”</string>
     <string name="layout_deleted">Layout deleted</string>
@@ -152,8 +149,6 @@
     <string name="invalid_arm64_shared_library">%1$s is not an ARM64 ELF shared library</string>
     <string name="library_exceeds_size_limit">Library exceeds size limit</string>
     <string name="bundled_vulkan_driver_missing_from_apk">Bundled Vulkan driver missing from APK</string>
-    <string name="bundled_driver_checksum_missing">Bundled Vulkan driver checksum missing from APK</string>
-    <string name="bundled_vulkan_driver_checksum_mismatch">Bundled Vulkan driver checksum mismatch</string>
     <string name="bundled_vulkan_driver_must_be_uncompressed">Bundled Vulkan driver must be uncompressed in APK</string>
     <string name="cannot_clean_up_pending_vulkan_operation">Cannot clean up pending Vulkan operation. Exit the game and restart the launcher: %1$s\n%2$s</string>
     <string name="system_vulkan">System Vulkan</string>
@@ -304,9 +299,7 @@
     <string name="import_in_progress">Importing</string>
     <string name="check_in_progress">Checking</string>
     <string name="deletion_in_progress">Deleting</string>
-    <string name="unchecked">Unchecked</string>
     <string name="check_failed">Check failed</string>
-    <string name="recheck_needed">Recheck needed</string>
     <string name="files_missing">Files missing</string>
     <string name="check">Check</string>
     <string name="details">Details</string>
@@ -314,7 +307,6 @@
     <string name="check_required">Check required</string>
     <string name="check_component">Check component</string>
     <string name="select_after_check">This component will be selected once it passes the check.\n\nThe check loads and runs the component. Only use trusted files.</string>
-    <string name="check_warning">The check loads and runs this component. Only use trusted files. New launches cannot use it until it passes.</string>
     <string name="run_check">Run check</string>
     <string name="edit_name">Rename</string>
     <string name="delete_component">Delete component?</string>
@@ -390,10 +382,9 @@
     <string name="physical_memory">Physical memory: %1$s MiB%2$s</string>
     <string name="heap_over_budget">Game heap exceeds the current budget by %1$s MiB.</string>
     <string name="import_jre">Import JRE</string>
-    <string name="jre_import_hint">Choose an Android ARM64 tar.xz or tar.zst package. Run a check after import.</string>
+    <string name="jre_import_hint">Android ARM64 tar.xz and tar.zst packages are supported. Only import trusted runtimes. Checks run automatically after import.</string>
     <string name="name">Name</string>
     <string name="import_label">Import</string>
-    <string name="import_bundled_jre">Import bundled JRE: %1$s</string>
     <string name="confirm_library_removal">Remove %1$s?</string>
     <string name="remove_the_entire_group">Remove the entire %1$s %2$s group?</string>
     <string name="native_library_operation_failed">Native library operation failed</string>
@@ -429,8 +420,8 @@
     <string name="instance_folder">Instance folder</string>
     <string name="default_instance_path">Default: %1$s/versions</string>
     <string name="quick_start_and_troubleshooting">Quick start and troubleshooting</string>
-    <string name="quick_start_accounts">1. Install Minecraft 26.3 Snapshot 4+ (vanilla, Fabric or NeoForge) under Versions. Add an offline or Microsoft account on Home.</string>
-    <string name="quick_start_environment">2. Check and select a Java runtime and Vulkan driver before your first launch. If the system driver fails, try the Turnip APK or import a driver.</string>
+    <string name="quick_start_accounts">1. Install or import a game on Home. Tap its cover to manage it.</string>
+    <string name="quick_start_environment">2. Built-in Java, Vulkan, and native libraries are synced and checked automatically. You can import additional components in Settings.</string>
     <string name="quick_start_touch">3. Adjust side padding in Global game settings if corners or camera cutouts obscure the game. Open Touch settings in game for sensitivity and gestures.</string>
     <string name="quick_start_logs">4. Find logs/latest.log and crash-reports/ in the instance folder. Back up worlds outside app storage before clearing data or uninstalling.</string>
     <string name="tutorial_reset">Touch tutorial will appear on next launch</string>
@@ -456,7 +447,7 @@
     <string name="import_component_title">Import %1$s</string>
     <string name="choose_import_type">Choose import type</string>
     <string name="jre_name">JRE name</string>
-    <string name="driver_import_hint">ARM64 shared library detected. Check Vulkan compatibility after importing.</string>
+    <string name="driver_import_hint">ARM64 shared library detected. Only import trusted drivers. Vulkan compatibility is checked automatically after import.</string>
     <string name="native_library_warning">Libraries run in the game process. Verify their source.</string>
     <string name="ok">OK</string>
     <string name="clear_finished">Clear finished</string>
@@ -554,7 +545,7 @@
     <string name="refresh_local_versions">Refresh local versions</string>
     <string name="version_count">%1$s versions</string>
     <string name="no_game_versions_yet">No game versions yet</string>
-    <string name="first_install_hint">Install your first Minecraft version, then launch it from Home.</string>
+    <string name="first_install_hint">Install Minecraft or a modpack, or import a local file.</string>
     <string name="version_isolation_hint">Vanilla, Fabric and NeoForge supported. Each version keeps its own saves and mods.</string>
     <string name="selected_version">Selected</string>
     <string name="manage_version">Manage %1$s</string>
@@ -688,7 +679,6 @@
     <string name="probe_exited">Check process exited unexpectedly</string>
     <string name="probe_failure">Component check failed</string>
     <string name="component_missing">Component files missing</string>
-    <string name="invalid_probe">Invalid check result</string>
     <string name="unrecognized_version">Unrecognized Minecraft version</string>
     <string name="caps_collected">Capabilities collected</string>
     <string name="graphics_compute_queue">A queue family supporting both graphics and compute</string>
@@ -758,7 +748,6 @@
     <string name="instance_auto_select_with_match">Automatic (Recommended) · %1$s</string>
     <string name="change_instance_settings">Instance settings</string>
     <string name="native_components">%1$d components</string>
-    <string name="import_bundled_native">Import bundled %1$s</string>
     <string name="native_compatible">Compatible with %1$s</string>
     <string name="download_jna">Download JNA</string>
     <string name="jna_installed">Already installed</string>
@@ -899,4 +888,11 @@
     <string name="pack_phase_archive">Reading modpack archive</string>
     <string name="pack_phase_files">Downloading modpack files</string>
     <string name="pack_phase_overrides">Extracting modpack overrides</string>
+    <string name="welcome_game">Your first game</string>
+    <string name="install_game">Install game</string>
+    <string name="switch_game">Switch game</string>
+    <string name="component_bundled">Built-in</string>
+    <string name="check_failed_status">Unavailable</string>
+    <string name="check_pending">Pending check</string>
+    <string name="syncing_bundled_resources">Preparing built-in resources</string>
 </resources>

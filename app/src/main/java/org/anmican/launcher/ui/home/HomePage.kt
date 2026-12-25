@@ -22,8 +22,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,6 +63,8 @@ import org.anmican.launcher.ui.LocalSceneInteractive
 import org.anmican.launcher.ui.Skeleton
 import org.anmican.launcher.ui.landscape.LocalOpenLandscapeEditor
 import org.anmican.launcher.ui.theme.success
+import org.anmican.launcher.ui.versions.ImportPackButton
+import org.anmican.launcher.ui.versions.VersionRoute
 
 @Composable
 internal fun HomePage(
@@ -79,13 +83,38 @@ internal fun HomePage(
     val version = launch?.instance ?: versions.firstOrNull { it.id == id }
     var showReadiness by rememberSaveable { mutableStateOf(false) }
 
-    var picking by rememberSaveable { mutableStateOf(false) }
-    val pick = { picking = true }
-    if (picking) InstancePicker(
-        state,
-        { picking = false },
-        onSelectVersion,
-    )
+    val pick = { navigator.open(VersionRoute.Overview) }
+    val install = { navigator.open(VersionRoute.Install) }
+    if (state.installedVersionsReady && versions.isEmpty() && launch == null) {
+        Row(
+            Modifier.fillMaxSize().padding(top = 52.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                Modifier.weight(1.5f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.welcome_game), style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.first_install_hint))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(onClick = install, enabled = !state.scanningInstalled) {
+                        Text(stringResource(R.string.install_game))
+                    }
+                    ImportPackButton(
+                        directory = state.versionDirectory,
+                        snapshotReady = state.installedVersionsReady,
+                        enabled = !state.scanningInstalled,
+                    )
+                }
+            }
+            AccountButton(catalog, Modifier.weight(1f), false) { navigator.open(HomeRoute.Accounts) }
+        }
+        return
+    }
 
     val runFixAction: (LaunchFixAction) -> Unit = { action ->
         when (action) {
@@ -123,7 +152,10 @@ internal fun HomePage(
             InstanceCover(
                 version = version,
                 modifier = modifier,
-                onClick = pick,
+                onClick = {
+                    if (version != null && !state.busy && launch == null) navigator.open(VersionRoute.Manage(version.id))
+                    else if (version == null) pick()
+                },
                 onEdit = openLandscapeEditor.takeUnless { state.busy },
                 instanceSelectionReady = state.instanceSelectionReady || launch != null,
                 choices = choices,
@@ -192,6 +224,17 @@ internal fun HomePage(
                             Modifier.size(18.dp),
                             tint = tint
                         )
+                    }
+                }
+                if (launch == null) Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(onClick = pick, modifier = Modifier.weight(1f), enabled = !state.busy) {
+                        Text(stringResource(R.string.switch_game), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FilledTonalIconButton(onClick = install, enabled = !state.busy) {
+                        Icon(painterResource(R.drawable.ic_add), stringResource(R.string.install_game))
                     }
                 }
                 val buttonModifier = Modifier
@@ -296,7 +339,7 @@ internal fun AccountButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (account != null) PlayerAvatar(account, 28.dp)
+            if (catalog == null) Skeleton(Modifier.size(28.dp)) else if (account != null) PlayerAvatar(account, 28.dp)
             Column(Modifier.weight(1f)) {
                 if (catalog == null) {
                     Skeleton(Modifier.fillMaxWidth(.55f).height(14.dp))

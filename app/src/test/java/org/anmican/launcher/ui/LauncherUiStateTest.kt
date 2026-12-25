@@ -4,23 +4,19 @@ import org.anmican.launcher.R
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.*
-import org.anmican.launcher.components.common.operation.ComponentReadiness
-import org.anmican.launcher.components.jre.JreDetails
-import org.anmican.launcher.components.jre.JreSettingsData
+import org.anmican.launcher.components.ComponentReadiness
+import org.anmican.launcher.components.jre.JreItem
+import org.anmican.launcher.components.jre.JreSource
 import org.anmican.launcher.components.jre.JreState
 import org.anmican.launcher.components.jre.launchReadiness
 import org.anmican.launcher.components.jre.toPayload
 import org.anmican.launcher.components.natives.InstalledLibraryRecord
-import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.vulkan.VulkanDetails
-import org.anmican.launcher.components.vulkan.VulkanRecord
-import org.anmican.launcher.components.vulkan.VulkanSettingsData
+import org.anmican.launcher.components.probe.ProbeState
+import org.anmican.launcher.components.vulkan.VulkanItem
 import org.anmican.launcher.components.vulkan.VulkanSource
 import org.anmican.launcher.components.vulkan.VulkanState
-import org.anmican.launcher.components.vulkan.collectedVulkan
 import org.anmican.launcher.components.vulkan.launchReadiness
 import org.anmican.launcher.components.vulkan.toPayload
 import org.anmican.launcher.game.LauncherRunState
@@ -28,25 +24,50 @@ import org.anmican.launcher.jre.JvmProbeResult
 import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState
-import org.anmican.launcher.ui.home.HomeRoute
 import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.ui.versions.VersionInstallUiState
 import org.anmican.launcher.ui.versions.VersionRoute
-import org.anmican.launcher.version.instanceFixture
-import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.InstanceLock
+import org.anmican.launcher.version.instanceFixture
 import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionManifest
 import org.anmican.vulkan.VulkanProbe
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LauncherUiStateTest : StringResourceTest() {
-    private val driver = ComponentRecord("driver", "Turnip", VulkanDetails(VulkanSource.BUNDLED),
-        probe = ProbeRecord("device", collectedVulkan.toPayload()))
-    private val jre = ComponentRecord("java25", "Java 25", JreDetails(),
-        probe = ProbeRecord("device", JvmProbeResult("25").toPayload()))
+    private val collectedVulkan = VulkanProbe.Caps(
+        loaderApiVersion = (1 shl 22) or (1 shl 12),
+        instanceExtensions = listOf("VK_KHR_surface"),
+        devices = listOf(
+            VulkanProbe.Device(
+                name = "GPU",
+                apiVersion = (1 shl 22) or (1 shl 12),
+                driverId = 0,
+                graphicsComputeQueue = true,
+                extensions = emptyList(),
+                features = emptyList(),
+            ),
+        ),
+    )
+    private val driver = VulkanItem(
+        id = "bundled:turnip",
+        name = "Turnip",
+        source = VulkanSource.BUNDLED,
+        assetPath = "libvulkan_freedreno.so",
+        probeState = ProbeState.Ready(collectedVulkan.toPayload()),
+    )
+    private val jre = JreItem(
+        id = "bundled:jre25",
+        name = "Java 25",
+        source = JreSource.BUNDLED,
+        probeState = ProbeState.Ready(JvmProbeResult("25").toPayload()),
+    )
     private val readyState = LauncherUiState(
         settingsReady = true,
         installedVersionsReady = true,
@@ -54,10 +75,8 @@ class LauncherUiStateTest : StringResourceTest() {
         versionDirectory = InstanceDirectorySnapshot(listOf(instanceFixture("26.3"))),
         gameSidePaddingPx = 0,
     )
-    private val readyJava = JreState(loaded = true, initializing = false, environment = "device",
-        catalog = JreSettingsData(listOf(jre)))
-    private val readyVulkan = VulkanState(loaded = true, initializing = false, environment = "device",
-        catalog = VulkanSettingsData(listOf(driver)))
+    private val readyJava = JreState(items = listOf(jre), loaded = true, syncing = false)
+    private val readyVulkan = VulkanState(items = listOf(driver), loaded = true, syncing = false)
 
     @Test fun initialInstanceSelectionWaitsForSettingsAndTheFirstScan() {
         val initial = LauncherUiState()
@@ -142,23 +161,21 @@ class LauncherUiStateTest : StringResourceTest() {
                         "vertexAttributeInstanceRateDivisor",
                         "dynamicRendering",
                     ),
-                )
+                ),
             ),
         )
         val compatibleVulkan = VulkanState(
-            loaded = true,
-            initializing = false,
-            environment = "device",
-            catalog = VulkanSettingsData(
-                listOf(
-                    ComponentRecord(
-                        "good-driver",
-                        "Good Turnip",
-                        VulkanDetails(VulkanSource.BUNDLED),
-                        probe = ProbeRecord("device", compatibleCaps.toPayload()),
-                    )
+            items = listOf(
+                VulkanItem(
+                    id = "bundled:turnip",
+                    name = "Good Turnip",
+                    source = VulkanSource.BUNDLED,
+                    assetPath = "libvulkan_freedreno.so",
+                    probeState = ProbeState.Ready(compatibleCaps.toPayload()),
                 ),
             ),
+            loaded = true,
+            syncing = false,
         )
 
         val readyJavaReadiness = readyJava.launchReadiness(req.minJavaMajor) as ComponentReadiness.Ready
@@ -178,19 +195,18 @@ class LauncherUiStateTest : StringResourceTest() {
         assertEquals("Java 25", pinnedJavaReadiness.summary)
 
         val javaTooLow = JreState(
-            loaded = true,
-            initializing = false,
-            environment = "device",
-            catalog = JreSettingsData(
-                listOf(
-                    ComponentRecord(
-                        "java17",
-                        "Java 17",
-                        JreDetails("17.0.1", 17),
-                        probe = ProbeRecord("device", JvmProbeResult("17").toPayload()),
-                    )
+            items = listOf(
+                JreItem(
+                    id = "java17",
+                    name = "Java 17",
+                    source = JreSource.IMPORTED,
+                    version = "17.0.1",
+                    majorVersion = 17,
+                    probeState = ProbeState.Ready(JvmProbeResult("17").toPayload()),
                 ),
             ),
+            loaded = true,
+            syncing = false,
         ).launchReadiness(req.minJavaMajor) as ComponentReadiness.Unavailable
         assertEquals(appString(R.string.jre_version_too_low, 25, 17), javaTooLow.summary)
         assertFalse(javaTooLow.isError)
@@ -218,7 +234,7 @@ class LauncherUiStateTest : StringResourceTest() {
         assertTrue(configFailed.isError)
         assertEquals("bad json", configFailed.detail)
 
-        val probingJre = readyJava.copy(operating = true, probeId = jre.id, progress = "检测中")
+        val probingJre = readyJava.copy(probingId = jre.id, progress = "检测中")
             .launchReadiness(req.minJavaMajor) as ComponentReadiness.Busy
         assertEquals(appString(R.string.blocker_jre_probing), probingJre.summary)
         assertEquals("检测中", probingJre.detail)
@@ -232,14 +248,11 @@ class LauncherUiStateTest : StringResourceTest() {
         assertEquals(5, ready.items.size)
         assertTrue(ready.items.all { it.ready })
 
-        // Unrelated instance lock must not block launching the selected instance.
         val unrelatedLocked = gate(
             instanceLocks = mapOf("1.21.4" to InstanceLock("1.21.4", R.string.instance_lock_installing)),
         )
         assertTrue(unrelatedLocked.canLaunch)
 
-        // Multiple blockers from distinct sources are all surfaced without short-circuiting,
-        // and orderedItems places blockers before ready items.
         val taskId = TaskId(7L)
         val multi = gate(
             instanceLocks = mapOf(
@@ -252,11 +265,11 @@ class LauncherUiStateTest : StringResourceTest() {
                     state = TaskState.Paused("等待 Wi-Fi"),
                     createdAt = 1L,
                     cancellable = true,
-                )
+                ),
             ),
             accountName = "Steve",
-            java = readyJava.copy(operating = true, probeId = jre.id, progress = "检测中").launchReadiness(null),
-            vulkan = readyVulkan.copy(loaded = false, initializing = false, initializationProblem = "disk error")
+            java = readyJava.copy(probingId = jre.id, progress = "检测中").launchReadiness(null),
+            vulkan = readyVulkan.copy(loaded = false, syncing = false, error = "disk error")
                 .launchReadiness(null),
             natives = RuntimeNativePackages.launchReadiness(busy = true, installed = emptyList(), requirements = null),
         )
@@ -286,7 +299,6 @@ class LauncherUiStateTest : StringResourceTest() {
         assertTrue(nativesBlocker.status is LaunchCheckStatus.Busy)
         assertEquals(LaunchFixAction.Navigate(SettingsRoute.Natives), nativesBlocker.action)
 
-        // Blockers come before the ready Account card in orderedItems.
         assertFalse(multi.orderedItems.first().ready)
         assertTrue(multi.orderedItems.last().ready)
         assertEquals(appString(R.string.accounts), multi.orderedItems.last().title)
@@ -294,7 +306,7 @@ class LauncherUiStateTest : StringResourceTest() {
 
     @Test fun launchGateHandlesInitializationAndActiveLaunchProgress() {
         val jreInitFailed = gate(
-            java = JreState(loaded = false, initializing = false, initializationProblem = "corrupt catalog")
+            java = JreState(loaded = false, syncing = false, error = "corrupt catalog")
                 .launchReadiness(null),
         )
         assertFalse(jreInitFailed.canLaunch)
@@ -303,7 +315,7 @@ class LauncherUiStateTest : StringResourceTest() {
         assertEquals("corrupt catalog", primaryJre.detail)
 
         val vulkanInitializing = gate(
-            vulkan = VulkanState(loaded = false, initializing = true, progress = "Loading")
+            vulkan = VulkanState(loaded = false, syncing = true, progress = "Loading")
                 .launchReadiness(null),
         )
         assertFalse(vulkanInitializing.canLaunch)
@@ -327,7 +339,6 @@ class LauncherUiStateTest : StringResourceTest() {
         assertEquals(appString(R.string.game_running), runningGate.primaryBlocker?.status?.summary)
         assertTrue(running.busy)
 
-        // Deleted manual pin routes its fix button directly to instance launch settings.
         val missingPinnedJreGate = evaluateLaunchGate(
             ui = readyState,
             instanceLocks = emptyMap(),
@@ -347,32 +358,37 @@ class LauncherUiStateTest : StringResourceTest() {
         assertEquals(LaunchFixAction.Navigate(VersionRoute.LaunchSettings("26.3")), missingPinBlocker.action)
         assertEquals(appString(R.string.change_instance_settings), missingPinBlocker.actionLabel)
 
-        assertTrue(readyJava.copy(catalog = readyJava.catalog.copy(records = emptyList())).launchReadiness(null) is ComponentReadiness.Unavailable)
-        assertTrue(readyJava.copy(environment = "changed-device").launchReadiness(null) is ComponentReadiness.Unavailable)
+        assertTrue(readyJava.copy(items = emptyList()).launchReadiness(null) is ComponentReadiness.Unavailable)
+        assertTrue(
+            readyJava.copy(items = listOf(jre.copy(probeState = ProbeState.Pending)))
+                .launchReadiness(null) is ComponentReadiness.Busy,
+        )
+        assertTrue(
+            readyJava.copy(items = listOf(jre.copy(probeState = ProbeState.Failed("boom"))))
+                .launchReadiness(null) is ComponentReadiness.Unavailable,
+        )
         assertFalse(readyJava.copy(operating = true).idle)
         assertFalse(readyVulkan.copy(loaded = false).idle)
         assertFalse(JreState().idle)
-        val invalid = jre.copy(probe = null)
-        assertTrue(readyJava.copy(catalog = readyJava.catalog.copy(records = listOf(invalid))).launchReadiness(null) is ComponentReadiness.Unavailable)
     }
 
-    @Test fun driverReadinessDependsOnProbeAndLifecycleForEverySource() {
+    @Test fun driverReadinessReflectsProbeStateForEverySource() {
         for (source in VulkanSource.entries) {
-            val digest = "a".repeat(64).takeUnless { source == VulkanSource.SYSTEM }
-            val driver = ComponentRecord("driver", "Vulkan", VulkanDetails(source), sha256 = digest,
-                probe = ProbeRecord("device", collectedVulkan.toPayload()))
-            fun ready(record: VulkanRecord, environment: String = "device") =
-                VulkanState(
-                    loaded = true,
-                    initializing = false,
-                    environment = environment,
-                    catalog = VulkanSettingsData(listOf(record)),
-                ).launchReadiness(null) is ComponentReadiness.Ready
-            assertTrue(ready(driver))
-            assertFalse(ready(driver.copy(probe = null)))
-            assertFalse(ready(driver.copy(files = FileState.MISSING)))
-            assertFalse(ready(driver.copy(operation = ComponentOperation.DELETING)))
-            assertFalse(ready(driver, environment = "changed-device"))
+            val item = VulkanItem(
+                id = "driver",
+                name = "Vulkan",
+                source = source,
+                assetPath = "libvulkan_freedreno.so".takeIf { source == VulkanSource.BUNDLED },
+                sha256 = "a".repeat(64).takeIf { source == VulkanSource.IMPORTED },
+                probeState = ProbeState.Ready(collectedVulkan.toPayload()),
+            )
+            fun readiness(target: VulkanItem) =
+                VulkanState(items = listOf(target), loaded = true, syncing = false).launchReadiness(null)
+
+            assertTrue(readiness(item) is ComponentReadiness.Ready)
+            assertTrue(readiness(item.copy(probeState = ProbeState.Pending)) is ComponentReadiness.Busy)
+            assertTrue(readiness(item.copy(probeState = ProbeState.Failed("err"))) is ComponentReadiness.Unavailable)
+            assertTrue(readiness(item.copy(probeState = ProbeState.Missing("gone"))) is ComponentReadiness.Unavailable)
         }
     }
 
@@ -396,10 +412,15 @@ class LauncherUiStateTest : StringResourceTest() {
     }
 
     @Test fun downloadSelectionNeverBecomesLaunchSelection() {
-        val launcher = LauncherUiState(settingsReady = true, selectedInstanceId = "26.3",
-            versionDirectory = InstanceDirectorySnapshot(listOf(instanceFixture("26.3"))))
-        val downloads = VersionInstallUiState(settingsReady = true,
-            installTarget = VersionManifest.VersionSummary(id = "26.4"))
+        val launcher = LauncherUiState(
+            settingsReady = true,
+            selectedInstanceId = "26.3",
+            versionDirectory = InstanceDirectorySnapshot(listOf(instanceFixture("26.3"))),
+        )
+        val downloads = VersionInstallUiState(
+            settingsReady = true,
+            installTarget = VersionManifest.VersionSummary(id = "26.4"),
+        )
         assertEquals("26.4", downloads.installTarget?.id)
         assertEquals("26.3", launcher.launchVersionId)
         assertNull(launcher.copy(versionDirectory = InstanceDirectorySnapshot()).launchVersionId)

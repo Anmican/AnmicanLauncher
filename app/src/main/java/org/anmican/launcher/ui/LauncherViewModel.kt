@@ -39,7 +39,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.account.LauncherAccount
-import org.anmican.launcher.components.common.operation.ComponentReadiness
+import org.anmican.launcher.components.ComponentReadiness
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.jre.launchReadiness
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
@@ -103,10 +103,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val req = (requirements as? InstanceRequirementsState.Ready)?.requirements
         val jrePinnedMissing = jreState.loaded &&
             req?.preferredJreId != null &&
-            jreState.records.none { it.id == req.preferredJreId }
+            jreState.items.none { it.id == req.preferredJreId }
         val vulkanPinnedMissing = vulkanState.loaded &&
             req?.preferredVulkanId != null &&
-            vulkanState.records.none { it.id == req.preferredVulkanId }
+            vulkanState.items.none { it.id == req.preferredVulkanId }
         ReadinessInputs(
             instanceId = req?.instanceId ?: (requirements as? InstanceRequirementsState.Failed)?.instanceId,
             java = jreState.launchReadiness(req?.minJavaMajor, req?.preferredJreId),
@@ -215,7 +215,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     internal fun renameJre(id: String, name: String) = jre.rename(id, name)
     internal fun removeJre(id: String) = jre.remove(id)
     internal fun testJre(id: String) = jre.test(id)
-    internal fun installBundledJre(name: String) = jre.installBundled(name)
     internal fun importJre(uri: android.net.Uri, name: String) = jre.importArchive(uri, name)
 
     internal fun renameVulkan(id: String, name: String) = vulkan.rename(id, name)

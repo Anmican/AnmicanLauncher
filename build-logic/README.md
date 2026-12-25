@@ -143,9 +143,10 @@ CMake 版本统一配置在 `gradle/libs.versions.toml`，安装与调用交给 
 
 ## 运行时分发
 
-[AppPlugin](src/main/kotlin/App.kt) 默认注册 `stage<Variant>BundledJre` 任务消费 `:lib-jre` 的 `jreArchive` 配置，直接将 `Anmican/AndroidJre-build` 发布的 `.tar.zst` 压缩包打入 `:app` APK 的 `assets/jre/<assetName>`（并通过 `androidResources.noCompress` 避免二次压缩），玩家从设置导入内置 JRE 时由运行时 `JreStorage` / `JreArchive` 直接流式解压校验，不再在构建期解包或重打包，也不影响 `:lib-jre` AAR。
+[AppPlugin](src/main/kotlin/App.kt) 默认注册 `stage<Variant>BundledJre` 任务消费 `:lib-jre` 的 `jreArchive` 配置，将 `Anmican/AndroidJre-build` 发布的 `.tar.zst` 压缩包打入 `:app` APK 的 `assets/jre/<assetName>`（并通过 `androidResources.noCompress` 避免二次压缩），不影响 `:lib-jre` AAR。
+同时为每个变体注册 `stage<Variant>BundledManifest` 任务生成 `assets/bundled-manifest.json`，记录当前随包打入的 JRE、原生库与 Turnip 元数据；运行时由 `BundledSync` 按条目的 `id` 与 `sha256` 增量同步 JRE 与原生库到 `noBackupFilesDir/bundled/`（未变化且健康的条目直接跳过）。随包 Turnip（`assets/libvulkan_freedreno.so`）直接零拷贝从已签名 APK 加载。
 设置 `-PbundleJre=false` 后，`:distDebug` / `:distDev` / `:distRelease` 会直接把同一份 `.tar.zst` 分发到 `dist/common/`。
-设备可从设置中的 JRE 管理直接导入该 `.tar.zst` 包，也仍支持导入历史/第三方的 `.tar.xz` 包。
+设备可在设置中的 JRE 管理直接导入 `.tar.zst` 或 `.tar.xz` 包。
 
 内嵌开关实现见 [Jre.kt](src/main/kotlin/Jre.kt) 与 [App.kt](src/main/kotlin/App.kt)，版本声明见 [lib-jre 构建配置](../lib-jre/build.gradle.kts)。
 无内嵌 JRE 时 APK 使用完整打包，避免切换构建模式后，增量 ZIP 仍占用已删除资源的空间。`:app` 不生成或复制独立 JRE

@@ -37,32 +37,37 @@ import java.util.concurrent.TimeUnit
 
 @Composable
 internal fun PlayerAvatar(account: LauncherAccount, size: androidx.compose.ui.unit.Dp = 40.dp) {
-    val fallback = remember(account.name) { defaultHead(account.name).asImageBitmap() }
+    val shape = RoundedCornerShape(6.dp)
+    val modifier = Modifier.size(size)
+    val fallback = remember(account.name) { defaultHead(account.name) }
     val hash = account.skinHash.takeIf { account.type == AccountType.MICROSOFT }
     val context = LocalContext.current.applicationContext
-    key(hash) {
-        val head by produceState(initialValue = hash?.let { heads.get(it) }) {
-            if (hash != null && value == null) {
-                value = withContext(Dispatchers.IO) {
-                    try {
-                        loadHead(context.cacheDir, hash)?.also { heads.put(hash, it) }
-                    } catch (_: IOException) {
-                        null
-                    } catch (_: IllegalArgumentException) {
-                        null
+    val head = if (hash != null) {
+        key(hash) {
+            val cached = remember { heads.get(hash) }
+            val result by produceState<Result<Bitmap?>?>(cached?.let { Result.success(it) }) {
+                if (cached == null) {
+                    value = withContext(Dispatchers.IO) {
+                        try {
+                            Result.success(loadHead(context.cacheDir, hash)?.also { heads.put(hash, it) })
+                        } catch (error: IOException) {
+                            Result.failure(error)
+                        } catch (error: IllegalArgumentException) {
+                            Result.failure(error)
+                        }
                     }
                 }
             }
+            if (result == null) {
+                org.anmican.launcher.ui.Skeleton(modifier, shape)
+                return
+            }
+            result?.getOrNull() ?: fallback
         }
-        Image(
-            head?.asImageBitmap() ?: fallback,
-            null,
-            Modifier
-                .size(size)
-                .clip(RoundedCornerShape(6.dp)),
-            filterQuality = FilterQuality.None
-        )
+    } else {
+        fallback
     }
+    Image(head.asImageBitmap(), null, modifier.clip(shape), filterQuality = FilterQuality.None)
 }
 
 private val heads = LruCache<String, Bitmap>(64)
@@ -78,7 +83,7 @@ private fun loadHead(directory: File, hash: String): Bitmap? {
 
     val bytes = textures.newCall(Request.Builder().url(url).build()).execute().use { response ->
         if (!response.isSuccessful) return null
-        val source = response.body?.source() ?: return null
+        val source = response.body.source()
         if (source.request(256 * 1024L + 1)) return null
         source.readByteArray()
     }

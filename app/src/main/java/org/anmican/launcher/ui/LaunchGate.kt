@@ -9,7 +9,7 @@ package org.anmican.launcher.ui
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountManager
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.operation.ComponentReadiness
+import org.anmican.launcher.components.ComponentReadiness
 import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.tasks.TaskSnapshot
 import org.anmican.launcher.tasks.TaskState

@@ -14,8 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
-import org.anmican.launcher.components.common.ProbeRecord
-import org.anmican.launcher.components.common.probe.ProbeRequest
+import org.anmican.launcher.components.probe.ProbeRequest
 import org.anmican.vulkan.VulkanProbe
 
 /** Called only in the disposable component probe process. */
@@ -24,10 +23,11 @@ internal object VulkanComponentProbe {
         context: Context,
         id: String,
         source: VulkanSource,
-        approvedSha256: String?
+        assetPath: String?,
+        approvedSha256: String?,
     ): JsonObject {
-        val storage = VulkanDriverStorage(context.noBackupFilesDir)
-        val driver = storage.resolveDriver(source, context, id, approvedSha256)
+        val repository = VulkanRepository.forContext(context)
+        val driver = repository.resolveDriver(context, source, id, assetPath, approvedSha256)
         val caps = VulkanProbe.inspect(context, driver)
         check(caps.collected) { caps.report(context) }
         return caps.toPayload()
@@ -36,11 +36,11 @@ internal object VulkanComponentProbe {
 
 private val capabilitiesJson = Json { ignoreUnknownKeys = true }
 
-internal fun VulkanProbe.Caps.toPayload() = capabilitiesJson.encodeToJsonElement(this).jsonObject
+internal fun VulkanProbe.Caps.toPayload(): JsonObject = capabilitiesJson.encodeToJsonElement(this).jsonObject
 
-internal val ProbeRecord.vulkanCapabilities: VulkanProbe.Caps?
+internal val JsonObject.vulkanCapabilities: VulkanProbe.Caps?
     get() = try {
-        capabilitiesJson.decodeFromJsonElement<VulkanProbe.Caps>(payload)
+        capabilitiesJson.decodeFromJsonElement<VulkanProbe.Caps>(this)
     } catch (_: SerializationException) {
         null
     }
@@ -49,8 +49,9 @@ internal val ProbeRecord.vulkanCapabilities: VulkanProbe.Caps?
 internal data class VulkanProbeRequest(
     val id: String,
     val source: VulkanSource,
-    val sha256: String?
+    val assetPath: String? = null,
+    val sha256: String? = null,
 ) : ProbeRequest {
-    override fun execute(context: Context) =
-        VulkanComponentProbe.run(context, id, source, sha256)
+    override fun execute(context: Context): JsonObject =
+        VulkanComponentProbe.run(context, id, source, assetPath, sha256)
 }

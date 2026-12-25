@@ -25,8 +25,8 @@ import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.common.storage.deleteTree
-import org.anmican.launcher.components.common.storage.withStagingDirectory
+import org.anmican.launcher.components.deleteTree
+import org.anmican.launcher.components.withStagingDirectory
 import org.anmican.overlay.io.AssetControlPackSource
 import org.anmican.overlay.io.ControlPackSource
 import org.anmican.overlay.io.DEFAULT_CONTROL_LAYOUT_ASSET_DIR

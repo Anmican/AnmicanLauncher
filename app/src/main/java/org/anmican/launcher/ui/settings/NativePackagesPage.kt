@@ -123,11 +123,6 @@ internal fun NativePackagesPage(actions: NativePageActions) {
         items(groups.values.toList(), key = { it.first().id }) { members ->
             NativeLibraryItem(members, state.busy) { dialog = it }
         }
-        items(manager.bundledNames, key = { it }) { name ->
-            OutlinedButton(onClick = { manager.importBundled(name) }, enabled = !state.busy) {
-                Text(stringResource(R.string.import_bundled_native, name))
-            }
-        }
     }
 
     when (val current = dialog) {
@@ -201,6 +196,7 @@ private fun NativeLibraryItem(
 ) {
     val record = members.first().record
     val group = record.group
+    val isBundled = members.all { it.bundled }
     val title = group?.let { "${it.name} ${it.version}" } ?: record.name
     val summary = if (group == null) record.filename else stringResource(R.string.native_components, members.size)
     var details by remember { mutableStateOf(false) }
@@ -215,23 +211,40 @@ private fun NativeLibraryItem(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Text(
-                        summary,
-                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isBundled) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                stringResource(R.string.component_bundled),
+                                Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text(
+                            summary,
+                            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
-            IconButton(enabled = !busy, onClick = {
-                onRemove(if (group == null) NativeRemovalTarget.Single(members.single())
-                    else NativeRemovalTarget.Group(group, members))
-            }) {
-                Icon(
-                    painterResource(R.drawable.ic_delete),
-                    stringResource(if (group == null) R.string.remove else R.string.remove_group),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+            if (!isBundled) {
+                IconButton(enabled = !busy, onClick = {
+                    onRemove(if (group == null) NativeRemovalTarget.Single(members.single())
+                        else NativeRemovalTarget.Group(group, members))
+                }) {
+                    Icon(
+                        painterResource(R.drawable.ic_delete),
+                        stringResource(if (group == null) R.string.remove else R.string.remove_group),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
             IconButton(onClick = { details = true }) {
                 Icon(painterResource(R.drawable.ic_info), stringResource(R.string.details))
@@ -249,7 +262,7 @@ private fun NativeLibraryItem(
                     Text(item.artifact, style = MaterialTheme.typography.titleSmall)
                     Text("${item.filename} · ${item.abi} · API ${item.minAndroidApi}+")
                     Text(stringResource(R.string.native_compatible, item.compatibleVersions.joinToString(", ")))
-                    if (group != null) TextButton(enabled = !busy, onClick = {
+                    if (group != null && !library.bundled) TextButton(enabled = !busy, onClick = {
                         details = false
                         onRemove(NativeRemovalTarget.Single(library))
                     }) { Text(stringResource(R.string.remove)) }

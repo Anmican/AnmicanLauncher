@@ -193,8 +193,8 @@ fun LauncherApp(
     var acknowledgedJre by rememberSaveable { mutableStateOf<String?>(null) }
     var acknowledgedDriver by rememberSaveable { mutableStateOf<String?>(null) }
     val launcherMessage = state.message
-    val jreProblem = jre.value.initializationProblem?.takeUnless { it == acknowledgedJre }
-    val driverProblem = vulkan.value.initializationProblem?.takeUnless { it == acknowledgedDriver }
+    val jreProblem = jre.value.error?.takeUnless { it == acknowledgedJre }
+    val driverProblem = vulkan.value.error?.takeUnless { it == acknowledgedDriver }
     val message = launcherMessage ?: jreProblem ?: driverProblem
     LaunchedEffect(
         message,
