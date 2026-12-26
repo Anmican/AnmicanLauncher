@@ -2,7 +2,6 @@ package org.anmican.launcher.game
 
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
-import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -73,7 +72,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertEquals(listOf(lwjglCore.id, freetype.id, jna.id), selection.ids)
         val loaded = storage.loadSelected(selection.ids)
         assertEquals(selection, loaded)
-        val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
+        val args = JvmArguments.nativePackageArguments(loaded)
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${freetype.directory}" in args)
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.freetype.libname=") })
         assertTrue("-Djna.boot.library.path=${jna.directory}" in args)
@@ -131,7 +130,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertEquals(newFreetype.file, selection.libraryPath("org.lwjgl:lwjgl-freetype"))
         val loaded = storage.loadSelected(selection.ids)
         assertEquals(selection, loaded)
-        val args = JvmArguments.forAndroid(loaded, Path.of("extract"), "apk!/lib/libanmican_sdl_input.so")
+        val args = JvmArguments.nativePackageArguments(loaded)
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${newFreetype.directory}" in args)
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.freetype.libname=") })
         storage.verifyForLaunch(lwjglCore)

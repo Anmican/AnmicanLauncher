@@ -21,7 +21,6 @@ import org.anmican.launcher.game.launch.JvmMemory
 import org.anmican.launcher.game.launch.LaunchPlan
 import org.anmican.launcher.game.launch.LaunchPlanBuilder
 import org.anmican.launcher.game.launch.ResolvedGameVersion
-import org.anmican.launcher.game.utils.NativeLibraries
 import org.anmican.launcher.jre.JreImage
 import org.anmican.launcher.jre.JvmLaunchRequest
 import org.anmican.launcher.jre.JvmLauncher
@@ -164,11 +163,7 @@ internal class GameSession(
         val heap = JvmMemory.resolve(gameSettings.memory, DeviceMemory.readRam(context)) {
             DeviceMemory.readSwapFreeMb()
         }
-        val runtime = JvmArguments.forAndroid(
-            natives,
-            extractionDirectory,
-            NativeLibraries.directPath(context, "libanmican_sdl_input.so"),
-        )
+        val runtime = JvmArguments.forAndroid(context, natives, extractionDirectory)
         val agent = screenProbe?.prepare(context, jre, nativeRuntime)
         val plan = LaunchPlanBuilder(files)
             .runtime(if (agent == null) runtime else runtime + agent)

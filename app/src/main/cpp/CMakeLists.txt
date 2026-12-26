@@ -24,5 +24,5 @@ target_link_options(anmican_game_hooks PRIVATE "LINKER:-z,global")
 find_package(SDL3 REQUIRED CONFIG)
 
 # LWJGL resolves SDL symbols through this library and its libSDL3 dependency.
-add_library(anmican_sdl_input SHARED sdl/sdl_input.cpp)
-target_link_libraries(anmican_sdl_input PRIVATE SDL3::SDL3-shared dl)
+add_library(anmican_sdl SHARED sdl/sdl_input.cpp)
+target_link_libraries(anmican_sdl PRIVATE SDL3::SDL3-shared dl)

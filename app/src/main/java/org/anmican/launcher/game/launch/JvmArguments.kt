@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.game.launch
 
+import android.content.Context
 import java.nio.file.Path
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.R
@@ -13,6 +14,7 @@ import org.anmican.launcher.appString
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
+import org.anmican.launcher.game.utils.NativeLibraries
 
 object JvmArguments {
 
@@ -104,12 +106,22 @@ object JvmArguments {
     }
 
     internal fun forAndroid(
+        context: Context,
         selection: RuntimeNativePackages.Selection,
         extractionDirectory: Path,
-        sdlInputPath: String,
     ): List<String> = buildList {
         // ZGC enables NUMA ergonomically; Android blocks get_mempolicy with SIGSYS.
         add("-XX:-UseNUMA")
+        addAll(nativePackageArguments(selection))
+        add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
+        add("-Dorg.lwjgl.egl.libname=libEGL.so")
+        add("-Dorg.lwjgl.system.allocator=system")
+        val sdlPath = NativeLibraries.directPath(context, "libanmican_sdl.so")
+        add("-Dorg.lwjgl.sdl.libname=$sdlPath")
+        add("-Dorg.lwjgl.system.SharedLibraryExtractPath=$extractionDirectory")
+    }
+
+    internal fun nativePackageArguments(selection: RuntimeNativePackages.Selection): List<String> = buildList {
         // HotSpot identifies as Linux; never extract the glibc JNI binary from the game JAR.
         add("-Djna.nosys=true")
         add("-Djna.noclasspath=true")
@@ -117,11 +129,6 @@ object JvmArguments {
         if (selection.lwjglDirectories.isNotEmpty()) {
             add("-Dorg.lwjgl.librarypath=${selection.lwjglDirectories.joinToString(":")}")
         }
-        add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
-        add("-Dorg.lwjgl.egl.libname=libEGL.so")
-        add("-Dorg.lwjgl.system.allocator=system")
-        add("-Dorg.lwjgl.sdl.libname=$sdlInputPath")
-        add("-Dorg.lwjgl.system.SharedLibraryExtractPath=$extractionDirectory")
     }
 
     /**
