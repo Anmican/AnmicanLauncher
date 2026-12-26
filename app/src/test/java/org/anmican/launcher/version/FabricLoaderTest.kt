@@ -9,6 +9,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.anmican.launcher.R
+import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.download.Sha1
@@ -94,9 +96,9 @@ class FabricLoaderTest : StringResourceTest() {
         Files.writeString(directory.resolve("vanilla.json"), base())
         val fabric = directory.resolve(Fabric.configFileName)
         Files.writeString(fabric, profile().replace("26.3", "26.4"))
-        assertEquals("加载器配置与原版版本不匹配", manager.scan().versions.single().configurationError)
+        assertEquals(R.string.loader_version_mismatch, (manager.scan().versions.single().configurationError as? InvalidInput)?.reason)
         Files.writeString(directory.resolve("neoforge.json"), "{}")
-        assertEquals("实例目录包含多个加载器配置", manager.scan().versions.single().configurationError)
+        assertEquals(R.string.multiple_loader_configs, (manager.scan().versions.single().configurationError as? InvalidInput)?.reason)
     }
 
     private val jar = "jar".toByteArray()
@@ -146,7 +148,7 @@ class FabricLoaderTest : StringResourceTest() {
         }.build()
         val root = temporary.newFolder("files").toPath()
         val instances = InstanceManager(root)
-        val installer = InstanceInstaller(instances, VersionSettingsData())
+        val installer = InstanceInstaller(instances, VersionSettingsData(defaultGameLanguage = "zh_cn"))
         fun operation() = DownloadSession(cacheDir = root.resolve("cache"),
             engine = DownloadEngine(client, attempts = 1))
         val summary = VersionManifest.VersionSummary("26.3", "release", "https://test.invalid/version.json",

@@ -10,7 +10,6 @@ import android.content.Context
 import java.nio.file.Path
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.R
-import org.anmican.launcher.appString
 import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
@@ -34,7 +33,7 @@ object JvmArguments {
         classpath: String,
         modulePath: String?,
         addModules: String?,
-        notes: MutableList<String>,
+        notes: MutableList<LaunchNote>,
     ): List<String> {
         val versionWithPaths = withLaunchPaths(versionArgs, nativesDir, classpath, modulePath, addModules, notes)
         val merged = versionWithPaths + androidArgs + JvmMemory.withoutHeapOptions(customArgs)
@@ -81,17 +80,17 @@ object JvmArguments {
         classpath: String,
         modulePath: String?,
         addModules: String?,
-        notes: MutableList<String>,
+        notes: MutableList<LaunchNote>,
     ): List<String> = buildList {
         addAll(arguments)
         if (arguments.none { it.contains("-Djava.library.path=") }) {
             add("-Djava.library.path=$nativesDir")
-            notes += appString(R.string.library_path_fallback, nativesDir)
+            notes += LaunchNote.LibraryPathFallback(nativesDir)
         }
         if (arguments.none { it == "-cp" || it.startsWith("-cp=") || it == "-classpath" }) {
             add("-cp")
             add(classpath)
-            notes += appString(R.string.classpath_fallback)
+            notes += LaunchNote.ClasspathFallback
         }
         if (modulePath != null) {
             add("--module-path")
@@ -100,8 +99,7 @@ object JvmArguments {
                 add("--add-modules")
                 add(it)
             }
-            notes += appString(R.string.module_path, modulePath) +
-                    (addModules?.let { " --add-modules $it" } ?: "")
+            notes += LaunchNote.ModulePath(modulePath, addModules)
         }
     }
 

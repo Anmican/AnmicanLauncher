@@ -7,8 +7,6 @@
 package org.anmican.launcher.version.metadata
 
 import kotlinx.serialization.Serializable
-import org.anmican.launcher.R
-import org.anmican.launcher.appString
 
 @Serializable
 data class Rule(
@@ -45,12 +43,12 @@ internal object RuleEngine {
     fun applicability(
         rules: List<Rule>?,
         profile: VersionRuleContext,
-        notes: MutableList<String>? = null,
+        onMissingOsVersion: ((String) -> Unit)? = null,
     ): RuleApplicability {
         if (rules == null) return RuleApplicability.COMMON
         var result = RuleApplicability.EXCLUDED
         for (rule in rules) {
-            if (matches(rule, profile, notes)) {
+            if (matches(rule, profile, onMissingOsVersion)) {
                 result = when {
                     rule.action != "allow" -> RuleApplicability.EXCLUDED
                     rule.os?.name.equals("linux", ignoreCase = true) -> RuleApplicability.LINUX
@@ -64,7 +62,7 @@ internal object RuleEngine {
     private fun matches(
         rule: Rule,
         profile: VersionRuleContext,
-        notes: MutableList<String>?
+        onMissingOsVersion: ((String) -> Unit)?
     ): Boolean {
         rule.os?.let { os ->
             if (os.name != null && !os.name.equals(profile.osName, ignoreCase = true)) return false
@@ -86,7 +84,7 @@ internal object RuleEngine {
             if (os.version != null) {
                 val actual = profile.osVersion
                 if (actual == null) {
-                    notes?.add(appString(R.string.missing_os_version, os.version))
+                    onMissingOsVersion?.invoke(os.version)
                     return false
                 } else if (!runCatching { Regex(os.version).containsMatchIn(actual) }.getOrDefault(
                         false

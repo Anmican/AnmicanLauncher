@@ -43,12 +43,12 @@ internal class ComponentProbeService : Service() {
                 try {
                     data.putString(REPLY, probe(args).toString())
                 } catch (error: Throwable) {
-                    Log.e("ComponentProbe", getString(R.string.probe_failure), error)
+                    Log.e("ComponentProbe", "[probe] Component probe failed", error)
                     data.putString(ERROR, error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.probe_failure))
                 }
                 runCatching {
                     reply.send(Message.obtain().apply { what = RESULT; this.data = data })
-                }.onFailure { Log.e("ComponentProbe", getString(R.string.probe_send_failed), it) }
+                }.onFailure { Log.e("ComponentProbe", "[probe] Failed to send probe result", it) }
             }, "component-probe").start()
         }
         true

@@ -134,7 +134,7 @@ class GameActivity : SDLActivity() {
             val runtimeSettings = try {
                 RuntimeGameSettings.data.first()
             } catch (error: IOException) {
-                Log.e("AnmicanLauncher/Game", getString(R.string.cannot_read_game_settings), error)
+                Log.e("AnmicanLauncher/Game", "[game] Could not read game settings", error)
                 RuntimeGameSettingsData()
             }
             val binding = GameOverlayBinding(

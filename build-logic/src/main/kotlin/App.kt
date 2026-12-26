@@ -16,6 +16,13 @@ import org.gradle.kotlin.dsl.withType
 
 class AppPlugin : Plugin<Project> {
     override fun apply(project: Project) = with(project) {
+        // Keep the test worker and its cache key in sync with the Gradle JVM locale.
+        val language = providers.systemProperty("user.language")
+        val country = providers.systemProperty("user.country")
+        tasks.withType<Test>().configureEach {
+            language.orNull?.let { systemProperty("user.language", it) }
+            country.orNull?.let { systemProperty("user.country", it) }
+        }
         registerSdl()
         registerBundledNatives()
         pluginManager.withPlugin("com.android.application") {

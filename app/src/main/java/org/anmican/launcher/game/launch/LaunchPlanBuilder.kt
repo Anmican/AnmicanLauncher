@@ -9,7 +9,6 @@ package org.anmican.launcher.game.launch
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.account.ANMICAN_CLIENT_ID
-import org.anmican.launcher.appString
 import org.anmican.launcher.utils.WindowSize
 import org.anmican.launcher.version.metadata.VersionArgument
 
@@ -29,13 +28,14 @@ internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
         require(files.instanceId == request.instanceId)
         val version = files.version
         val mainClass = version.mainClass ?: throw InvalidState(R.string.missing_mainclass_in_version_json)
-        val notes = mutableListOf<String>()
+        val notes = mutableListOf<LaunchNote>()
         val profile = files.profile
         val classpath = files.classpath.joinToString(":")
         val subs = substitutions(files, windowSize, request, classpath)
         val arguments = version.arguments
         fun resolve(args: List<VersionArgument>) =
-            version.resolveArguments(args, profile, notes).map { substitute(it, subs, notes) }
+            version.resolveArguments(args, profile) { notes += LaunchNote.MissingOsVersion(it) }
+                .map { substitute(it, subs, notes) }
         val versionJvm = resolve(arguments?.defaultUserJvm.orEmpty() + arguments?.jvm.orEmpty())
         val versionGame = resolve(arguments?.game.orEmpty())
 
@@ -100,14 +100,15 @@ internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
     private fun substitute(
         text: String,
         subs: Map<String, String>,
-        notes: MutableList<String>
+        notes: MutableList<LaunchNote>
     ): String {
         if (!text.contains("\${")) return text
         return PLACEHOLDER.replace(text) { m ->
             val key = m.groupValues[1]
             val v = subs[key]
             if (v == null) {
-                if (notes.none { it.contains(key) }) notes += appString(R.string.unresolved_argument, key)
+                val note = LaunchNote.UnresolvedArgument(key)
+                if (note !in notes) notes += note
                 ""
             } else {
                 v

@@ -92,7 +92,7 @@ fun List<ResourceVerificationIssue>.summaryTitle(): String {
         hasMissing -> appString(R.string.missing)
         else -> appString(R.string.damaged)
     }
-    return "$categoryLabel$suffix"
+    return appString(R.string.resource_issue_title, categoryLabel, suffix)
 }
 
 private fun formatExceptionMessage(issues: List<ResourceVerificationIssue>): String {

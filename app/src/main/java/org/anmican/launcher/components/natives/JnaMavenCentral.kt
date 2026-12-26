@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.download.DownloadItem
@@ -69,9 +70,7 @@ internal object JnaMavenCentral {
         storage: RuntimeNativePackages,
         downloads: DownloadSession,
     ): RuntimeNativePackages.InstalledLibrary {
-        val release = checkNotNull(releaseFor(version)) {
-            appString(R.string.jna_unmapped_version, version)
-        }
+        val release = releaseFor(version) ?: throw InvalidState(R.string.jna_unmapped_version, version)
         val library = NativePackageManifest.Library(
             name = "JNA ${release.version}",
             artifact = NativeRequirements.JNA,
@@ -87,10 +86,9 @@ internal object JnaMavenCentral {
         val aar = directory.resolve(release.aarName)
         val item = DownloadItem(release.url, aar, ExpectedHash.sha256(release.aar.sha256), release.aar.size)
         val result = downloads.download(DownloadTask(listOf(item)))
-        check(result.ok) {
+        if (!result.ok) {
             val detail = result.items.singleOrNull()?.error ?: result.error
-            appString(R.string.jna_download_failed, release.version) +
-                detail?.let { "\n$it" }.orEmpty()
+            throw InvalidState(R.string.jna_download_failed, release.version, detail?.let { "\n$it" }.orEmpty())
         }
 
         currentCoroutineContext().ensureActive()

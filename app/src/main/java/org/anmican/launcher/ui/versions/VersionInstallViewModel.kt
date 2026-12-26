@@ -7,7 +7,6 @@
 package org.anmican.launcher.ui.versions
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.nio.file.Path
@@ -30,7 +29,7 @@ import org.anmican.launcher.tasks.TaskId
 import org.anmican.launcher.version.MeteredDownloadPrompt
 import org.anmican.launcher.version.VanillaUpdate
 import org.anmican.launcher.version.files.DownloadSession
-import org.anmican.launcher.version.instanceNameMessageRes
+import org.anmican.launcher.ui.userMessage
 import org.anmican.launcher.version.loader.LoaderBuild
 import org.anmican.launcher.version.loader.ModLoaderProvider
 import org.anmican.launcher.version.metadata.VersionManifest
@@ -146,9 +145,7 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
                 formState.update { it.copy(loadingVersions = false) }
                 throw cancelled
             } catch (error: Exception) {
-                val message = error.instanceNameMessageRes()?.let { anmican.getString(it) }
-                    ?: error.message
-                    ?: error.toString()
+                val message = error.userMessage()
                 log(message)
                 formState.update { it.copy(loadingVersions = false, formError = message) }
             }
@@ -164,7 +161,6 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun log(message: String) {
-        Log.i("AnmicanLauncher", message)
         formState.update { it.copy(log = (it.log + message).takeLast(400)) }
     }
 

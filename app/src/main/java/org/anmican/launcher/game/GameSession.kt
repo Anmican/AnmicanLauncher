@@ -18,6 +18,7 @@ import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
+import org.anmican.launcher.game.launch.LaunchNote
 import org.anmican.launcher.game.launch.LaunchPlan
 import org.anmican.launcher.game.launch.LaunchPlanBuilder
 import org.anmican.launcher.game.launch.ResolvedGameVersion
@@ -108,33 +109,33 @@ internal class GameSession(
             runGame(buildPlan())
         } catch (error: Exception) {
             val detail = describeGameException(error, accessToken)
-            Log.e(TAG, "${context.getString(R.string.launch_failed)}\n$detail")
+            Log.e(TAG, "[launch] Launch failed\n$detail")
             recordOutcome(GameExitKind.LAUNCH_ERROR, detail = detail)
         }
     }
 
     private fun runGame(plan: LaunchPlan) {
-        Log.i(TAG, context.getString(R.string.game_version_main_class, plan.instanceId, plan.mainClass) +
-            context.getString(R.string.launch_argument_counts, plan.jvmArgs.size, plan.gameArgs.size, plan.classpath.size))
+        Log.i(TAG, "[launch] Version ${plan.instanceId}, main class ${plan.mainClass}, " +
+            "JVM args=${plan.jvmArgs.size}, game args=${plan.gameArgs.size}, classpath=${plan.classpath.size}")
         val tmpDir = Files.createDirectories(context.cacheDir.toPath().resolve("jvm-tmp"))
-        val driverName = (vulkanDriver as? VulkanDriver.Custom)?.path ?: context.getString(R.string.system)
+        val driverPath = (vulkanDriver as? VulkanDriver.Custom)?.path
 
         try {
             nativeRuntime.installVulkanDriver(context, vulkanDriver)
         } catch (error: Exception) {
             val detail = buildString {
-                append(redactExitDetail(context.getString(R.string.driver_binding_failed, driverName), accessToken))
+                append(redactExitDetail(context.getString(R.string.driver_binding_failed, driverPath ?: context.getString(R.string.system)), accessToken))
                 append('\n').append(describeGameException(error, accessToken))
             }
-            Log.e(TAG, "${context.getString(R.string.jvm_startup_failed)}\n$detail")
+            Log.e(TAG, "[launch] Vulkan driver binding failed\n${describeGameException(error, accessToken)}")
             recordOutcome(GameExitKind.LAUNCH_ERROR, detail = detail)
             return
         }
-        Log.i(TAG, context.getString(R.string.vulkan_loaded_driver, driverName))
+        Log.i(TAG, "[vulkan] Loaded driver ${driverPath ?: "system"}")
 
         val arguments = plan.argv()
-        Log.i(TAG, context.getString(R.string.launch_arguments_main_class, arguments.size, plan.mainClass))
-        Log.i(TAG, context.getString(R.string.graphics_backend))
+        Log.i(TAG, "[launch] ${arguments.size} arguments, main class ${plan.mainClass}")
+        Log.i(TAG, "[launch] Minecraft graphics backend: Vulkan")
         Log.i(TAG, "[launch] ${JvmArguments.memoryOptionsSummary(plan.jvmArgs)}")
         plan.jvmArgs.filter {
             it.startsWith("-Dorg.lwjgl.") || it.startsWith("-Djna.") ||
@@ -148,10 +149,10 @@ internal class GameSession(
             linkerNamespace = nativeRuntime.linkerNamespace.handle,
         ))
         if (exitCode == 0) {
-            Log.i(TAG, context.getString(R.string.game_normal_exit))
+            Log.i(TAG, "[launch] Game exited normally")
             recordOutcome(GameExitKind.NORMAL, exitCode = 0)
         } else {
-            Log.e(TAG, context.getString(R.string.game_abnormal_exit, exitCode))
+            Log.e(TAG, "[launch] Game exited with code $exitCode")
             recordOutcome(GameExitKind.NON_ZERO_EXIT, exitCode = exitCode)
         }
     }
@@ -168,7 +169,7 @@ internal class GameSession(
         val plan = LaunchPlanBuilder(files)
             .runtime(if (agent == null) runtime else runtime + agent)
             .build(windowSize, request, heap)
-        plan.notes.filter { it.contains(context.getString(R.string.unresolved_argument_prefix)) }.forEach { Log.w(TAG, "[plan] $it") }
+        plan.notes.filterIsInstance<LaunchNote.UnresolvedArgument>().forEach { Log.w(TAG, "[plan] ${it.toLogLine()}") }
         return plan
     }
 

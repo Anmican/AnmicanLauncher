@@ -10,5 +10,5 @@ import android.os.SystemClock
 import android.util.Log
 
 internal fun startupTrace(sessionId: String, event: String, elapsedMs: Long = SystemClock.elapsedRealtime()) {
-    Log.i("AnmicanStartup", "session=$sessionId elapsedMs=$elapsedMs $event")
+    Log.i("AnmicanStartup", "[startup] session=$sessionId elapsedMs=$elapsedMs $event")
 }

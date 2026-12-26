@@ -1,5 +1,7 @@
 package org.anmican.launcher.version
 
+import org.anmican.launcher.R
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.metadata.MinecraftJson
 
@@ -118,15 +120,15 @@ class VersionMetadataTest : StringResourceTest() {
         val result = VersionMetadata.fetchBytes(entry, downloader)
         assertContentEquals(bytes, result)
         assertFailsWith<IllegalStateException> { VersionMetadata.fetchBytes(entry.copy(sha1 = "0".repeat(40)), downloader) }
-        val wrongId = assertFailsWith<IllegalStateException> {
+        val wrongId = assertFailsWith<InvalidState> {
             VersionMetadata.fetchBytes(entry.copy(id = "26.4"), downloader)
         }
-        val wrongType = assertFailsWith<IllegalStateException> {
+        val wrongType = assertFailsWith<InvalidState> {
             VersionMetadata.fetchBytes(
                 entry.copy(url = "https://test.invalid/snapshot.json", sha1 = Sha1.hex(snapshotBytes)), downloader,
             )
         }
-        assertEquals("版本元数据与清单不一致", wrongId.message)
-        assertEquals(wrongId.message, wrongType.message)
+        assertEquals(R.string.version_metadata_differs_from_manifest, wrongId.reason)
+        assertEquals(wrongId.reason, wrongType.reason)
     }
 }

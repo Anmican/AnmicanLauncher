@@ -22,7 +22,7 @@ internal fun publishGameSession(context: Context, sessionId: String) {
         context.getSystemService(ActivityManager::class.java)
             ?.setProcessStateSummary((GAME_SESSION_MARKER + sessionId).encodeToByteArray())
     } catch (_: RuntimeException) {
-        Log.w("AnmicanLauncher/Game", "Could not attach the game session to Android exit info")
+        Log.w("AnmicanLauncher/Game", "[game] Could not attach the game session to Android exit info")
     }
 }
 

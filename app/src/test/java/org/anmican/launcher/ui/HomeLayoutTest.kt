@@ -2,6 +2,8 @@ package org.anmican.launcher.ui
 
 import java.nio.file.Path
 import java.nio.file.Paths
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.ui.home.formatResourceIssueSummary
 import org.anmican.launcher.ui.home.swipeChoices
@@ -34,27 +36,30 @@ class HomeLayoutTest : StringResourceTest() {
         fun issue(category: ResourceCategory, kind: ResourceProblemKind, name: String = "file") =
             ResourceVerificationIssue(category, kind, Path.of(name), name, kind.label)
 
-        assertEquals("游戏资源缺失", listOf(issue(ResourceCategory.ASSETS, ResourceProblemKind.MISSING)).summaryTitle())
-        assertEquals("游戏资源损坏", listOf(issue(ResourceCategory.ASSETS, ResourceProblemKind.CORRUPTED)).summaryTitle())
+        fun title(category: ResourceCategory?, problem: Int) =
+            appString(R.string.resource_issue_title, category?.label ?: appString(R.string.game_files), appString(problem))
+
+        assertEquals(title(ResourceCategory.ASSETS, R.string.missing), listOf(issue(ResourceCategory.ASSETS, ResourceProblemKind.MISSING)).summaryTitle())
+        assertEquals(title(ResourceCategory.ASSETS, R.string.damaged), listOf(issue(ResourceCategory.ASSETS, ResourceProblemKind.CORRUPTED)).summaryTitle())
         assertEquals(
-            "游戏资源缺失或损坏",
+            title(ResourceCategory.ASSETS, R.string.missing_or_damaged),
             listOf(
                 issue(ResourceCategory.ASSETS, ResourceProblemKind.MISSING, "a"),
                 issue(ResourceCategory.ASSETS, ResourceProblemKind.CORRUPTED, "b"),
             ).summaryTitle(),
         )
-        assertEquals("客户端文件缺失", listOf(issue(ResourceCategory.CLIENT, ResourceProblemKind.MISSING)).summaryTitle())
-        assertEquals("游戏依赖库损坏", listOf(issue(ResourceCategory.LIBRARIES, ResourceProblemKind.CORRUPTED)).summaryTitle())
-        assertEquals("模组加载器文件损坏", listOf(issue(ResourceCategory.MOD_LOADER, ResourceProblemKind.UNREADABLE)).summaryTitle())
+        assertEquals(title(ResourceCategory.CLIENT, R.string.missing), listOf(issue(ResourceCategory.CLIENT, ResourceProblemKind.MISSING)).summaryTitle())
+        assertEquals(title(ResourceCategory.LIBRARIES, R.string.damaged), listOf(issue(ResourceCategory.LIBRARIES, ResourceProblemKind.CORRUPTED)).summaryTitle())
+        assertEquals(title(ResourceCategory.MOD_LOADER, R.string.damaged), listOf(issue(ResourceCategory.MOD_LOADER, ResourceProblemKind.UNREADABLE)).summaryTitle())
         assertEquals(
-            "游戏文件缺失",
+            title(null, R.string.missing),
             listOf(
                 issue(ResourceCategory.CLIENT, ResourceProblemKind.MISSING, "a"),
                 issue(ResourceCategory.ASSETS, ResourceProblemKind.MISSING, "b"),
             ).summaryTitle(),
         )
         assertEquals(
-            "游戏文件缺失或损坏",
+            title(null, R.string.missing_or_damaged),
             listOf(
                 issue(ResourceCategory.LIBRARIES, ResourceProblemKind.MISSING, "a"),
                 issue(ResourceCategory.ASSETS, ResourceProblemKind.CORRUPTED, "b"),
@@ -62,7 +67,7 @@ class HomeLayoutTest : StringResourceTest() {
         )
 
         assertEquals(
-            "共发现 2 项游戏资源缺失，点击「修复此版本」可重新下载缺失或损坏的文件。",
+            appString(R.string.single_issue_summary, 2, ResourceCategory.ASSETS.label, ResourceProblemKind.MISSING.label),
             formatResourceIssueSummary(
                 listOf(
                     issue(ResourceCategory.ASSETS, ResourceProblemKind.MISSING, "a"),
@@ -71,7 +76,10 @@ class HomeLayoutTest : StringResourceTest() {
             ),
         )
         assertEquals(
-            "共发现 2 项游戏资源问题（缺失 1 项、损坏 1 项），点击「修复此版本」可重新下载缺失或损坏的文件。",
+            appString(R.string.category_issue_summary, 2, ResourceCategory.ASSETS.label,
+                listOf(ResourceProblemKind.MISSING, ResourceProblemKind.CORRUPTED).joinToString(appString(R.string.list_separator)) {
+                    appString(R.string.issue_kind_count, it.label, 1)
+                }),
             formatResourceIssueSummary(
                 listOf(
                     issue(ResourceCategory.ASSETS, ResourceProblemKind.MISSING, "a"),
@@ -80,7 +88,10 @@ class HomeLayoutTest : StringResourceTest() {
             ),
         )
         assertEquals(
-            "共发现 3 项问题（游戏依赖库 1 项、游戏资源 2 项），点击「修复此版本」可重新下载缺失或损坏的文件。",
+            appString(R.string.issue_summary, 3, listOf(
+                appString(R.string.issue_category_count, ResourceCategory.LIBRARIES.label, 1),
+                appString(R.string.issue_category_count, ResourceCategory.ASSETS.label, 2),
+            ).joinToString(appString(R.string.list_separator))),
             formatResourceIssueSummary(
                 listOf(
                     issue(ResourceCategory.LIBRARIES, ResourceProblemKind.MISSING, "lib.jar"),

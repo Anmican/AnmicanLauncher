@@ -1,6 +1,9 @@
 package org.anmican.launcher.ui
 
 import java.nio.file.Path
+import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.natives.NativePackagesMissing
 import org.anmican.launcher.version.files.ResourceCategory
@@ -25,8 +28,17 @@ class LaunchErrorTest : StringResourceTest() {
         assertEquals(LaunchError.NativePackages(required), LaunchError.from("game", NativePackagesMissing(required)))
     }
 
-    @Test fun generalErrorKeepsFullDetailAndSummarizesFirstLine() {
+    @Test fun accountAndInstanceFailuresUseTheirResourceKeys() {
+        val account = LaunchError.from("game", InvalidState(R.string.account_removed)) as LaunchError.General
+        assertEquals(appString(R.string.account_removed), account.detail)
+        val conflict = org.anmican.launcher.version.InstanceManager.NameOccupiedException()
+        assertEquals(appString(R.string.name_already_in_use), conflict.userMessage())
+        val failure = InvalidState(R.string.manifest_missing_version, "test-id")
+        assertEquals(appString(R.string.manifest_missing_version, "test-id"), failure.userMessage())
+    }
+
+    @Test fun generalErrorKeepsFullDetailWithoutParsingIt() {
         val message = "First line\nSecond line"
-        assertEquals(LaunchError.General("First line", message), LaunchError.from("game", Exception(message)))
+        assertEquals(LaunchError.General(appString(R.string.launch_preparation_failed), message), LaunchError.from("game", Exception(message)))
     }
 }

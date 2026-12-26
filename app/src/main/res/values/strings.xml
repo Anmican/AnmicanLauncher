@@ -20,7 +20,6 @@
     <string name="enter_a_valid_player_name">Enter a valid player name</string>
     <string name="duplicate_offline_name">An offline account with this name already exists</string>
     <string name="offline_account_missing">This offline account no longer exists</string>
-    <string name="credential_cleanup_will_retry_on_startup">Credential cleanup will retry on startup</string>
     <string name="original_account_required">Sign in with the original Microsoft account</string>
     <string name="refresh_token_missing">Microsoft provided no refresh token. Sign in again.</string>
     <string name="account_removed">Account removed</string>
@@ -55,7 +54,6 @@
     <string name="sign_in_timeout">Microsoft sign-in timed out. Try again.</string>
     <string name="authorization_incomplete">Microsoft authorization incomplete. Try again.</string>
     <string name="signing_certificate_missing">Cannot identify the Anmican Launcher signing certificate</string>
-    <string name="cannot_refresh_version_manifest">Cannot refresh version manifest</string>
     <string name="cannot_read_component">Cannot read component</string>
     <string name="component_initialization_failed">Component initialization failed</string>
     <string name="operation_failed">Operation failed</string>
@@ -165,23 +163,10 @@
     <string name="must_contain_hexadecimal_digits">%1$s must contain %2$s hexadecimal digits</string>
     <string name="download_failed">Download failed: %1$s -&gt; %2$s, %3$s</string>
     <string name="size_or_hash_mismatch">Size or hash mismatch: %1$s</string>
-    <string name="cannot_read_game_settings">Cannot read game settings</string>
     <string name="missing_game_launch_request">Missing game launch request</string>
     <string name="launch_failed">Launch failed</string>
-    <string name="game_version_main_class">"[game] Version %1$s, main class %2$s, "</string>
-    <string name="launch_argument_counts">%1$s JVM arguments, %2$s game arguments, %3$s classpath entries</string>
     <string name="system">System</string>
     <string name="driver_binding_failed">[vulkan] Failed to load driver into game namespace: %1$s</string>
-    <string name="jvm_startup_failed">[game] Failed before JVM startup: -7</string>
-    <string name="vulkan_loaded_driver">[vulkan] Loaded driver: %1$s</string>
-    <string name="launch_arguments_main_class">[launch] %1$s arguments, main class %2$s</string>
-    <string name="graphics_backend">[launch] Minecraft graphics backend: vulkan (official --graphicsBackend option)</string>
-    <string name="game_normal_exit">[game] Normal exit</string>
-    <string name="game_abnormal_exit">[game] Abnormal exit: %1$s</string>
-    <string name="unresolved_argument_prefix">No value for</string>
-    <string name="library_path_fallback">Version JSON omitted -Djava.library.path. Added %1$s</string>
-    <string name="classpath_fallback">Version JSON omitted -cp. Added classpath.</string>
-    <string name="module_path">Using module path: --module-path %1$s</string>
     <string name="jvm_arguments_cannot_contain_null_characters">JVM arguments cannot contain null characters</string>
     <string name="unclosed_quote_in_jvm_arguments">Unclosed quote in JVM arguments</string>
     <string name="heap_range_hint">Set the heap limit to 1024–%1$s MiB in steps of 256 MiB.</string>
@@ -192,7 +177,6 @@
     <string name="jre_check_required">Selected JRE has no valid check result</string>
     <string name="driver_check_required">Selected Vulkan driver has no valid check result</string>
     <string name="missing_mainclass_in_version_json">Missing mainClass in version JSON</string>
-    <string name="unresolved_argument">No value for ${%1$s} in arguments. Using an empty string.</string>
     <string name="classpath_missing_files_including">Classpath missing %1$s files, including %2$s</string>
     <string name="cannot_load_library_directly_from_apk">Cannot load library directly from APK: %1$s</string>
     <string name="must_be_uncompressed">%1$s must be uncompressed</string>
@@ -299,7 +283,6 @@
     <string name="import_in_progress">Importing</string>
     <string name="check_in_progress">Checking</string>
     <string name="deletion_in_progress">Deleting</string>
-    <string name="check_failed">Check failed</string>
     <string name="files_missing">Files missing</string>
     <string name="check">Check</string>
     <string name="details">Details</string>
@@ -397,7 +380,7 @@
     <string name="jna_download_progress">Downloading and installing JNA %1$s…</string>
     <string name="jna_library_ready">The JNA %1$s native library is ready</string>
     <string name="jna_unmapped_version">No verified Maven Central AAR for JNA %1$s. Import a compatible ZIP.</string>
-    <string name="jna_download_failed">Could not download or verify JNA %1$s. Please try again.</string>
+    <string name="jna_download_failed">Could not download or verify JNA %1$s. Please try again.%2$s</string>
     <string name="jna_missing_aar_entry">The JNA AAR is missing %1$s</string>
     <string name="jna_bad_elf_size">The ARM64 library in the JNA AAR has an invalid size</string>
     <string name="jna_bad_elf_checksum">The size or SHA-256 of the ARM64 library in the JNA AAR did not match</string>
@@ -524,7 +507,6 @@
     <string name="no_file_manager">No file manager can open this folder: %1$s</string>
     <string name="verifying_files">Verifying files %1$s / %2$s</string>
     <string name="downloading_files">Downloading %1$s / %2$s files · %3$s%4$s</string>
-    <string name="cannot_check_for_vanilla_updates">Cannot check for vanilla updates</string>
     <string name="instance_or_version_manifest_changed">Instance or version manifest changed</string>
     <string name="update_instance_configuration">Update vanilla configuration · %1$s</string>
     <string name="upstream_vanilla_configuration_updated">Upstream vanilla configuration updated</string>
@@ -580,6 +562,7 @@
     <string name="missing">missing</string>
     <string name="damaged">damaged</string>
     <string name="unreadable">unreadable</string>
+    <string name="resource_issue_title">%1$s %2$s</string>
     <string name="game_files">Game files</string>
     <string name="missing_or_damaged">missing or damaged</string>
     <string name="more_issues">" (%1$s more issues)"</string>
@@ -675,7 +658,6 @@
     <string name="follow_system">System default</string>
     <string name="confirm_driver">Confirm the Vulkan driver first</string>
     <string name="driver_reimport">Driver file changed. Import it again.</string>
-    <string name="probe_send_failed">Cannot send check result</string>
     <string name="probe_exited">Check process exited unexpectedly</string>
     <string name="probe_failure">Component check failed</string>
     <string name="component_missing">Component files missing</string>

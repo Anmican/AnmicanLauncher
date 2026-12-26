@@ -9,6 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.game.launch.GameRequest
+import org.anmican.launcher.game.launch.LaunchNote
 import org.anmican.launcher.game.launch.OnlineGameSession
 import org.anmican.launcher.game.launch.ResolvedGameVersion
 import org.anmican.launcher.version.files.AssetIndex
@@ -154,6 +155,15 @@ class LaunchPlanTest : StringResourceTest() {
         assertEquals("vulkan", args[args.indexOf("--graphicsBackend") + 1])
     }
 
+    @Test fun unresolvedArgumentsAreDeduplicatedByExactKey() {
+        val game = """["${'$'}{longKey}", "${'$'}{longKey}", "${'$'}{Key}"]"""
+        val plan = testPlan(request(version(game = game)))
+        assertEquals(
+            listOf(LaunchNote.UnresolvedArgument("longKey"), LaunchNote.UnresolvedArgument("Key")),
+            plan.notes.filterIsInstance<LaunchNote.UnresolvedArgument>(),
+        )
+    }
+
     @Test
     fun `认不出的占位符清成空串并留痕，而不是原样传下去`() {
         // quickPlayPath 只在声明了对应 feature 时才会进参数，这里故意声明它。
@@ -162,7 +172,7 @@ class LaunchPlanTest : StringResourceTest() {
         assertTrue(idx >= 0, "声明了 feature 就该出现这个参数：${plan.gameArgs}")
         assertEquals("", plan.gameArgs[idx + 1], "没有取值来源的占位符应当被清成空串")
         assertTrue(
-            plan.notes.any { it.contains("quickPlayPath") },
+            plan.notes.any { it == LaunchNote.UnresolvedArgument("quickPlayPath") },
             "应当留一条 note 说明哪个占位符没有来源：${plan.notes}",
         )
     }
@@ -204,7 +214,7 @@ class LaunchPlanTest : StringResourceTest() {
             "classpath 开关只能出现一次：${plan.jvmArgs}",
         )
         assertTrue(
-            plan.notes.none { it.contains("没有给 -cp") || it.contains("没有给 -Djava.library.path") },
+            plan.notes.none { it is LaunchNote.ClasspathFallback || it is LaunchNote.LibraryPathFallback },
             "官方已经给了这两项，不该走兜底分支：${plan.notes}",
         )
     }
@@ -225,7 +235,7 @@ class LaunchPlanTest : StringResourceTest() {
             plan.jvmArgs.any { it == "-Djava.library.path=D:\\mc\\natives" },
             "缺 java.library.path 时必须补：${plan.jvmArgs}",
         )
-        assertTrue(plan.notes.any { it.contains("没有给 -cp") }, "兜底要留痕：${plan.notes}")
+        assertTrue(plan.notes.any { it is LaunchNote.ClasspathFallback }, "兜底要留痕：${plan.notes}")
     }
 
     /**

@@ -16,6 +16,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.anmican.launcher.R
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.components.natives.JnaMavenCentral
 import org.anmican.launcher.components.natives.NativeComponentManager
@@ -300,10 +302,10 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertEquals(listOf("5.17.0", "5.19.1", "5.19.1-mojang"), release.compatibleVersions)
         assertEquals(release, JnaMavenCentral.releaseFor("5.17.0"))
         assertEquals(release, JnaMavenCentral.releaseFor("5.19.1-mojang"))
-        val missing = assertFailsWith<IllegalStateException> {
+        val missing = assertFailsWith<InvalidState> {
             JnaMavenCentral.install("5.99-mojang", storage, downloads)
         }
-        assertTrue("尚无经过验证" in missing.message.orEmpty())
+        assertEquals(R.string.jna_unmapped_version, missing.reason)
         assertTrue(Files.notExists(downloads.cacheDir))
     }
 
@@ -350,10 +352,10 @@ class RuntimeNativePackagesTest : StringResourceTest() {
                     .build()
             }.build()
             val downloads = DownloadSession(root.resolve("cache"), engine = DownloadEngine(client, attempts = 1))
-            val error = assertFailsWith<IllegalStateException> {
+            val error = assertFailsWith<InvalidState> {
                 JnaMavenCentral.install("5.19.1", storage, downloads)
             }
-            assertTrue("下载或校验失败" in error.message.orEmpty())
+            assertEquals(R.string.jna_download_failed, error.reason)
             assertEquals(imported, storage.installed())
             assertTrue(Files.notExists(downloads.cacheDir.resolve("jna-maven-central").resolve(release.aarName)))
         }

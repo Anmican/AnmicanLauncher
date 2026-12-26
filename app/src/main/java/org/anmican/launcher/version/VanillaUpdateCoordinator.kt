@@ -60,7 +60,7 @@ internal class VanillaUpdateCoordinator(
                         manager.findVanillaUpdates(manifest) to existing
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        Log.w("AnmicanLauncher", app.getString(R.string.cannot_check_for_vanilla_updates), error)
+                        Log.w("AnmicanLauncher", "[versions] Failed to check for vanilla updates", error)
                         emptyList<VanillaUpdate>() to emptySet<Path>()
                     }
                 }

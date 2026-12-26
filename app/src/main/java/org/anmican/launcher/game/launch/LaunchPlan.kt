@@ -15,7 +15,7 @@ internal data class LaunchPlan(
     val classpath: List<String>,
     val workingDir: String,
     val nativesDir: String,
-    val notes: List<String>,
+    val notes: List<LaunchNote>,
 ) {
 
     override fun toString() = "LaunchPlan(instanceId=$instanceId, mainClass=$mainClass)"
@@ -32,3 +32,19 @@ internal data class LaunchPlan(
     fun classpathString(): String = classpath.joinToString(classpathSeparator())
 }
 
+
+internal sealed interface LaunchNote {
+    data class UnresolvedArgument(val key: String) : LaunchNote
+    data class LibraryPathFallback(val directory: String) : LaunchNote
+    data object ClasspathFallback : LaunchNote
+    data class ModulePath(val path: String, val addModules: String?) : LaunchNote
+    data class MissingOsVersion(val pattern: String) : LaunchNote
+
+    fun toLogLine(): String = when (this) {
+        is UnresolvedArgument -> "No value for argument $key. Using an empty string."
+        is LibraryPathFallback -> "Added missing -Djava.library.path=$directory"
+        ClasspathFallback -> "Added missing classpath argument"
+        is ModulePath -> "Using --module-path $path" + (addModules?.let { " --add-modules $it" } ?: "")
+        is MissingOsVersion -> "Skipped rule for os.version=$pattern because the OS version is unavailable"
+    }
+}

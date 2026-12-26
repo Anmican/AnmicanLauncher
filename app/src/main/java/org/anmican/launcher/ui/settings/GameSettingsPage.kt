@@ -128,10 +128,7 @@ private suspend fun previewMemory(context: Context, instance: GameInstance?): Me
             val version = instance?.requireVersion()
             val minimum = if (version == null) JvmMemory.FALLBACK_XMX_MB else
                 JvmMemory.minimumXmxMb(
-                    version.resolveJvmArguments(
-                        VersionRuleContext.ANDROID_ARM64_GAME,
-                        mutableListOf()
-                    )
+                    version.resolveJvmArguments(VersionRuleContext.ANDROID_ARM64_GAME)
                 )
             JvmMemory.recommend(minOf(it.totalMb, memory.getOrThrow().totalMb), minimum)
         }

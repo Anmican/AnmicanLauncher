@@ -28,7 +28,7 @@ internal class ScreenProbe {
         if (jre.readRelease()?.modules?.contains("java.instrument") != true ||
             !Files.isRegularFile(jre.home.resolve("lib/libinstrument.so"))
         ) {
-            Log.w(TAG, "Screen probe skipped: runtime lacks java.instrument or libinstrument.so")
+            Log.w(TAG, "[probe] Screen probe skipped: runtime lacks java.instrument or libinstrument.so")
             return null
         }
         return try {
@@ -40,7 +40,7 @@ internal class ScreenProbe {
             GameNativeRuntime.loadBridge(runtime.linkerNamespace.handle, library.toString())
             "-javaagent:$jar=$library"
         } catch (error: Exception) {
-            Log.w(TAG, "Screen probe unavailable", error)
+            Log.w(TAG, "[probe] Screen probe unavailable", error)
             null
         }
     }
@@ -48,7 +48,7 @@ internal class ScreenProbe {
     fun poll() {
         val raw = GameNativeRuntime.readScreen() ?: return
         current = decode(raw)
-        current?.let { Log.i(TAG, it.toString()) }
+        current?.let { Log.i(TAG, "[probe] $it") }
     }
 
     companion object {

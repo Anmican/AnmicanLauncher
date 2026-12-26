@@ -12,7 +12,6 @@ import kotlinx.serialization.json.JsonObject
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
-import org.anmican.launcher.appString
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.utils.writeAtomically
 import org.anmican.launcher.version.files.VersionFiles
@@ -86,7 +85,7 @@ class GameInstance internal constructor(
     var loader: ModLoader? = null
         private set
     val loaderName get() = loader?.displayName
-    var configurationError: String? = null
+    var configurationError: Exception? = null
         private set
     var unsupportedReason: String? = null
         private set
@@ -97,7 +96,7 @@ class GameInstance internal constructor(
         minecraftVersion = null
         loader = null
         unsupportedReason = null
-        configurationError = validateName(id)?.let { appString(it.messageRes()) } ?: try {
+        configurationError = validateName(id)?.let(::InvalidNameException) ?: try {
             val version = VersionJson.fromJsonObject(readVersionJson())
             version.validate()
             minecraftVersion = MinecraftVersion.parse(version.minecraftVersion)
@@ -105,7 +104,7 @@ class GameInstance internal constructor(
             unsupportedReason = SupportedVersions.unsupportedReason(version)
             null
         } catch (error: Exception) {
-            error.message ?: appString(R.string.cannot_read_version_json)
+            error
         }
     }
 

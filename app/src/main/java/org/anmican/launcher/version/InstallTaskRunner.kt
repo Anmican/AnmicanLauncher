@@ -6,7 +6,6 @@
 
 package org.anmican.launcher.version
 
-import android.util.Log
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -184,7 +183,7 @@ internal class InstallTaskRunner(
         val controller = checkNotNull(meteredControllers[task.id])
         val operation = DownloadSession(
             cacheDir = app.cacheDir.toPath(),
-            onLog = { Log.i("AnmicanLauncher", it); details.append(it) },
+            onLog = details::append,
             onPhase = { stage ->
                 if (stage != InstallPhase.DONE) {
                     details.append(stage.label)

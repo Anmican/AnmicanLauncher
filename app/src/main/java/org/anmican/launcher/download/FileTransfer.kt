@@ -89,7 +89,7 @@ internal class FileTransfer(
         } catch (_: NoSuchFileException) {
             DownloadItemResult(item, DownloadItemStatus.Missing)
         } catch (error: IOException) {
-            DownloadItemResult(item, DownloadItemStatus.Failed, error = error.message)
+            DownloadItemResult(item, DownloadItemStatus.Failed, error = error.message, failure = error.downloadFailure())
         }
     }
 
@@ -405,7 +405,7 @@ internal class FileTransfer(
                             throw IOException("Unexpected Content-Range: ${response.header("Content-Range")}")
                         }
                     } else {
-                        throw HttpStatusException(response.code, "HTTP ${response.code}")
+                        throw HttpStatusException(response.code)
                     }
 
                     segment.state = SegmentState.DOWNLOADING
@@ -534,10 +534,10 @@ internal class FileTransfer(
                 recordIfRedirectedToOfficial(item.url, candidate, response)
                 if (offset > 0 && response.code == 416) {
                     Files.deleteIfExists(part)
-                    throw HttpStatusException(416, "HTTP 416")
+                    throw HttpStatusException(416)
                 }
                 if (response.code != 200 && response.code != 206) {
-                    throw HttpStatusException(response.code, "HTTP ${response.code}")
+                    throw HttpStatusException(response.code)
                 }
                 val append = response.code == 206
                 val total = if (append) rangeTotal(response, offset, item.expectedSize) ?: run {
@@ -677,7 +677,6 @@ internal class FileTransfer(
             get() = endInclusive - (start + done.get()) + 1L
     }
 
-    private class HttpStatusException(val code: Int, message: String) : IOException(message)
     private class SlowTransferException(message: String) : IOException(message)
     private class RangeUnsupportedSignal : RuntimeException()
 

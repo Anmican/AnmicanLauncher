@@ -1,6 +1,8 @@
 package org.anmican.launcher.ui.versions
 
 import java.nio.file.Path
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.*
 import org.anmican.launcher.tasks.TaskRegistry
@@ -15,12 +17,21 @@ class InstallTaskLogTest : StringResourceTest() {
             val item = DownloadItem("https://$host/$index", Path.of("$index"))
             if (index < 4999) DownloadItemResult(item, DownloadItemStatus.Reused)
             else DownloadItemResult(item, DownloadItemStatus.Failed,
-                error = "下载失败：$index，Unable to resolve host \"$host\": No address associated with hostname")
+                error = "arbitrary diagnostic", failure = java.net.UnknownHostException(host).downloadFailure())
         }
         val log = InstallTaskLog("test")
-        assertEquals("4999 个已完成，150 个未完成\n无法解析 Minecraft 资源服务器地址",
+        val reason = appString(R.string.cannot_resolve_address, appString(R.string.minecraft_asset_server))
+        assertEquals(appString(R.string.file_summary, 4999, 150, reason, ""),
             log.failure(DownloadResult(items, false, 0, 0)))
         assertEquals(150, log.failures.values.single().size)
+    }
+
+    @Test fun classifiesWrappedFailuresWithoutReadingDiagnostics() {
+        val http = java.io.IOException("timeout", HttpStatusException(503))
+        assertEquals(DownloadFailure.Http(503), http.downloadFailure())
+        assertEquals(DownloadFailure.Timeout, java.net.SocketTimeoutException().downloadFailure())
+        assertEquals(DownloadFailure.Connection, java.net.ConnectException().downloadFailure())
+        assertNull(java.io.IOException("HTTP 500").downloadFailure())
     }
 
     @Test fun historiesRemainSeparateUntilAcknowledged() {

@@ -92,7 +92,7 @@ internal class GameOverlayBinding(
         touchPassthrough = try {
             withContext(Dispatchers.IO) { instanceSettings.data.first().touchPassthrough }
         } catch (error: IOException) {
-            Log.e("GameOverlay", "Could not read touch passthrough", error)
+            Log.e("GameOverlay", "[overlay] Could not read touch passthrough", error)
             false
         }
         gameSurface.setTouchPassthrough(touchPassthrough)
@@ -222,7 +222,7 @@ internal class GameOverlayBinding(
                     try {
                         instanceSettings.updateData { it.copy(touchPassthrough = enabled) }
                     } catch (error: IOException) {
-                        Log.e("GameOverlay", "Could not save touch passthrough", error)
+                        Log.e("GameOverlay", "[overlay] Could not save touch passthrough", error)
                     }
                 }
             },

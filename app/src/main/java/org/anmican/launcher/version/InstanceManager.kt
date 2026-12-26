@@ -24,7 +24,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
-import org.anmican.launcher.appString
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.settings.InstanceSerializer
 import org.anmican.launcher.settings.InstanceSettings
@@ -59,7 +58,7 @@ class InstanceManager(val root: Path) {
     }
 
     fun requireCurrent(instance: GameInstance): GameInstance {
-        check(_instances.value.orEmpty().any { it === instance }) { appString(R.string.reopen_instance_management) }
+        if (_instances.value.orEmpty().none { it === instance }) throw InvalidState(R.string.reopen_instance_management)
         return instance
     }
 
@@ -385,8 +384,8 @@ class InstanceManager(val root: Path) {
         forLaunch: Boolean = false,
         action: suspend () -> T,
     ): T {
-        check(acquire(names, labelRes, taskId, forLaunch)) {
-            appString(R.string.instance_busy_try_again_later)
+        if (!acquire(names, labelRes, taskId, forLaunch)) {
+            throw InvalidState(R.string.instance_busy_try_again_later)
         }
         try {
             return action()

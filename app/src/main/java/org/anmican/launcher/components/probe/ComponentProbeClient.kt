@@ -37,7 +37,7 @@ internal object ComponentProbeClient {
     suspend fun run(context: Context, request: ProbeRequest): JsonObject = try {
         mutex.withLock { execute(context, request) }
     } catch (error: Exception) {
-        if (error !is CancellationException) Log.e("ComponentProbe", context.getString(R.string.check_failed), error)
+        if (error !is CancellationException) Log.e("ComponentProbe", "[probe] Component check failed", error)
         throw error
     }
 

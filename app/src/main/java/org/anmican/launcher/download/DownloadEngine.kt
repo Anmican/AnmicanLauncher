@@ -379,6 +379,7 @@ class DownloadEngine internal constructor(
                             item,
                             DownloadItemStatus.Failed,
                             error = error.message ?: error.toString(),
+                            failure = error.downloadFailure(),
                         )
                     }
                 }

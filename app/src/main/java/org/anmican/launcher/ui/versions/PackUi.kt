@@ -71,9 +71,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import org.anmican.launcher.ui.userMessage
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
-import org.anmican.launcher.appString
 import org.anmican.launcher.tasks.TaskIcon
 import org.anmican.launcher.ui.LocalNavigator
 import org.anmican.launcher.ui.Panel
@@ -253,7 +253,7 @@ internal fun PackBrowser(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message ?: appString(R.string.pack_search_failed)
+            error = failure.userMessage(R.string.pack_search_failed)
         } finally {
             loading = false
         }
@@ -546,7 +546,7 @@ private fun PackDetailPane(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = failure.message ?: appString(R.string.operation_failed)
+                error = failure.userMessage(R.string.operation_failed)
             } finally {
                 loading = false
             }
@@ -742,7 +742,7 @@ internal fun ExportPackDialog(instance: GameInstance, close: () -> Unit) {
                         task.cancelled(app.getString(R.string.canceled))
                         throw cancelled
                     } catch (error: Exception) {
-                        task.fail(error.message ?: app.getString(R.string.pack_export_failed))
+                        task.fail(error.userMessage(R.string.pack_export_failed))
                     } finally {
                         manager.release(instance.id)
                     }

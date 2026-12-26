@@ -4,6 +4,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking
+import org.anmican.launcher.R
+import org.anmican.launcher.appString
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.Sha1
 import org.anmican.launcher.game.launch.ResolvedGameVersion
@@ -109,15 +111,15 @@ class AssetIndexIsolationTest : StringResourceTest() {
         assertEquals(ResourceCategory.ASSETS, missing.issues.single().category)
         assertEquals(ResourceProblemKind.MISSING, missing.issues.single().kind)
         assertEquals("example", missing.issues.single().displayName)
-        assertEquals("游戏资源缺失", missing.issues.summaryTitle())
+        assertEquals(appString(R.string.resource_issue_title, appString(R.string.game_assets), appString(R.string.missing)), missing.issues.summaryTitle())
         assertFalse(Files.exists(path))
 
         Files.createDirectories(path.parent)
         Files.write(path, "oops".toByteArray())
         val damaged = assertFailsWith<ResourceVerificationException> { VersionResources.verify(instance.files()) }
-        assertContains(damaged.message.orEmpty(), "SHA-1 不匹配")
+        assertEquals(appString(R.string.sha1_mismatch), damaged.issues.single().reason)
         assertEquals(ResourceProblemKind.CORRUPTED, damaged.issues.single().kind)
-        assertEquals("游戏资源损坏", damaged.issues.summaryTitle())
+        assertEquals(appString(R.string.resource_issue_title, appString(R.string.game_assets), appString(R.string.damaged)), damaged.issues.summaryTitle())
         assertEquals("oops", Files.readString(path))
 
         Files.write(path, asset)
@@ -142,9 +144,9 @@ class AssetIndexIsolationTest : StringResourceTest() {
 
         val assetError = assertFailsWith<ResourceVerificationException> { VersionResources.verify(instance.files()) }
         assertEquals(2, assetError.issues.size)
-        assertEquals("游戏资源缺失或损坏", assetError.issues.summaryTitle())
+        assertEquals(appString(R.string.resource_issue_title, appString(R.string.game_assets), appString(R.string.missing_or_damaged)), assetError.issues.summaryTitle())
         assertEquals(
-            setOf("minecraft/lang/zh_cn.json 等 2 项", "minecraft/textures/block/stone.png"),
+            setOf(appString(R.string.and_others_total, "minecraft/lang/zh_cn.json", 2), "minecraft/textures/block/stone.png"),
             assetError.issues.map { it.displayName }.toSet(),
         )
 
@@ -152,7 +154,7 @@ class AssetIndexIsolationTest : StringResourceTest() {
         Files.delete(instance.files().clientPath.let { root.resolve(it) })
         Files.write(secondPath, secondAsset)
         val mixedError = assertFailsWith<ResourceVerificationException> { VersionResources.verify(instance.files()) }
-        assertEquals("游戏文件缺失", mixedError.issues.summaryTitle())
+        assertEquals(appString(R.string.resource_issue_title, appString(R.string.game_files), appString(R.string.missing)), mixedError.issues.summaryTitle())
         assertEquals(setOf(ResourceCategory.CLIENT, ResourceCategory.ASSETS), mixedError.issues.map { it.category }.toSet())
     }
 }

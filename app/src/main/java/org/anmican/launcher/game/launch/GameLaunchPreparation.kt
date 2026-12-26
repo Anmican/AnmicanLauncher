@@ -9,6 +9,7 @@ package org.anmican.launcher.game.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.account.LauncherAccount
@@ -40,7 +41,7 @@ internal class GameLaunchPreparation(
         sessionId: String,
     ): GameRequest = withContext(Dispatchers.IO) {
         val settings = Settings.data.first()
-        check(settings.account.entries.any { it.id == account.id }) { app.getString(R.string.account_removed) }
+        if (settings.account.entries.none { it.id == account.id }) throw InvalidState(R.string.account_removed)
         val instance = app.instanceManager.requireCurrent(selected)
         val version = instance.requireVersion()
         val instanceSettings = instance.settings.data.first()
@@ -60,7 +61,7 @@ internal class GameLaunchPreparation(
         val natives = app.nativeComponents.prepareForLaunch(version.nativeRequirements)
         val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25, instanceSettings.jreId)
         val [driverId, driver] = vulkan.prepareForLaunch(
-            checkNotNull(MinecraftVersion.parse(version.minecraftVersion)) { app.getString(R.string.unrecognized_version) },
+            MinecraftVersion.parse(version.minecraftVersion) ?: throw InvalidState(R.string.unrecognized_version),
             instanceSettings.vulkanId,
         )
 

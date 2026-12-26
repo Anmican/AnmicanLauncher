@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.anmican.launcher.ui.userMessage
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
 import org.anmican.launcher.settings.InstanceSettingsData
@@ -287,7 +288,7 @@ internal fun VersionsPage(
                 val operating = installation.isBusy(name)
                 val canModify = !state.busy && !operating && !state.scanningInstalled
                 val editLabel = stringResource(R.string.landscape_edit)
-                val issue = target.configurationError ?: target.unsupportedReason
+                val issue = target.configurationError?.userMessage(R.string.cannot_read_version_json) ?: target.unsupportedReason
                 Column(
                     Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),

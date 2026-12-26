@@ -139,12 +139,3 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
 }
-
-// Existing diagnostic assertions use Chinese. LanguageTest also exercises English and fallback.
-tasks.withType<Test>().configureEach {
-    inputs.files("src/main/res", "../lib-jre/src/main/res", "../lib-vulkan/src/main/res")
-        .withPropertyName("testStringResources")
-        .withPathSensitivity(PathSensitivity.RELATIVE)
-    systemProperty("user.language", "zh")
-    systemProperty("user.country", "CN")
-}

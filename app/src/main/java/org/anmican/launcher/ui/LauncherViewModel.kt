@@ -60,7 +60,6 @@ import org.anmican.launcher.settings.LandscapeImages
 import org.anmican.launcher.ui.versions.VersionRoute
 import org.anmican.launcher.utils.SidePadding
 import org.anmican.launcher.version.GameInstance
-import org.anmican.launcher.version.instanceNameMessageRes
 import org.anmican.launcher.version.metadata.MinecraftVersion
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
@@ -257,7 +256,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             } catch (error: Exception) {
                 instanceRequirements.value = InstanceRequirementsState.Failed(
                     instanceId = instanceId,
-                    message = error.message ?: getApplication<Application>().getString(R.string.blocker_instance_config_error),
+                    message = error.userMessage(R.string.blocker_instance_config_error),
                 )
             }
         }
@@ -329,7 +328,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 mutableLandscapeEditStatus.value = LandscapeEditStatus.Idle
                 throw cancelled
             } catch (error: Exception) {
-                Log.w("LauncherViewModel", "Could not save the instance landscape", error)
+                Log.w("LauncherViewModel", "[versions] Could not save the instance landscape", error)
                 mutableLandscapeEditStatus.value = LandscapeEditStatus.Failed
             }
         }
@@ -434,7 +433,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.e("AnmicanLauncher/Game", getApplication<Application>().getString(R.string.launch_preparation_failed), error)
+                Log.e("AnmicanLauncher/Game", "[launch] Launch preparation failed", error)
                 gameRun.finishLaunchFailed(LaunchError.from(versionId, error))
             }
         }
@@ -493,8 +492,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fail(error: Exception) {
-        val message = error.instanceNameMessageRes()?.let { getApplication<Application>().getString(it) } ?: error.message ?: error.toString()
-        Log.i("AnmicanLauncher", message)
+        val message = error.userMessage()
         mutableState.update { it.copy(message = message) }
     }
 }

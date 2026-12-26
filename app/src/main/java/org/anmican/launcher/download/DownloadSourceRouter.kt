@@ -20,21 +20,21 @@ internal object DownloadLog {
 
     fun d(message: String) {
         try {
-            Log.d(TAG, message)
+            Log.d(TAG, "[download] $message")
         } catch (_: Throwable) {
         }
     }
 
     fun i(message: String) {
         try {
-            Log.i(TAG, message)
+            Log.i(TAG, "[download] $message")
         } catch (_: Throwable) {
         }
     }
 
     fun w(message: String, error: Throwable? = null) {
         try {
-            if (error != null) Log.w(TAG, message, error) else Log.w(TAG, message)
+            if (error != null) Log.w(TAG, "[download] $message", error) else Log.w(TAG, "[download] $message")
         } catch (_: Throwable) {
         }
     }

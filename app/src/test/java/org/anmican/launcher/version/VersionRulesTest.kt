@@ -4,7 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.anmican.launcher.R
 import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.appString
 import org.anmican.launcher.version.metadata.OsRule
 import org.anmican.launcher.version.metadata.Rule
 import org.anmican.launcher.version.metadata.VersionJson
@@ -106,7 +108,7 @@ class VersionRulesTest : StringResourceTest() {
 
         val winNoVersion = VersionRuleContext("windows", "x86_64")
         assertFalse(isAllowed(rules, winNoVersion, notes))
-        assertTrue(notes.any { it.contains("os.version") })
+        assertEquals(listOf(appString(R.string.missing_os_version, rules.single().os?.version)), notes)
 
         val win11 = VersionRuleContext("windows", "x86_64", osVersion = "11")
         assertFalse(isAllowed(rules, win11, mutableListOf()))

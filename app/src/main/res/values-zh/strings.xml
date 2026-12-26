@@ -19,7 +19,6 @@
     <string name="enter_a_valid_player_name">请输入有效的玩家名称</string>
     <string name="duplicate_offline_name">已存在同名离线账号</string>
     <string name="offline_account_missing">此离线账号已不存在</string>
-    <string name="credential_cleanup_will_retry_on_startup">账号凭据清理未完成，下次启动重试</string>
     <string name="original_account_required">请使用原先绑定的 Microsoft 账号重新登录</string>
     <string name="refresh_token_missing">Microsoft 未提供续期凭据，请重新登录</string>
     <string name="account_removed">此账号已移除</string>
@@ -54,7 +53,6 @@
     <string name="sign_in_timeout">Microsoft 登录超时，请重试</string>
     <string name="authorization_incomplete">Microsoft 未完成授权，请重试</string>
     <string name="signing_certificate_missing">无法确定 Anmican Launcher 的签名证书</string>
-    <string name="cannot_refresh_version_manifest">无法刷新版本清单</string>
     <string name="cannot_read_component">无法读取组件</string>
     <string name="component_initialization_failed">组件初始化失败</string>
     <string name="operation_failed">操作失败</string>
@@ -164,23 +162,10 @@
     <string name="must_contain_hexadecimal_digits">%1$s 应当是 %2$s 个十六进制字符</string>
     <string name="download_failed">下载失败：%1$s -&gt; %2$s，%3$s</string>
     <string name="size_or_hash_mismatch">文件大小或哈希校验失败：%1$s</string>
-    <string name="cannot_read_game_settings">无法读取游戏内设置</string>
     <string name="missing_game_launch_request">缺少游戏启动请求</string>
     <string name="launch_failed">启动失败</string>
-    <string name="game_version_main_class">[game] 版本 %1$s，主类 %2$s，</string>
-    <string name="launch_argument_counts">JVM 参数 %1$s 项，游戏参数 %2$s 项，classpath %3$s 项</string>
     <string name="system">系统</string>
     <string name="driver_binding_failed">[vulkan] 驱动接入游戏命名空间失败，驱动=%1$s</string>
-    <string name="jvm_startup_failed">[game] JVM 启动前失败：-7</string>
-    <string name="vulkan_loaded_driver">[vulkan] 已接入 Vulkan 驱动，驱动=%1$s</string>
-    <string name="launch_arguments_main_class">[launch] 命令行 %1$s 项，主类 %2$s</string>
-    <string name="graphics_backend">[launch] Minecraft 图形后端：vulkan（官方 --graphicsBackend 参数）</string>
-    <string name="game_normal_exit">[game] 正常退出</string>
-    <string name="game_abnormal_exit">[game] 异常退出：%1$s</string>
-    <string name="unresolved_argument_prefix">没有取值来源</string>
-    <string name="library_path_fallback">version json 没有给 -Djava.library.path，已按 %1$s 补上</string>
-    <string name="classpath_fallback">version json 没有给 -cp，已按 classpath 补上</string>
-    <string name="module_path">以模块路径启动：--module-path %1$s</string>
     <string name="jvm_arguments_cannot_contain_null_characters">自定义 JVM 参数不能包含空字符</string>
     <string name="unclosed_quote_in_jvm_arguments">自定义 JVM 参数存在未闭合的引号</string>
     <string name="heap_range_hint">手动最大堆须在 1024–%1$s MiB 内按 256 MiB 设置。</string>
@@ -191,7 +176,6 @@
     <string name="jre_check_required">所选 JRE 尚未通过有效检测</string>
     <string name="driver_check_required">所选 Vulkan 驱动尚未通过有效检测</string>
     <string name="missing_mainclass_in_version_json">version json 缺少 mainClass</string>
-    <string name="unresolved_argument">参数里的 ${%1$s} 没有取值来源，已清成空串</string>
     <string name="classpath_missing_files_including">classpath 里缺 %1$s 个文件，例如 %2$s</string>
     <string name="cannot_load_library_directly_from_apk">不是 APK 直载库：%1$s</string>
     <string name="must_be_uncompressed">%1$s 必须未压缩</string>
@@ -297,7 +281,6 @@
     <string name="import_in_progress">导入中</string>
     <string name="check_in_progress">检测中</string>
     <string name="deletion_in_progress">删除中</string>
-    <string name="check_failed">检测失败</string>
     <string name="files_missing">文件缺失</string>
     <string name="check">检测</string>
     <string name="details">详情</string>
@@ -395,7 +378,7 @@
     <string name="jna_download_progress">正在下载并安装 JNA %1$s…</string>
     <string name="jna_library_ready">JNA %1$s 原生库已就绪</string>
     <string name="jna_unmapped_version">JNA %1$s 尚无经过验证的 Maven Central AAR，请导入兼容的 ZIP。</string>
-    <string name="jna_download_failed">JNA %1$s 下载或校验失败，请稍后重试。</string>
+    <string name="jna_download_failed">JNA %1$s 下载或校验失败，请稍后重试。%2$s</string>
     <string name="jna_missing_aar_entry">JNA AAR 中缺少 %1$s</string>
     <string name="jna_bad_elf_size">JNA AAR 中的 ARM64 库大小无效</string>
     <string name="jna_bad_elf_checksum">JNA AAR 中的 ARM64 库大小或 SHA-256 校验失败</string>
@@ -521,7 +504,6 @@
     <string name="no_file_manager">未找到支持打开该文件夹的文件管理器：%1$s</string>
     <string name="verifying_files">校验已有文件 %1$s / %2$s</string>
     <string name="downloading_files">下载 %1$s / %2$s 个文件 · %3$s%4$s</string>
-    <string name="cannot_check_for_vanilla_updates">无法检查实例原版更新</string>
     <string name="instance_or_version_manifest_changed">实例或版本清单已变化</string>
     <string name="update_instance_configuration">更新原版配置 · %1$s</string>
     <string name="upstream_vanilla_configuration_updated">上游原版配置已更新</string>
@@ -577,6 +559,7 @@
     <string name="missing">缺失</string>
     <string name="damaged">损坏</string>
     <string name="unreadable">无法读取</string>
+    <string name="resource_issue_title">%1$s%2$s</string>
     <string name="game_files">游戏文件</string>
     <string name="missing_or_damaged">缺失或损坏</string>
     <string name="more_issues">（另有 %1$s 项问题）</string>
@@ -672,7 +655,6 @@
     <string name="follow_system">跟随系统</string>
     <string name="confirm_driver">请先确认 Vulkan 驱动</string>
     <string name="driver_reimport">驱动文件已变更，请重新导入</string>
-    <string name="probe_send_failed">无法发送检测结果</string>
     <string name="probe_exited">检测进程意外退出</string>
     <string name="probe_failure">组件检测失败</string>
     <string name="component_missing">组件文件缺失</string>

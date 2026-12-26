@@ -61,14 +61,14 @@ data class VersionJson(
     fun resolveArguments(
         raw: List<VersionArgument>?,
         profile: VersionRuleContext,
-        notes: MutableList<String>,
+        onMissingOsVersion: ((String) -> Unit)? = null,
     ): List<String> = raw.orEmpty()
-        .filter { RuleEngine.applicability(it.rules, profile, notes) != RuleApplicability.EXCLUDED }
+        .filter { RuleEngine.applicability(it.rules, profile, onMissingOsVersion) != RuleApplicability.EXCLUDED }
         .flatMap { it.values }
 
-    fun resolveJvmArguments(profile: VersionRuleContext, notes: MutableList<String>): List<String> =
-        resolveArguments(arguments?.defaultUserJvm, profile, notes) +
-                resolveArguments(arguments?.jvm, profile, notes)
+    fun resolveJvmArguments(profile: VersionRuleContext): List<String> =
+        resolveArguments(arguments?.defaultUserJvm, profile) +
+                resolveArguments(arguments?.jvm, profile)
 
     internal fun resolveLibraries(
         context: VersionRuleContext,
@@ -80,7 +80,9 @@ data class VersionJson(
         var jna: MavenLibrary? = null
         libraries.orEmpty().forEachIndexed { index, library ->
             val name = library.name ?: return@forEachIndexed
-            val rule = RuleEngine.applicability(library.rules, context, notes)
+            val rule = RuleEngine.applicability(library.rules, context) { pattern ->
+                notes?.add(appString(R.string.missing_os_version, pattern))
+            }
             if (rule == RuleApplicability.EXCLUDED) {
                 return@forEachIndexed
             }

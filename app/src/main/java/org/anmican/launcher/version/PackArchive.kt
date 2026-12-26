@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
@@ -132,7 +133,7 @@ private fun InputStream.copyLimited(out: OutputStream, limit: Long, check: () ->
         val n = read(buffer)
         if (n < 0) return total
         total += n
-        require(total <= limit) { appString(R.string.pack_invalid) }
+        if (total > limit) throw InvalidInput(R.string.pack_invalid)
         out.write(buffer, 0, n)
     }
 }
@@ -252,10 +253,9 @@ internal suspend fun installMrpack(
         op.onPhase(InstallPhase.PACK_ARCHIVE)
         when (source) {
             is PackSource.Local -> {
-                require(source.uri.scheme == "content") { appString(R.string.pack_invalid) }
-                val stream = requireNotNull(app.contentResolver.openInputStream(source.uri)) {
-                    appString(R.string.pack_invalid)
-                }
+                if (source.uri.scheme != "content") throw InvalidInput(R.string.pack_invalid)
+                val stream = app.contentResolver.openInputStream(source.uri)
+                    ?: throw InvalidInput(R.string.pack_invalid)
                 stream.use { input ->
                     Files.newOutputStream(temp).use { input.copyLimited(it, MAX_PACK, op::checkActive) }
                 }
@@ -263,7 +263,7 @@ internal suspend fun installMrpack(
             is PackSource.Online -> {
                 val file = source.file
                 val allowed = isAllowedPackUrl(file.url)
-                require(allowed && file.size in 0..MAX_PACK) { appString(R.string.pack_invalid) }
+                if (!allowed || file.size !in 0..MAX_PACK) throw InvalidInput(R.string.pack_invalid)
                 val hash = file.hashes["sha512"]?.takeIf { it.isValidHex(128) }
                     ?.let { ExpectedHash(HashAlgorithm.SHA512, it) }
                     ?: file.hashes["sha1"]?.takeIf { it.isValidHex(40) }
@@ -271,7 +271,10 @@ internal suspend fun installMrpack(
                     ?: throw InvalidState(R.string.pack_invalid)
                 val result = op.download(DownloadTask(listOf(DownloadItem(file.url, temp, hash, file.size)), op.concurrency))
                 op.checkActive()
-                check(result.ok) { result.items.firstNotNullOfOrNull { it.error } ?: appString(R.string.pack_invalid) }
+                if (!result.ok) throw InvalidState(
+                    R.string.pack_download_failed,
+                    result.items.firstNotNullOfOrNull { it.error } ?: result.error ?: appString(R.string.pack_invalid),
+                )
             }
         }
         ZipFile(temp.toFile()).use { zip ->
@@ -294,8 +297,8 @@ internal suspend fun installMrpack(
                 val destinations = mutableListOf<Pair<MrpackFile, Path>>()
                 val seenPaths = mutableSetOf<Path>()
                 for (file in selected) {
-                    require(file.path.substringBefore('/') in packContentFolders) { appString(R.string.pack_invalid) }
-                    require(file.fileSize in 0..remaining) { appString(R.string.pack_invalid) }
+                    if (file.path.substringBefore('/') !in packContentFolders) throw InvalidInput(R.string.pack_invalid)
+                    if (file.fileSize !in 0..remaining) throw InvalidInput(R.string.pack_invalid)
                     remaining -= file.fileSize
                     val dest = packPath(instance.directory, file.path)
                     if (!seenPaths.add(dest)) throw InvalidState(R.string.pack_invalid)

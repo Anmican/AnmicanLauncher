@@ -116,7 +116,7 @@ class AnmicanApplication : Application() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Log.w("AnmicanLauncher", getString(R.string.cannot_refresh_version_manifest), error)
+                    Log.w("AnmicanLauncher", "[manifest] Failed to refresh version manifest", error)
                 }
             }
         }

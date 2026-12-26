@@ -6,6 +6,9 @@
 
 package org.anmican.launcher.ui
 
+import androidx.annotation.StringRes
+import org.anmican.launcher.InvalidInput
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.components.natives.NativePackagesMissing
@@ -14,6 +17,16 @@ import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.files.ResourceVerificationException
 import org.anmican.launcher.version.files.ResourceVerificationIssue
 import org.anmican.launcher.version.files.summaryTitle
+import org.anmican.launcher.version.instanceNameMessageRes
+
+/** Only unexpected failures fall back to the original diagnostic text. */
+internal fun Exception.userMessage(@StringRes fallback: Int = R.string.operation_failed): String =
+    when (this) {
+        is InvalidInput -> appString(reason, *arguments)
+        is InvalidState -> appString(reason, *arguments)
+        else -> instanceNameMessageRes()?.let { appString(it) }
+            ?: message?.takeIf { it.isNotBlank() } ?: appString(fallback)
+    }
 
 sealed interface LaunchError {
     val summary: String
@@ -23,10 +36,7 @@ sealed interface LaunchError {
             is NativePackagesMissing -> NativePackages(error.requirements)
             is ResourceVerificationException ->
                 ResourceVerification(instanceId, error.issues.summaryTitle(), error.issues)
-            else -> {
-                val detail = error.message?.takeIf { it.isNotBlank() } ?: appString(R.string.launch_retry)
-                General(detail.lineSequence().first().trim().ifEmpty { appString(R.string.launch_preparation_failed) }, detail)
-            }
+            else -> General(appString(R.string.launch_preparation_failed), error.userMessage(R.string.launch_retry))
         }
     }
 

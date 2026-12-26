@@ -5,6 +5,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.anmican.launcher.R
+import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.StringResourceTest
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +92,6 @@ class InstanceManagerTest : StringResourceTest() {
         }
         assertFalse(instance.launchable)
         assertNotNull(instance.configurationError)
-        assertNotEquals("实例目录包含多个加载器配置", instance.configurationError)
+        assertNotEquals(R.string.multiple_loader_configs, (instance.configurationError as? InvalidInput)?.reason)
     }
 }

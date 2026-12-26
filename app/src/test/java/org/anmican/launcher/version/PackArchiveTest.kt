@@ -12,6 +12,7 @@ import java.nio.file.Files
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.runBlocking
 import org.anmican.launcher.InvalidState
+import org.anmican.launcher.R
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.download.HashAlgorithm
 import org.anmican.launcher.version.mods.ModDownload
@@ -101,12 +102,14 @@ class PackArchiveTest : StringResourceTest() {
         val forgeError = assertThrows(InvalidState::class.java) {
             parseMrpackIndex(indexJson(dependencies = """{"minecraft":"26.3","forge":"47.2.0"}""", files = "[]"))
         }
-        assertTrue(forgeError.message.orEmpty().contains("forge"))
+        assertEquals(R.string.pack_unsupported_loader, forgeError.reason)
+        assertEquals("forge", forgeError.arguments.single())
 
         val quiltError = assertThrows(InvalidState::class.java) {
             parseMrpackIndex(indexJson(dependencies = """{"minecraft":"26.3","quilt-loader":"0.26.0"}""", files = "[]"))
         }
-        assertTrue(quiltError.message.orEmpty().contains("quilt-loader"))
+        assertEquals(R.string.pack_unsupported_loader, quiltError.reason)
+        assertEquals("quilt-loader", quiltError.arguments.single())
 
         assertThrows(InvalidState::class.java) {
             parseMrpackIndex(indexJson(formatVersion = 2, dependencies = """{"minecraft":"26.3"}""", files = "[]"))

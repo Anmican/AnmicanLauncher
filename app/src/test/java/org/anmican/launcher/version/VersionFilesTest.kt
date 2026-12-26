@@ -5,7 +5,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import org.anmican.launcher.R
 import org.anmican.launcher.StringResourceTest
+import org.anmican.launcher.appString
 import org.anmican.launcher.version.files.VersionFileKind
 import org.anmican.launcher.version.files.VersionFileResolver
 import org.anmican.launcher.version.metadata.OsRule
@@ -113,7 +115,7 @@ class VersionFilesTest : StringResourceTest() {
         val logs = mutableListOf<String>()
         val off = VersionFileResolver.plan(version, Path.of("versions/26.3/26.3.jar"), profile, includeAssets = false, onLog = logs::add)
         assertTrue(off.targets.isEmpty())
-        assertTrue(logs.filter { it.startsWith("[skip]") }.any { it.contains("assetIndex") || it.contains("assets/indexes") })
+        assertTrue(appString(R.string.skipped_asset_index, "34") in logs)
 
         val on = VersionFileResolver.plan(version, Path.of("versions/26.3/26.3.jar"), profile, includeAssets = true)
         assertEquals(1, on.byKind(VersionFileKind.ASSET_INDEX).size)

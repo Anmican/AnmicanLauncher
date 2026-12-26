@@ -2,6 +2,8 @@ package org.anmican.launcher.version
 
 import java.nio.file.Files
 import java.nio.file.Path
+import org.anmican.launcher.R
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.StringResourceTest
 import org.anmican.launcher.version.files.VersionFileKind
 import org.anmican.launcher.version.files.VersionFileResolver
@@ -97,7 +99,7 @@ class VersionJsonTest : StringResourceTest() {
             put(folder, "options.txt", "lang:en_us")
             val snapshot = InstanceManager(root).scan()
             assertTrue(snapshot.isNameOccupied("26.3"))
-            assertEquals("缺少版本 JSON", snapshot.versions.single().configurationError)
+            assertEquals(R.string.missing_version_json, (snapshot.versions.single().configurationError as? InvalidState)?.reason)
             assertThrows(InstanceManager.NameOccupiedException::class.java) { InstanceManager(root).createEmpty("26.3") }
             assertEquals("lang:en_us", Files.readString(folder.resolve("options.txt")))
             Files.writeString(root.resolve("versions/reserved"), "file")
