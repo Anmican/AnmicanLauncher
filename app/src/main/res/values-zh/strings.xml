@@ -7,7 +7,6 @@
 <resources>
     <string name="about_launcher">关于 Anmican Launcher</string>
     <string name="game_gc_title">垃圾回收（GC）</string>
-    <string name="game_gc_option">%1$s：%2$s</string>
     <string name="game_gc_version">跟随版本</string>
     <string name="game_gc_version_description">沿用版本提供的 GC 参数</string>
     <string name="game_gc_g1">G1GC</string>
@@ -255,7 +254,6 @@
     <string name="file_access_required">需要文件访问权限才能读取游戏目录</string>
     <string name="select_a_working_java_runtime">请选择可用的 Java 运行时</string>
     <string name="select_a_verified_vulkan_driver">请选择通过检测的 Vulkan 驱动</string>
-    <string name="ready_to_launch">环境就绪</string>
     <string name="native_library_mismatch">这个实例需要以下版本的原生库。请在游戏原生库中下载所需的 JNA 或导入兼容的 ZIP。\n\n</string>
     <string name="manage_libraries">管理原生库</string>
     <string name="select_game_version">选择游戏版本</string>
@@ -355,7 +353,7 @@
     <string name="launch_settings">启动设置</string>
     <string name="show_keyboard_automatically_in_game">游戏内自动弹出软键盘</string>
     <string name="render_scale">渲染分辨率比例</string>
-    <string name="render_scale_hint">降低游戏内部渲染分辨率以提升帧率，画面仍会铺满窗口（下次启动游戏生效）。</string>
+    <string name="render_scale_hint">降低渲染分辨率可提高帧率。游戏中可通过悬浮球即时调整。</string>
     <string name="auto">自动</string>
     <string name="side_padding_summary">游戏画面左右留白 · %1$s</string>
     <string name="restore_automatic_padding">恢复自动留白</string>
@@ -412,7 +410,7 @@
     <string name="reason">"  原因：%1$s"</string>
     <string name="remove_old_versions">移除旧版</string>
     <string name="keep_for_now">暂不移除</string>
-    <string name="global_game_settings">全局游戏设置</string>
+    <string name="global_game_settings">全局启动设置</string>
     <string name="launcher_settings">启动器设置</string>
     <string name="about">关于</string>
     <string name="refresh_file_status">刷新文件状态</string>
@@ -422,7 +420,7 @@
     <string name="quick_start_and_troubleshooting">快速上手与排查</string>
     <string name="quick_start_accounts">1. 在首页安装或导入游戏。点击封面打开版本库，长按进入启动设置。</string>
     <string name="quick_start_environment">2. 内置的 Java、Vulkan 和原生库会自动同步并检测。如需其他版本，可在设置中自行导入。</string>
-    <string name="quick_start_touch">3. 画面与触控：如画面被挖孔/圆角遮挡，可在「全局游戏设置 → 游戏画面」微调留白；进游戏后点触控设置按钮可调灵敏度与查看手势说明。</string>
+    <string name="quick_start_touch">3. 游戏中点悬浮球 → 画面，可调整渲染分辨率和左右留白。在触控设置中可调灵敏度、查看手势说明。</string>
     <string name="quick_start_logs">4. 在实例目录的 logs/latest.log 与 crash-reports/ 查看日志。清除应用数据或卸载前，请将存档备份到应用目录之外。</string>
     <string name="tutorial_reset">已重置：下次启动游戏时将重新显示触控引导</string>
     <string name="reset_touch_tutorial">重置游戏内触控引导</string>
@@ -740,6 +738,8 @@
     <string name="blocker_natives_checking">正在检查原生库</string>
     <string name="missing_native_libraries_count">缺少 %1$d 个所需的原生库</string>
     <string name="blocker_instance_config_error">实例配置有误</string>
+    <string name="pre_touch_off">关闭</string>
+    <string name="selected_component">已选择</string>
     <string name="auto_selected_component">自动 · %1$s</string>
     <string name="pinned_jre_missing">指定的 Java 运行时不存在</string>
     <string name="pinned_vulkan_missing">指定的 Vulkan 驱动不存在</string>
@@ -897,4 +897,7 @@
     <string name="tip_swipe">左右滑动封面切换游戏</string>
     <string name="tip_download">在这里查看下载进度</string>
     <string name="reset_launcher_guide">重新显示启动器引导</string>
+    <string name="bmclapi_credit">部分 Minecraft 游戏文件和加载器由 BMCLAPI 提供镜像下载。</string>
+    <string name="bmclapi_terms">BMCLAPI 使用协议与文档</string>
+    <string name="bmclapi_link_failed">无法打开 BMCLAPI 文档</string>
 </resources>

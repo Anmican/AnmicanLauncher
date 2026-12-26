@@ -41,15 +41,14 @@ internal class VanillaUpdateCoordinator(
     private val runningUpdates = mutableSetOf<Path>()
     private val ignoredUpdates = mutableSetOf<Pair<String, String?>>()
     private val updateScanRequests = MutableStateFlow(0L)
-    private var latestManifest: VersionManifest? = null
+    private val latestManifest get() = app.manifestStore.manifest.value
 
     fun observe() {
         scope.launch {
             combine(app.manifestStore.manifest, app.instanceManager.instances, updateScanRequests) { manifest, instances, _ ->
                 manifest to instances
             }.collectLatest { (manifest, instances) ->
-                if (instances == null) return@collectLatest
-                latestManifest = manifest
+                if (instances == null || manifest == null) return@collectLatest
                 val previousOffers = pendingUpdates.keys.toSet()
                 val (updates, existingOffers) = withContext(Dispatchers.IO) {
                     try {

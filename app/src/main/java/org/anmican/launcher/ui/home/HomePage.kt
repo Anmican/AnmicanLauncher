@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,14 +56,12 @@ import org.anmican.launcher.ui.guideCover
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.ui.LaunchActionButton
-import org.anmican.launcher.ui.LaunchCheckStatus
 import org.anmican.launcher.ui.LaunchFixAction
 import org.anmican.launcher.ui.LaunchGateState
 import org.anmican.launcher.ui.LauncherUiState
 import org.anmican.launcher.ui.LocalLaunchPresentation
 import org.anmican.launcher.ui.LocalSceneInteractive
 import org.anmican.launcher.ui.Skeleton
-import org.anmican.launcher.ui.theme.success
 import org.anmican.launcher.ui.versions.ImportPackButton
 import org.anmican.launcher.ui.versions.VersionRoute
 
@@ -204,43 +201,6 @@ internal fun HomePage(
                             .height(148.dp * scale.coerceAtLeast(1f))
                     )
                     AccountButton(catalog, Modifier.fillMaxWidth(), tight) { navigator.open(HomeRoute.Accounts) }
-                    val primary = launchGate.primaryBlocker
-                    val [statusText, isError] = when {
-                        primary != null -> primary.status.summary to (primary.status is LaunchCheckStatus.Blocked)
-                        else -> stringResource(R.string.ready_to_launch) to false
-                    }
-                    val tint = when {
-                        isError -> colors.error
-                        launchGate.canLaunch -> colors.success
-                        else -> colors.primary
-                    }
-                    TextButton(
-                        onClick = { showReadiness = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            painterResource(
-                                if (isError) R.drawable.ic_warning
-                                else if (launchGate.canLaunch) R.drawable.ic_check else R.drawable.ic_tune
-                            ),
-                            null, Modifier.size(18.dp), tint = tint
-                        )
-                        Text(
-                            statusText,
-                            Modifier
-                                .padding(horizontal = 6.dp)
-                                .weight(1f, fill = false),
-                            color = tint,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_next),
-                            null,
-                            Modifier.size(18.dp),
-                            tint = tint
-                        )
-                    }
                 }
                 val buttonModifier = Modifier
                     .fillMaxWidth()

@@ -209,6 +209,7 @@ class DownloadEngine internal constructor(
         validate: ((ByteArray) -> Boolean)?,
     ): ByteArray {
         router.awaitPacing(candidate)
+        if (router.isLimited(candidate)) throw IOException("BMCLAPI quota exhausted")
         val request = template.newBuilder().url(candidate.url).build()
         val startMs = System.nanoTime() / 1_000_000
         val call = client.newCall(request)
@@ -223,6 +224,7 @@ class DownloadEngine internal constructor(
                     override fun onResponse(call: Call, response: Response) {
                         continuation.resumeWith(runCatching {
                             response.use {
+                                router.observeQuota(candidate, it)
                                 if (candidate.kind != SourceKind.OFFICIAL) {
                                     val officialHost = normalizeOfficialUrl(template.url.toString()).toHttpUrlOrNull()?.host
                                     val candidateHost = candidate.url.toHttpUrlOrNull()?.host

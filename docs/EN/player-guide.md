@@ -14,13 +14,13 @@ This guide walks you through installing the APK and playing Minecraft. To build 
 
 ## 2. Launch your first game
 
-1. **Install Minecraft.** Open **Versions** on the left and select **Install** in the upper right. Choose **26.3 Snapshot 4 or later** with vanilla, Fabric or NeoForge.
-   - If downloads are slow in China, go to **Settings → Launcher settings** and switch the Minecraft, Fabric or NeoForge download source to **BMCLAPI**.
-2. **Add an account.** On **Home**, select the account card to add an offline account or sign in with Microsoft.
-3. **Install native libraries.** Under **Settings → Native libraries**, import the bundled LWJGL package. Select **Download JNA** to install JNA from Maven Central. If you’re offline, import a compatible JNA ZIP instead.
-4. **Check and select Java and Vulkan.** The main button on **Home** shows what’s missing. Tap it to open **Java runtime** or **Vulkan driver** in Settings.
-   - The first time you use a runtime or driver, select **Check**. Once it passes, select it for use. If you installed the Turnip APK or imported a custom `.so` driver, you can select it here.
-5. **Adjust the screen edges (optional).** If rounded corners or a camera cutout obscure the game, adjust the side padding in pixels under **Settings → Global game settings**.
+1. **Install a game.** On Home, tap **Install game** and choose Minecraft 26.3 Snapshot 4 or later (vanilla, Fabric or NeoForge). Open **Modpacks** to search Modrinth or tap **Import file** for a local `.mrpack`.
+   - The launcher automatically selects official sources or mirrors such as [BMCLAPI](https://bmclapidoc.bangbang93.com/). Tap the task button at the top right to view progress.
+2. **Add an account.** Tap the account card on Home to add an offline account or sign in with Microsoft.
+3. **Check readiness.** The launcher syncs bundled components and checks Java and Vulkan in the background. If Home reports that JNA is missing, download or import a compatible JNA ZIP under **Settings → Native libraries**.
+4. **Choose the active version.** Swipe the cover on Home to switch games. You can also tap the cover to open **Versions**. Tap a card to view details, then tap it again to switch. A checkmark marks the version that will launch.
+   - Hold the cover on Home to open launch settings. To share a modpack, select a version in **Versions** and tap **Export modpack** to save a `.mrpack` file.
+5. **Adjust the display (optional).** Tap the floating button in game and open **Display** to adjust resolution and side padding immediately. Before launch, use **Settings → Global launch settings → Display and input**.
 6. **Launch the game.** Return to **Home**, confirm your version and account, then tap **Launch**.
 
 ## 3. Touch controls and gestures

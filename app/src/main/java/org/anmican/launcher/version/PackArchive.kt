@@ -7,22 +7,9 @@
 package org.anmican.launcher.version
 
 import android.net.Uri
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
-import java.io.OutputStream
-import java.nio.file.Files
-import java.nio.file.LinkOption
-import java.nio.file.Path
-import java.nio.file.StandardOpenOption
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -50,6 +37,16 @@ import org.anmican.launcher.version.mods.ModDownload
 import org.anmican.launcher.version.mods.ModFileCache
 import org.anmican.launcher.version.mods.Modrinth
 import org.anmican.launcher.version.mods.ModrinthFileMatch
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 internal sealed interface PackSource {
     data class Local(val uri: Uri) : PackSource
@@ -289,13 +286,7 @@ internal suspend fun installMrpack(
                 ModLoaders.adapters.firstOrNull { it.id == id }
                     ?: throw InvalidState(R.string.pack_unsupported_loader, id)
             }
-            app.manifestStore.loadCache()
-            val cachedTarget = app.manifestStore.manifest.firstOrNull()
-                ?.versions?.firstOrNull { it.id == index.minecraftVersion }
-            val target = cachedTarget ?: run {
-                app.manifestStore.refresh()
-                app.manifestStore.manifest.first().findVersion(index.minecraftVersion)
-            }
+            val target = app.manifestStore.resolveVersion(index.minecraftVersion)
 
             return installer.install(target, name, loader, index.loaderVersion, op) { instance ->
                 var remaining = MAX_PACK

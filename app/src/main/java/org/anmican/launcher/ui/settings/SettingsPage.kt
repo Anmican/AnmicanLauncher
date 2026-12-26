@@ -351,6 +351,16 @@ private fun AboutSettings() {
                 stringResource(R.string.minecraft_disclaimer),
                 style = MaterialTheme.typography.bodyMedium
             )
+            val handler = LocalUriHandler.current
+            val context = LocalContext.current
+            Text(stringResource(R.string.bmclapi_credit), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = {
+                try {
+                    handler.openUri("https://bmclapidoc.bangbang93.com/")
+                } catch (_: IllegalArgumentException) {
+                    android.widget.Toast.makeText(context, R.string.bmclapi_link_failed, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(stringResource(R.string.bmclapi_terms)) }
             LauncherUpdateButton()
         }
         Spacer(Modifier.height(4.dp))

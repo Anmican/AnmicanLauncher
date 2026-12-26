@@ -123,6 +123,7 @@ internal class FileTransfer(
             }
             lastCandidateUrl = candidate.url
             router.awaitPacing(candidate)
+            if (router.isLimited(candidate)) continue
             val enforceStall = index < schedule.lastIndex
             try {
                 return transferSingle(item, candidate, part, attempt, enforceStall, onBytes, onProgress)
@@ -191,7 +192,7 @@ internal class FileTransfer(
             for (offset in candidates.indices) {
                 val idx = (startIndex + offset) % candidates.size
                 val cand = candidates[idx]
-                if (cand.url in disabledUrls) continue
+                if (cand.url in disabledUrls || router.isLimited(cand)) continue
                 if (requireSplitAllowed && !cand.allowsDynamicSplit()) continue
                 return idx
             }
@@ -369,6 +370,7 @@ internal class FileTransfer(
         enforceStall: Boolean,
     ) = slots.withPermit {
         router.awaitPacing(candidate)
+        if (router.isLimited(candidate)) throw IOException("BMCLAPI quota exhausted")
         withContext(Dispatchers.IO) {
             val start = segment.start
             val initialEnd = synchronized(segLock) { segment.endInclusive }
@@ -645,6 +647,7 @@ internal class FileTransfer(
 
     private fun recordIfRedirectedToOfficial(originalUrl: String, candidate: SourceCandidate, response: Response) {
         if (candidate.kind == SourceKind.OFFICIAL) return
+        router.observeQuota(candidate, response)
         val officialHost = normalizeOfficialUrl(originalUrl).toHttpUrlOrNull()?.host ?: return
         val candidateHost = candidate.url.toHttpUrlOrNull()?.host ?: return
         if (officialHost.equals(candidateHost, ignoreCase = true)) return

@@ -4,9 +4,11 @@ import java.nio.file.Files
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -34,7 +36,67 @@ class VersionManifestStoreTest : StringResourceTest() {
         ]}
     """.trimIndent().replace("\n", "\r\n").encodeToByteArray()
 
-    @Test fun `empty cache waits and refresh publishes filtered data while storing exact bytes`() = runBlocking {
+    @Test fun `version lookup shares an in-flight startup refresh`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        var calls = 0
+        val store = VersionManifestStore(temporary.root.toPath()) { _ ->
+            calls++
+            started.complete(Unit)
+            resume.await()
+            bytes("26.3")
+        }
+        withTimeout(5_000) {
+            val refresh = async { store.refresh() }
+            started.await()
+            assertNull(store.manifest.value)
+            val lookup = async(start = CoroutineStart.UNDISPATCHED) { store.resolveVersion("26.3") }
+            resume.complete(Unit)
+            assertEquals(refresh.await().findVersion("26.3"), lookup.await())
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun `official update wins over its mirror but cannot overwrite a newer refresh`() = runBlocking {
+        var firstUpdate: (suspend (ByteArray) -> Unit)? = null
+        val store = VersionManifestStore(temporary.root.toPath()) { update ->
+            if (firstUpdate == null) {
+                firstUpdate = update
+                update(bytes("26.4"))
+                bytes("26.3")
+            } else bytes("26.5")
+        }
+        assertEquals("26.4", store.refresh().latest?.release)
+        store.refresh()
+        checkNotNull(firstUpdate)(bytes("26.4"))
+        assertEquals("26.5", store.manifest.value?.latest?.release)
+    }
+
+    @Test fun `pack lookup refreshes a cold cache and reuses the downloaded manifest`() = runBlocking {
+        var calls = 0
+        val dir = temporary.root.toPath()
+        val store = VersionManifestStore(dir) { _ -> calls++; bytes("26.3") }
+        assertNull(store.manifest.value)
+        assertEquals("26.3", withTimeout(5_000) { store.resolveVersion("26.3") }.id)
+        val cached = VersionManifestStore(dir) { _ -> error("unexpected fetch") }
+        assertEquals("26.3", cached.resolveVersion("26.3").id)
+        assertEquals(1, calls)
+    }
+
+    @Test fun `pack lookup propagates offline failure and refreshes stale data`() = runBlocking {
+        var release: String? = null
+        val store = VersionManifestStore(temporary.root.toPath()) { _ ->
+            bytes(release ?: throw java.io.IOException("offline"))
+        }
+        assertFailsWith<java.io.IOException> { withTimeout(5_000) { store.resolveVersion("26.3") } }
+        assertNull(store.manifest.value)
+        release = "26.3"
+        assertEquals("26.3", store.resolveVersion("26.3").id)
+        release = "26.4"
+        assertEquals("26.4", store.resolveVersion("26.4").id)
+    }
+
+    @Test fun `empty state is observable and refresh publishes filtered data while storing exact bytes`() = runBlocking {
         val dir = temporary.root.toPath()
         val cache = dir.resolve("version-metadata/version_manifest_v2.json")
         var remote = bytes("26.3")
@@ -42,7 +104,7 @@ class VersionManifestStoreTest : StringResourceTest() {
         store.loadCache()
         val updates = Channel<VersionManifest>(Channel.UNLIMITED)
         val collector = launch(start = CoroutineStart.UNDISPATCHED) {
-            store.manifest.collect { updates.send(it) }
+            store.manifest.filterNotNull().collect { updates.send(it) }
         }
         try {
             assertTrue(updates.tryReceive().isFailure)
@@ -59,7 +121,7 @@ class VersionManifestStoreTest : StringResourceTest() {
             remote = "{}".encodeToByteArray()
             assertFailsWith<IllegalStateException> { store.refresh() }
             assertContentEquals(bytes("26.3"), Files.readAllBytes(cache))
-            assertEquals("26.3", store.manifest.first().latest?.release)
+            assertEquals("26.3", store.manifest.value?.latest?.release)
 
             remote = bytes("26.4")
             store.refresh()
@@ -77,7 +139,7 @@ class VersionManifestStoreTest : StringResourceTest() {
         Files.write(previous, bytes("26.3"))
         val store = VersionManifestStore(dir) { _ -> error("Unexpected network request") }
         store.loadCache()
-        assertEquals(listOf("26.3"), withTimeout(5_000) { store.manifest.first() }.versions?.map { it.id })
+        assertEquals(listOf("26.3"), store.manifest.value?.versions?.map { it.id })
         assertContentEquals(bytes("26.3"), Files.readAllBytes(previous.resolveSibling("version_manifest_v2.json")))
     }
 
@@ -104,7 +166,7 @@ class VersionManifestStoreTest : StringResourceTest() {
         }
         val updates = Channel<VersionManifest>(Channel.UNLIMITED)
         val collector = launch(start = CoroutineStart.UNDISPATCHED) {
-            store.manifest.collect { updates.send(it) }
+            store.manifest.filterNotNull().collect { updates.send(it) }
         }
         try {
             store.refresh()
@@ -115,7 +177,7 @@ class VersionManifestStoreTest : StringResourceTest() {
 
             status = 503
             assertFailsWith<IllegalStateException> { store.refresh() }
-            assertEquals("26.4", store.manifest.first().latest?.release)
+            assertEquals("26.4", store.manifest.value?.latest?.release)
         } finally {
             collector.cancel()
         }

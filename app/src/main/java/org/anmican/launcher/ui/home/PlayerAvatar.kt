@@ -10,6 +10,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.painterResource
+import org.anmican.launcher.R
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,7 +45,6 @@ import java.util.concurrent.TimeUnit
 internal fun PlayerAvatar(account: LauncherAccount, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val shape = RoundedCornerShape(6.dp)
     val modifier = Modifier.size(size)
-    val fallback = remember(account.name) { defaultHead(account.name) }
     val hash = account.skinHash.takeIf { account.type == AccountType.MICROSOFT }
     val context = LocalContext.current.applicationContext
     val head = if (hash != null) {
@@ -62,10 +67,20 @@ internal fun PlayerAvatar(account: LauncherAccount, size: androidx.compose.ui.un
                 org.anmican.launcher.ui.Skeleton(modifier, shape)
                 return
             }
-            result?.getOrNull() ?: fallback
+            result?.getOrNull()
         }
-    } else {
-        fallback
+    } else if (account.type == AccountType.OFFLINE) {
+        remember(account.name) { defaultHead(account.name) }
+    } else null
+    if (head == null) {
+        val colors = MaterialTheme.colorScheme
+        Icon(
+            painterResource(R.drawable.ic_person),
+            contentDescription = null,
+            modifier = modifier.background(colors.surfaceContainerHighest, shape).padding(size * .16f),
+            tint = colors.onSurfaceVariant,
+        )
+        return
     }
     Image(head.asImageBitmap(), null, modifier.clip(shape), filterQuality = FilterQuality.None)
 }

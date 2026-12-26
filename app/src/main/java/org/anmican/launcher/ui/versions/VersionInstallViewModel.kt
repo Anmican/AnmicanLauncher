@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -71,7 +72,7 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
             formState.update { it.copy(settingsReady = true) }
         }
         viewModelScope.launch {
-            anmican.manifestStore.manifest.collect(::applyManifest)
+            anmican.manifestStore.manifest.filterNotNull().collect(::applyManifest)
         }
     }
 

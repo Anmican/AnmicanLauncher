@@ -1,5 +1,8 @@
 package org.anmican.launcher.download
 
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,6 +13,42 @@ class DownloadSourceRouterTest {
     private val libraryUrl = "https://libraries.minecraft.net/com/example/lib.jar"
     private val modApiUrl = "https://api.modrinth.com/v2/search?query=sodium"
     private val modFileUrl = "https://cdn.modrinth.com/data/abc/versions/v1/mod.jar"
+
+    private fun response(url: String, code: Int) = Response.Builder()
+        .request(Request.Builder().url(url).build())
+        .protocol(Protocol.HTTP_1_1).code(code).message("Test")
+
+    @Test fun exhaustedRedirectQuotaOnlySkipsTheAffectedFile() {
+        var now = 0L
+        val router = DownloadSourceRouter(clockMs = { now })
+        val mirror = router.candidatesForFile(libraryUrl, true).first()
+        val redirect = response(mirror.url, 302)
+            .header("X-RateLimit-Remaining-short", "0").header("X-RateLimit-Reset-short", "2")
+            .header("X-RateLimit-Remaining-long", "0").header("X-RateLimit-Reset-long", "8")
+            .build()
+        router.observeQuota(mirror, response("https://example.com/file", 200).priorResponse(redirect).build())
+        now = 2_001L
+        assertEquals(SourceKind.OFFICIAL, router.candidatesForFile(libraryUrl, true).single().kind)
+        assertEquals(null, router.candidatesForFetch(libraryUrl).second)
+        assertTrue(router.candidatesForFetch(manifestUrl).second != null)
+        now = 8_000L
+        assertFalse(router.isLimited(mirror))
+        assertEquals(mirror, router.candidatesForFile(libraryUrl, true).first())
+    }
+
+    @Test fun retryAfterSurvivesOtherSuccessfulTransfersAndIgnoresCdnHeaders() {
+        var now = 0L
+        val router = DownloadSourceRouter(clockMs = { now })
+        val mirror = router.candidatesForFile(libraryUrl, true).first()
+        router.observeQuota(mirror, response("https://example.com/file", 429).header("Retry-After", "500").build())
+        assertFalse(router.isLimited(mirror))
+        router.observeQuota(mirror, response(mirror.url, 429).header("Retry-After", "10").build())
+        router.recordFileSuccess(router.candidatesForFile(manifestUrl, true).first())
+        now = 9_999L
+        assertTrue(router.isLimited(mirror))
+        now++
+        assertFalse(router.isLimited(mirror))
+    }
 
     @Test fun defaultsToMirrorsOnColdStart() {
         val router = DownloadSourceRouter()

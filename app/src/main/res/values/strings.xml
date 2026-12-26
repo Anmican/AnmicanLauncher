@@ -8,7 +8,6 @@
     <string name="app_name">Anmican Launcher</string>
     <string name="about_launcher">About Anmican Launcher</string>
     <string name="game_gc_title">Garbage collection (GC)</string>
-    <string name="game_gc_option">%1$s: %2$s</string>
     <string name="game_gc_version">Version default</string>
     <string name="game_gc_version_description">Use the GC options provided by this version</string>
     <string name="game_gc_g1">G1GC</string>
@@ -256,7 +255,6 @@
     <string name="file_access_required">File access required to read the game directory</string>
     <string name="select_a_working_java_runtime">Select a working Java runtime</string>
     <string name="select_a_verified_vulkan_driver">Select a verified Vulkan driver</string>
-    <string name="ready_to_launch">Ready to launch</string>
     <string name="native_library_mismatch">This instance needs the library versions below. Download the required JNA library or import a compatible ZIP under Native libraries.\n\n</string>
     <string name="manage_libraries">Manage libraries</string>
     <string name="select_game_version">Select game version</string>
@@ -357,7 +355,7 @@
     <string name="launch_settings">Launch settings</string>
     <string name="show_keyboard_automatically_in_game">Show keyboard automatically in game</string>
     <string name="render_scale">Render scale</string>
-    <string name="render_scale_hint">Lower the internal resolution for higher frame rates. The game still fills the window. Applies next launch.</string>
+    <string name="render_scale_hint">Lower the render resolution to improve frame rates. You can adjust it live using the floating button in game.</string>
     <string name="auto">Auto</string>
     <string name="side_padding_summary">Side padding · %1$s</string>
     <string name="restore_automatic_padding">Restore automatic padding</string>
@@ -414,7 +412,7 @@
     <string name="reason">"  Reason: %1$s"</string>
     <string name="remove_old_versions">Remove old versions</string>
     <string name="keep_for_now">Keep for now</string>
-    <string name="global_game_settings">Global game settings</string>
+    <string name="global_game_settings">Global launch settings</string>
     <string name="launcher_settings">Launcher settings</string>
     <string name="about">About</string>
     <string name="refresh_file_status">Refresh file status</string>
@@ -424,7 +422,7 @@
     <string name="quick_start_and_troubleshooting">Quick start and troubleshooting</string>
     <string name="quick_start_accounts">1. Install or import a game on Home. Tap its cover to open Versions, or hold for launch settings.</string>
     <string name="quick_start_environment">2. Built-in Java, Vulkan, and native libraries are synced and checked automatically. You can import additional components in Settings.</string>
-    <string name="quick_start_touch">3. Adjust side padding in Global game settings if corners or camera cutouts obscure the game. Open Touch settings in game for sensitivity and gestures.</string>
+    <string name="quick_start_touch">3. Tap the floating button in game and open Display to adjust resolution and side padding. Open Touch settings for sensitivity and gestures.</string>
     <string name="quick_start_logs">4. Find logs/latest.log and crash-reports/ in the instance folder. Back up worlds outside app storage before clearing data or uninstalling.</string>
     <string name="tutorial_reset">Touch tutorial will appear on next launch</string>
     <string name="reset_touch_tutorial">Reset touch tutorial</string>
@@ -549,7 +547,7 @@
     <string name="no_game_versions_yet">No game versions yet</string>
     <string name="first_install_hint">Install Minecraft or a modpack, or import a local file.</string>
     <string name="version_isolation_hint">Vanilla, Fabric and NeoForge supported. Each version keeps its own saves and mods.</string>
-    <string name="selected_version">Selected</string>
+    <string name="selected_version">Active</string>
     <string name="manage_version">Manage %1$s</string>
     <string name="open_version_folder">Open version folder</string>
     <string name="rename_version_action">Rename</string>
@@ -744,6 +742,8 @@
     <string name="blocker_natives_checking">Checking native libraries</string>
     <string name="missing_native_libraries_count">Missing %1$d required native libraries</string>
     <string name="blocker_instance_config_error">Instance configuration error</string>
+    <string name="pre_touch_off">Off</string>
+    <string name="selected_component">Selected</string>
     <string name="auto_selected_component">Auto · %1$s</string>
     <string name="pinned_jre_missing">Selected Java runtime was removed</string>
     <string name="pinned_vulkan_missing">Selected Vulkan driver was removed</string>
@@ -901,4 +901,7 @@
     <string name="tip_swipe">Swipe the cover to switch games</string>
     <string name="tip_download">Check download progress here</string>
     <string name="reset_launcher_guide">Show launcher tips again</string>
+    <string name="bmclapi_credit">BMCLAPI provides mirrors for some Minecraft game files and mod loaders.</string>
+    <string name="bmclapi_terms">BMCLAPI terms and documentation</string>
+    <string name="bmclapi_link_failed">Could not open the BMCLAPI documentation</string>
 </resources>

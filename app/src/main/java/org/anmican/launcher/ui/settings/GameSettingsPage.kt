@@ -11,6 +11,13 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,21 +30,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import org.anmican.launcher.ui.SceneDropdownMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
@@ -61,7 +62,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -220,20 +220,12 @@ private fun GameSettingsPage(
     val local = page?.local
     val overrides = page?.overrides
     val fallbackMemory = overrides != null && overrides.memory == null
-    val fallbackGc = overrides != null && overrides.garbageCollector == null
-    val fallbackPreTouch = overrides != null && overrides.preTouch == null
     var preview by remember(versionId) { mutableStateOf<MemoryPreview?>(null) }
     LaunchedEffect(page?.instance) { preview = previewMemory(context, page?.instance) }
     val scroll = rememberScrollState()
     val fallbackLabel = stringResource(R.string.use_global_settings)
-    val fields: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-        if (page != null) org.anmican.launcher.ui.versions.InstanceSettingsPanel(page.instance, true)
-        if (calibrate != null) {
-            Panel {
-                Text(stringResource(R.string.display_and_input), style = MaterialTheme.typography.titleMedium)
-                GlobalDisplaySettings(state, calibrate)
-            }
-        }
+    val fields: @Composable ColumnScope.() -> Unit = {
+        if (page != null) InstanceComponents(page)
         Panel {
             Text(stringResource(R.string.max_jvm_heap), style = MaterialTheme.typography.titleMedium)
             val memory = (state.memory as? MemoryPolicy.Fixed)?.mib
@@ -251,194 +243,18 @@ private fun GameSettingsPage(
                 }
             }
         }
-        Panel {
-            Text(stringResource(R.string.advanced_jvm_settings), style = MaterialTheme.typography.titleMedium)
-            Text("AlwaysPreTouch", style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.pre_touch_hint),
-                style = MaterialTheme.typography.bodySmall
-            )
-            val preTouchLabel = when (state.preTouch.enabled) {
-                true -> stringResource(R.string.on)
-                false -> stringResource(R.string.close)
-                null -> stringResource(R.string.version_default)
-            }
-            if (local != null) FallbackChip(fallbackLabel, preTouchLabel, fallbackPreTouch) {
-                scope.launch { local.updateData { it.copy(game = it.game.copy(preTouch = null)) } }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    null to stringResource(R.string.version_default),
-                    true to stringResource(R.string.on),
-                    false to stringResource(R.string.close)
-                ).forEach { [value, label] ->
-                    FilterChip(
-                        selected = !fallbackPreTouch && state.preTouch.enabled == value,
-                        onClick = {
-                            val policy = PreTouchPolicy.entries.first { it.enabled == value }
-                            scope.launch {
-                                if (local != null) local.updateData {
-                                    it.copy(
-                                        game = it.game.copy(
-                                            preTouch = policy
-                                        )
-                                    )
-                                }
-                                else Settings.updateData { it.copy(game = it.game.copy(preTouch = policy)) }
-                            }
-                        },
-                        label = { Text(label) },
-                    )
-                }
-            }
-        }
-        Panel {
-            Text(stringResource(R.string.game_gc_title), style = MaterialTheme.typography.titleMedium)
-            if (local != null) FallbackChip(
-                fallbackLabel,
-                stringResource(state.garbageCollector.labelRes()),
-                fallbackGc
-            ) {
-                scope.launch { local.updateData { it.copy(game = it.game.copy(garbageCollector = null)) } }
-            }
-            Column(Modifier.selectableGroup()) {
-                GarbageCollector.entries.forEach { collector ->
-                    val selected = !fallbackGc && state.garbageCollector == collector
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(
-                                selected = selected, role = Role.RadioButton,
-                                onClick = {
-                                    scope.launch {
-                                        if (local != null) local.updateData {
-                                            it.copy(
-                                                game = it.game.copy(
-                                                    garbageCollector = collector
-                                                )
-                                            )
-                                        }
-                                        else Settings.updateData {
-                                            it.copy(
-                                                game = it.game.copy(
-                                                    garbageCollector = collector
-                                                )
-                                            )
-                                        }
-                                    }
-                                }),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(selected = selected, onClick = null)
-                        Text(
-                            stringResource(
-                                R.string.game_gc_option,
-                                stringResource(collector.labelRes()),
-                                stringResource(collector.descriptionRes()),
-                            ),
-                        )
-                    }
-                }
+        if (page != null) org.anmican.launcher.ui.versions.InstanceSettingsPanel(page.instance, true)
+        AdvancedJvmSettings(state, page)
+        if (calibrate != null) {
+            CollapsibleSettings(R.string.display_and_input) {
+                GlobalDisplaySettings(state, calibrate)
             }
         }
         if (page != null) {
-            val app = context.applicationContext as Application
-            val jreState by remember(app) { JreComponentManager.get(app) }.state.collectAsState()
-            val vulkanState by remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
-            val jrePinnedId = page.settings.jreId
-            val vulkanPinnedId = page.settings.vulkanId
-            val autoJre = remember(jreState, page.minJavaMajor) {
-                jreState.resolveForLaunch(page.minJavaMajor, null)
-            }
-            val effectiveJre = remember(jreState, page.minJavaMajor, jrePinnedId) {
-                jreState.resolveForLaunch(page.minJavaMajor, jrePinnedId)
-            }
-            val autoVulkan = remember(vulkanState, page.minecraftVersion) {
-                vulkanState.resolveForLaunch(page.minecraftVersion, null)
-            }
-            val effectiveVulkan = remember(vulkanState, page.minecraftVersion, vulkanPinnedId) {
-                vulkanState.resolveForLaunch(page.minecraftVersion, vulkanPinnedId)
-            }
-            val currentJreTitle = jrePinnedId?.let { id -> jreState.items.firstOrNull { it.id == id }?.name }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                InstanceComponentSettingRow(
-                    title = stringResource(R.string.java_runtime),
-                    selectedId = jrePinnedId,
-                    autoLabel = (autoJre as? JreResolution.Matched)?.let {
-                        stringResource(R.string.auto_selected_component, it.item.name)
-                    } ?: stringResource(R.string.automatic_recommended),
-                    statusText = (effectiveJre as? JreResolution.Failed)?.let { failed ->
-                        if (failed.detail != null && failed.detail != currentJreTitle) {
-                            listOfNotNull(failed.summary, failed.detail).joinToString(" · ")
-                        } else {
-                            failed.summary
-                        }
-                    },
-                    statusError = effectiveJre is JreResolution.Failed,
-                    autoFallbackId = (autoJre as? JreResolution.Matched)?.item?.id,
-                    missingLabel = stringResource(R.string.pinned_jre_missing),
-                    options = jreState.items.map { item ->
-                        val resolved = jreState.resolveForLaunch(page.minJavaMajor, item.id)
-                        val failed = resolved as? JreResolution.Failed
-                        DropdownOption(
-                            id = item.id,
-                            title = item.name,
-                            subtitle = listOfNotNull(
-                                item.version?.let { "Java $it" },
-                                failed?.summary,
-                            ).joinToString(" · ").takeIf { it.isNotEmpty() },
-                            isError = failed != null,
-                        )
-                    },
-                    first = true,
-                    last = false,
-                    onSelect = { selected ->
-                        scope.launch { page.local.updateData { it.copy(jreId = selected) } }
-                    },
-                )
-                InstanceComponentSettingRow(
-                    title = stringResource(R.string.vulkan_drivers),
-                    selectedId = vulkanPinnedId,
-                    autoLabel = (autoVulkan as? VulkanResolution.Matched)?.let {
-                        stringResource(R.string.auto_selected_component, it.item.name)
-                    } ?: stringResource(R.string.automatic_recommended),
-                    statusText = (effectiveVulkan as? VulkanResolution.Failed)?.let { failed ->
-                        failed.detail ?: failed.summary
-                    },
-                    statusError = effectiveVulkan is VulkanResolution.Failed,
-                    autoFallbackId = (autoVulkan as? VulkanResolution.Matched)?.item?.id,
-                    missingLabel = stringResource(R.string.pinned_vulkan_missing),
-                    options = vulkanState.items.map { item ->
-                        val resolved = vulkanState.resolveForLaunch(page.minecraftVersion, item.id)
-                        val failed = resolved as? VulkanResolution.Failed
-                        DropdownOption(
-                            id = item.id,
-                            title = item.name,
-                            subtitle = failed?.let { it.detail?.lineSequence()?.firstOrNull() ?: it.summary },
-                            isError = failed != null,
-                        )
-                    },
-                    first = false,
-                    last = true,
-                    onSelect = { selected ->
-                        scope.launch { page.local.updateData { it.copy(vulkanId = selected) } }
-                    },
-                )
-            }
-            Panel {
-                Text(stringResource(R.string.custom_jvm_arguments), style = MaterialTheme.typography.titleMedium)
-                CustomJvmArgsSetting(saved = page.overrides.customJvmArgs.orEmpty()) { value ->
-                    scope.launch {
-                        page.local.updateData { it.copy(game = it.game.copy(customJvmArgs = value)) }
-                    }
-                }
-            }
             TextButton(
                 enabled = page.overrides != InstanceGameSettingsData() ||
-                    jrePinnedId != null ||
-                    vulkanPinnedId != null,
+                    page.settings.jreId != null ||
+                    page.settings.vulkanId != null,
                 onClick = {
                     scope.launch {
                         page.local.updateData {
@@ -471,6 +287,206 @@ private fun GameSettingsPage(
     }
 }
 
+@Composable
+private fun InstanceComponents(page: InstanceEditor) {
+    val context = LocalContext.current
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    val app = context.applicationContext as Application
+    val jreState by remember(app) { JreComponentManager.get(app) }.state.collectAsState()
+    val vulkanState by remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
+    val jrePinnedId = page.settings.jreId
+    val vulkanPinnedId = page.settings.vulkanId
+    val autoJre = remember(jreState, page.minJavaMajor) {
+        jreState.resolveForLaunch(page.minJavaMajor, null)
+    }
+    val effectiveJre = remember(jreState, page.minJavaMajor, jrePinnedId) {
+        jreState.resolveForLaunch(page.minJavaMajor, jrePinnedId)
+    }
+    val autoVulkan = remember(vulkanState, page.minecraftVersion) {
+        vulkanState.resolveForLaunch(page.minecraftVersion, null)
+    }
+    val effectiveVulkan = remember(vulkanState, page.minecraftVersion, vulkanPinnedId) {
+        vulkanState.resolveForLaunch(page.minecraftVersion, vulkanPinnedId)
+    }
+    val currentJreTitle = jrePinnedId?.let { id -> jreState.items.firstOrNull { it.id == id }?.name }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 500.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+        FlowRow(
+            maxItemsInEachRow = columns,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ComponentPicker(
+                modifier = Modifier.weight(1f),
+                title = stringResource(R.string.java_runtime),
+                selectedId = jrePinnedId,
+                autoLabel = (autoJre as? JreResolution.Matched)?.let {
+                    stringResource(R.string.auto_selected_component, it.item.name)
+                } ?: stringResource(R.string.automatic_recommended),
+                statusText = (effectiveJre as? JreResolution.Failed)?.let { failed ->
+                    if (failed.detail != null && failed.detail != currentJreTitle) {
+                        listOfNotNull(failed.summary, failed.detail).joinToString(" · ")
+                    } else {
+                        failed.summary
+                    }
+                },
+                missingLabel = stringResource(R.string.pinned_jre_missing),
+                options = jreState.items.map { item ->
+                    val resolved = jreState.resolveForLaunch(page.minJavaMajor, item.id)
+                    val failed = resolved as? JreResolution.Failed
+                    DropdownOption(
+                        id = item.id,
+                        title = item.name,
+                        subtitle = listOfNotNull(
+                            item.version?.let { "Java $it" },
+                            failed?.summary,
+                        ).joinToString(" · ").takeIf { it.isNotEmpty() },
+                        isError = failed != null,
+                    )
+                },
+                onSelect = { selected ->
+                    scope.launch { page.local.updateData { it.copy(jreId = selected) } }
+                },
+            )
+            ComponentPicker(
+                modifier = Modifier.weight(1f),
+                title = stringResource(R.string.vulkan_drivers),
+                selectedId = vulkanPinnedId,
+                autoLabel = (autoVulkan as? VulkanResolution.Matched)?.let {
+                    stringResource(R.string.auto_selected_component, it.item.name)
+                } ?: stringResource(R.string.automatic_recommended),
+                statusText = (effectiveVulkan as? VulkanResolution.Failed)?.let { failed ->
+                    failed.detail ?: failed.summary
+                },
+                missingLabel = stringResource(R.string.pinned_vulkan_missing),
+                options = vulkanState.items.map { item ->
+                    val resolved = vulkanState.resolveForLaunch(page.minecraftVersion, item.id)
+                    val failed = resolved as? VulkanResolution.Failed
+                    DropdownOption(
+                        id = item.id,
+                        title = item.name,
+                        subtitle = failed?.let { it.detail?.lineSequence()?.firstOrNull() ?: it.summary },
+                        isError = failed != null,
+                    )
+                },
+                onSelect = { selected ->
+                    scope.launch { page.local.updateData { it.copy(vulkanId = selected) } }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleSettings(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }
+                    .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(
+                    painterResource(R.drawable.ic_down),
+                    stringResource(if (expanded) R.string.collapse else R.string.expand),
+                    Modifier.rotate(if (expanded) 180f else 0f),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+            if (expanded) {
+                Column(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvancedJvmSettings(state: GameSettingsData, page: InstanceEditor?) {
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    val local = page?.local
+    val inheritGc = page != null && page.overrides.garbageCollector == null
+    val inheritPreTouch = page != null && page.overrides.preTouch == null
+    val saved = page?.overrides?.customJvmArgs.orEmpty()
+    // Keep unsaved edits while the section is closed.
+    var draft by rememberSaveable(page?.instance?.id, saved) { mutableStateOf(saved) }
+    CollapsibleSettings(R.string.advanced_jvm_settings) {
+        Text(stringResource(R.string.game_gc_title), style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (local != null) FallbackChip(
+                stringResource(R.string.use_global_settings),
+                stringResource(state.garbageCollector.labelRes()),
+                inheritGc,
+            ) {
+                scope.launch { local.updateData { it.copy(game = it.game.copy(garbageCollector = null)) } }
+            }
+            GarbageCollector.entries.forEach { collector ->
+                FilterChip(
+                    selected = !inheritGc && state.garbageCollector == collector,
+                    onClick = {
+                        scope.launch {
+                            if (local != null) local.updateData {
+                                it.copy(game = it.game.copy(garbageCollector = collector))
+                            } else Settings.updateData {
+                                it.copy(game = it.game.copy(garbageCollector = collector))
+                            }
+                        }
+                    },
+                    label = { Text(stringResource(collector.labelRes())) },
+                )
+            }
+        }
+        Text(stringResource(state.garbageCollector.descriptionRes()), style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Text("AlwaysPreTouch", style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (local != null) FallbackChip(
+                stringResource(R.string.use_global_settings),
+                stringResource(state.preTouch.labelRes()),
+                inheritPreTouch,
+            ) {
+                scope.launch { local.updateData { it.copy(game = it.game.copy(preTouch = null)) } }
+            }
+            PreTouchPolicy.entries.forEach { policy ->
+                FilterChip(
+                    selected = !inheritPreTouch && state.preTouch == policy,
+                    onClick = {
+                        scope.launch {
+                            if (local != null) local.updateData {
+                                it.copy(game = it.game.copy(preTouch = policy))
+                            } else Settings.updateData {
+                                it.copy(game = it.game.copy(preTouch = policy))
+                            }
+                        }
+                    },
+                    label = { Text(stringResource(policy.labelRes())) },
+                )
+            }
+        }
+        Text(stringResource(R.string.pre_touch_hint), style = MaterialTheme.typography.bodySmall)
+        if (local != null) {
+            HorizontalDivider()
+            Text(stringResource(R.string.custom_jvm_arguments), style = MaterialTheme.typography.titleSmall)
+            CustomJvmArgsSetting(saved, draft, { draft = it }) { value ->
+                scope.launch { local.updateData { it.copy(game = it.game.copy(customJvmArgs = value)) } }
+            }
+        }
+    }
+}
+
+@StringRes
+private fun PreTouchPolicy.labelRes(): Int = when (enabled) {
+    null -> R.string.version_default
+    true -> R.string.on
+    false -> R.string.pre_touch_off
+}
+
 @StringRes
 private fun GarbageCollector.labelRes(): Int = when (this) {
     GarbageCollector.VERSION -> R.string.game_gc_version
@@ -492,13 +508,6 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
     val useRuntimeDisplay = runtimeSettings?.displaySettingsMigrated == true
     val sidePadding = if (useRuntimeDisplay) runtimeSettings!!.sidePadding else state.sidePadding
     val renderScale = if (useRuntimeDisplay) runtimeSettings!!.effectiveRenderScale else state.effectiveRenderScale
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.show_keyboard_automatically_in_game), Modifier.weight(1f))
-        androidx.compose.material3.Switch(state.autoShowKeyboard, { enabled ->
-            scope.launch { Settings.updateData { it.copy(game = it.game.copy(autoShowKeyboard = enabled)) } }
-        })
-    }
-    Spacer(Modifier.height(4.dp))
     StepSlider(
         label = stringResource(R.string.render_scale),
         saved = renderScale,
@@ -525,7 +534,13 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
             }
         }) { Text(stringResource(R.string.restore_automatic_padding)) }
     }
-    Spacer(Modifier.height(4.dp))
+    androidx.compose.material3.HorizontalDivider()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.show_keyboard_automatically_in_game), Modifier.weight(1f))
+        androidx.compose.material3.Switch(state.autoShowKeyboard, { enabled ->
+            scope.launch { Settings.updateData { it.copy(game = it.game.copy(autoShowKeyboard = enabled)) } }
+        })
+    }
     Text(stringResource(R.string.map_back_to_esc), style = MaterialTheme.typography.titleSmall)
     Text(
         when {
@@ -539,7 +554,7 @@ private fun GlobalDisplaySettings(state: GameSettingsData, calibrate: () -> Unit
         },
         style = MaterialTheme.typography.bodySmall,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
             Triple(BackKeyMode.Auto, stringResource(R.string.auto), true),
             Triple(
@@ -592,8 +607,9 @@ private fun StepSlider(
 }
 
 @Composable
-private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
-    var draft by rememberSaveable(saved) { mutableStateOf(saved) }
+private fun CustomJvmArgsSetting(
+    saved: String, draft: String, onEdit: (String) -> Unit, onSave: (String?) -> Unit,
+) {
     val normalized = draft.trim()
     val parsed = remember(draft) { runCatching { JvmArguments.parseCustomArgs(draft) } }
     val error = parsed.exceptionOrNull()?.message
@@ -602,7 +618,7 @@ private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = draft,
-            onValueChange = { draft = it },
+            onValueChange = onEdit,
             minLines = 2,
             maxLines = 6,
             placeholder = { Text(stringResource(R.string.jvm_argument_example)) },
@@ -618,11 +634,11 @@ private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(
                 enabled = modified && error == null,
                 onClick = {
-                    draft = normalized
+                    onEdit(normalized)
                     onSave(normalized.ifEmpty { null })
                 },
             ) {
@@ -631,7 +647,7 @@ private fun CustomJvmArgsSetting(saved: String, onSave: (String?) -> Unit) {
             if (draft.isNotEmpty() || saved.isNotEmpty()) {
                 TextButton(
                     onClick = {
-                        draft = ""
+                        onEdit("")
                         if (saved.isNotEmpty()) onSave(null)
                     },
                 ) {
@@ -668,7 +684,7 @@ private fun MemorySetting(
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = !usingGlobal && savedXmx == null, onClick = { onChange(null) },
                 label = { Text(stringResource(R.string.automatic_recommended)) }
@@ -820,115 +836,80 @@ private data class DropdownOption(
 )
 
 @Composable
-private fun InstanceComponentSettingRow(
+private fun ComponentPicker(
+    modifier: Modifier,
     title: String,
     selectedId: String?,
     autoLabel: String,
     statusText: String?,
-    statusError: Boolean,
-    autoFallbackId: String?,
     missingLabel: String,
     options: List<DropdownOption>,
-    first: Boolean,
-    last: Boolean,
     onSelect: (String?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val custom = selectedId != null
-    val current = if (custom) options.firstOrNull { it.id == selectedId } else null
     val colors = MaterialTheme.colorScheme
-    val top = if (first) 20.dp else 6.dp
-    val bottom = if (last) 20.dp else 6.dp
-    val subtitleText = if (custom && current == null) missingLabel else statusText
-    val subtitleError = if (custom && current == null) true else statusError
-    Surface(
-        shape = RoundedCornerShape(top, top, bottom, bottom),
-        color = colors.surfaceContainerLow,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+    val current = options.firstOrNull { it.id == selectedId }
+    val missing = selectedId != null && current == null
+    val value = if (selectedId == null) autoLabel else current?.title ?: missingLabel
+    Box(modifier) {
+        Surface(
+            onClick = { expanded = true },
+            shape = MaterialTheme.shapes.medium,
+            color = colors.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    Modifier.widthIn(min = 140.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Checkbox(
-                        checked = custom,
-                        enabled = custom || options.isNotEmpty(),
-                        onCheckedChange = { checked ->
-                            onSelect(if (checked) autoFallbackId ?: options.firstOrNull()?.id else null)
-                        },
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (missing) colors.error else colors.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                }
-                Box(Modifier.weight(1f)) {
-                    OutlinedButton(
-                        onClick = { expanded = true },
-                        enabled = custom && options.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = if (!custom) autoLabel else current?.title ?: missingLabel,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(painterResource(R.drawable.ic_down), null)
-                    }
-                    DropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                        modifier = Modifier.heightIn(max = 280.dp),
-                    ) {
-                        options.forEach { option ->
-                            DropdownMenuItem(
-                                text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(option.title)
-                                        option.subtitle?.let { subtitle ->
-                                            Text(
-                                                text = subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (option.isError) colors.error else colors.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                },
-                                trailingIcon = if (option.id == selectedId) {
-                                    { Icon(painterResource(R.drawable.ic_check), null) }
-                                } else null,
-                                onClick = {
-                                    expanded = false
-                                    onSelect(option.id)
-                                },
-                            )
-                        }
+                    if (!missing && statusText != null) {
+                        Text(statusText, style = MaterialTheme.typography.bodySmall, color = colors.error,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                Icon(painterResource(R.drawable.ic_down), null, tint = colors.onSurfaceVariant)
             }
-            if (subtitleText != null) {
-                Text(
-                    text = subtitleText,
-                    modifier = Modifier.padding(start = 12.dp, end = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (subtitleError) colors.error else colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 280.dp),
+        ) {
+            DropdownMenuItem(
+                text = { Text(autoLabel) },
+                trailingIcon = if (selectedId == null) {
+                    { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.selected_component)) }
+                } else null,
+                onClick = { expanded = false; onSelect(null) },
+            )
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(option.title)
+                            option.subtitle?.let { subtitle ->
+                                Text(
+                                    subtitle, style = MaterialTheme.typography.bodySmall,
+                                    color = if (option.isError) colors.error else colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    trailingIcon = if (option.id == selectedId) {
+                        { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.selected_component)) }
+                    } else null,
+                    onClick = { expanded = false; onSelect(option.id) },
                 )
             }
         }
     }
 }
-
-

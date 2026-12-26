@@ -243,6 +243,8 @@ internal fun VersionsPage(
                 items(visible, key = { it.id }) { version ->
                     val isFocused = selectedVersion?.id == version.id
                     val isActive = state.launchVersionId == version.id
+                    val canSelect = version.launchable && !state.busy && !state.scanningInstalled &&
+                        !installation.isBusy(version.id)
                     VersionListCard(
                         version = version,
                         focused = isFocused,
@@ -250,7 +252,7 @@ internal fun VersionsPage(
                         onClick = {
                             if (!isFocused) {
                                 focusedId = version.id
-                            } else if (!isActive && version.launchable && !state.busy) {
+                            } else if (!isActive && canSelect) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 vm.selectInstalled(version.id)
                             }
@@ -657,18 +659,12 @@ private fun VersionListCard(
                     )
                 }
                 if (active) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ) {
-                        Text(
-                            stringResource(R.string.selected_version),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = stringResource(R.string.selected_version),
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(22.dp).background(colors.primary, CircleShape).padding(3.dp),
+                    )
                 } else if (!version.launchable) {
                     Icon(
                         painterResource(R.drawable.ic_warning),

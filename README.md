@@ -9,10 +9,10 @@ Run Minecraft Java Edition on ARM64 Android devices with **native Vulkan**.
 ## Quick start
 
 1. Install `Anmican.apk`. It includes OpenJDK 25 and LWJGL. On a compatible Snapdragon device, try `Anmican-withTurnip.apk` if the system driver fails.
-2. Open **Versions** and install **Minecraft 26.3 Snapshot 4 or later**. Choose vanilla, Fabric or NeoForge. In China, you can switch to BMCLAPI under **Settings → Launcher settings**.
-3. Add an offline or Microsoft account on **Home**.
-4. Under **Settings → Native libraries**, import the bundled LWJGL package and select **Download JNA**. You can also import a compatible JNA ZIP.
-5. Follow the prompts on Home. Under **Settings**, check and select a **Java runtime** and a **Vulkan driver**, then launch the game.
+2. On Home, tap **Install game** to install **Minecraft 26.3 Snapshot 4 or later** (vanilla, Fabric or NeoForge) or a Modrinth modpack. Tap **Import file** to open a local `.mrpack`.
+3. Tap the account card to add an offline account or sign in with Microsoft.
+4. The launcher chooses download sources automatically, syncs bundled components and checks Java and Vulkan in the background. If JNA is missing, download or import it under **Settings → Native libraries**.
+5. Tap **Launch** on Home. To switch versions, swipe the cover or tap it to open **Versions**, tap a card to view details, then tap it again to switch.
 
 The launcher follows the device language and supports English and Simplified Chinese. On Android 13 and later, choose **Settings → Launcher settings → Launcher language** to override the system default. Minecraft has a separate **Game language** setting on the same page.
 

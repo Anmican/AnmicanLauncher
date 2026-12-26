@@ -111,7 +111,6 @@ class AnmicanApplication : Application() {
                         }
                     }
                 }
-                manifestStore.loadCache()
                 try {
                     manifestStore.refresh()
                 } catch (cancelled: CancellationException) {

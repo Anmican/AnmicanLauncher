@@ -7,7 +7,11 @@
 package org.anmican.launcher.download
 
 import android.util.Log
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.EnumMap
+import okhttp3.Response
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -73,6 +77,8 @@ internal class DownloadSourceRouter(
     private val lock = Any()
     private val states = EnumMap<MirrorChannel, ChannelState>(MirrorChannel::class.java)
     private var preferMojangOfficial: Boolean = false
+    // Quotas belong to a particular download URL, independent of channel health.
+    private val limitedUntil = LinkedHashMap<String, Long>()
     private val nextBmclapiSlotMs = AtomicLong(0L)
 
     private fun stateFor(channel: MirrorChannel): ChannelState =
@@ -81,6 +87,7 @@ internal class DownloadSourceRouter(
     fun candidatesForFetch(url: String): Pair<SourceCandidate, SourceCandidate?> {
         val mirror = mirrorCandidate(url, allowUntrustedFileMirror = true)
         val official = SourceCandidate(normalizeOfficialUrl(url), SourceKind.OFFICIAL, mirror?.channel)
+        if (mirror != null && isLimited(mirror)) return official to null
         if (mirror != null && isFileCdnUrl(url)) {
             val channel = checkNotNull(mirror.channel)
             val skipMirror = synchronized(lock) {
@@ -102,7 +109,7 @@ internal class DownloadSourceRouter(
         val skipMirror = synchronized(lock) {
             clockMs() < stateFor(channel).mirrorRedirectToOfficialUntilMs
         }
-        if (skipMirror) return listOf(official)
+        if (skipMirror || isLimited(mirror)) return listOf(official)
         val preferMirror = synchronized(lock) {
             val state = stateFor(channel)
             val now = clockMs()
@@ -196,6 +203,48 @@ internal class DownloadSourceRouter(
         }
         if (cooledDown) {
             DownloadLog.i("Source ${candidate.kind} ($channel) entered cooldown for ${cooldownMs}ms after $kind failures")
+        }
+    }
+
+    fun isLimited(candidate: SourceCandidate): Boolean {
+        if (candidate.kind != SourceKind.BMCLAPI) return false
+        return synchronized(lock) {
+            val until = limitedUntil[candidate.url] ?: return@synchronized false
+            if (clockMs() < until) return@synchronized true
+            limitedUntil.remove(candidate.url)
+            false
+        }
+    }
+
+    fun observeQuota(candidate: SourceCandidate, response: Response) {
+        if (candidate.kind != SourceKind.BMCLAPI) return
+        // BMCLAPI normally sends its quota headers on the 302, before the CDN response.
+        val source = generateSequence(response) { it.priorResponse }
+            .firstOrNull { it.request.url.toString() == candidate.url } ?: return
+        var waitMs = 0L
+        for (window in listOf("short", "long")) {
+            if (source.header("X-RateLimit-Remaining-$window")?.toLongOrNull() != 0L) continue
+            val seconds = source.header("X-RateLimit-Reset-$window")?.toLongOrNull() ?: continue
+            waitMs = maxOf(waitMs, seconds.coerceIn(0L, 86_400L) * 1000L)
+        }
+        if (source.code == 429 || source.code == 503) {
+            val retry = source.header("Retry-After")?.trim()
+            val retryMs = retry?.toLongOrNull()?.coerceIn(0L, 86_400L)?.times(1000L)
+                ?: retry?.let {
+                    try {
+                        val instant = ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+                        (instant.toEpochMilli() - System.currentTimeMillis()).coerceIn(0L, 86_400_000L)
+                    } catch (_: DateTimeParseException) {
+                        null
+                    }
+                }
+            waitMs = maxOf(waitMs, retryMs ?: if (source.code == 429 && waitMs == 0L) cooldownMs else 0L)
+        }
+        if (waitMs <= 0L) return
+        synchronized(lock) {
+            val until = clockMs() + waitMs
+            limitedUntil[candidate.url] = maxOf(until, limitedUntil[candidate.url] ?: until)
+            if (limitedUntil.size > 1024) limitedUntil.remove(limitedUntil.keys.first())
         }
     }
 
