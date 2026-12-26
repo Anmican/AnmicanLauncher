@@ -12,7 +12,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.EnumMap
 import okhttp3.Response
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -79,7 +78,7 @@ internal class DownloadSourceRouter(
     private var preferMojangOfficial: Boolean = false
     // Quotas belong to a particular download URL, independent of channel health.
     private val limitedUntil = LinkedHashMap<String, Long>()
-    private val nextBmclapiSlotMs = AtomicLong(0L)
+    private var nextBmclapiSlotMs = 0L
 
     private fun stateFor(channel: MirrorChannel): ChannelState =
         states.getOrPut(channel) { ChannelState() }
@@ -208,12 +207,14 @@ internal class DownloadSourceRouter(
 
     fun isLimited(candidate: SourceCandidate): Boolean {
         if (candidate.kind != SourceKind.BMCLAPI) return false
-        return synchronized(lock) {
-            val until = limitedUntil[candidate.url] ?: return@synchronized false
-            if (clockMs() < until) return@synchronized true
-            limitedUntil.remove(candidate.url)
-            false
-        }
+        return synchronized(lock) { isLimitedLocked(candidate.url, clockMs()) }
+    }
+
+    private fun isLimitedLocked(url: String, now: Long): Boolean {
+        val until = limitedUntil[url] ?: return false
+        if (now < until) return true
+        limitedUntil.remove(url)
+        return false
     }
 
     fun observeQuota(candidate: SourceCandidate, response: Response) {
@@ -248,30 +249,29 @@ internal class DownloadSourceRouter(
         }
     }
 
-    suspend fun awaitPacing(candidate: SourceCandidate) {
-        if (candidate.kind != SourceKind.BMCLAPI || bmclapiPacingMs <= 0L) return
-        val waitMs = reserveBmclapiSlot()
-        if (waitMs > 0L) delay(waitMs)
-    }
-
-    private fun reserveBmclapiSlot(): Long {
-        while (true) {
+    suspend fun awaitRequestSlot(candidate: SourceCandidate): Boolean {
+        if (candidate.kind != SourceKind.BMCLAPI) return true
+        val waitMs = synchronized(lock) {
             val now = clockMs()
-            val current = nextBmclapiSlotMs.get()
-            val base = maxOf(now, current)
-            val next = base + bmclapiPacingMs
-            if (nextBmclapiSlotMs.compareAndSet(current, next)) {
-                return (base - now).coerceAtLeast(0L)
-            }
+            if (isLimitedLocked(candidate.url, now)) return false
+            if (bmclapiPacingMs <= 0L) return true
+            val slot = maxOf(now, nextBmclapiSlotMs)
+            nextBmclapiSlotMs = slot + bmclapiPacingMs
+            slot - now
         }
+        if (waitMs == 0L) return true
+        delay(waitMs)
+        // Another transfer may have exhausted this URL's quota while we waited.
+        return !isLimited(candidate)
     }
 
     fun reset() {
         synchronized(lock) {
             states.clear()
+            limitedUntil.clear()
+            nextBmclapiSlotMs = 0L
             preferMojangOfficial = false
         }
-        nextBmclapiSlotMs.set(0L)
         DownloadLog.d("Download source router state reset")
     }
 

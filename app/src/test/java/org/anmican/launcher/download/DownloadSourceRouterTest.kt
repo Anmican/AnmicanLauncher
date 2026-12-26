@@ -1,5 +1,8 @@
 package org.anmican.launcher.download
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -34,6 +37,37 @@ class DownloadSourceRouterTest {
         now = 8_000L
         assertFalse(router.isLimited(mirror))
         assertEquals(mirror, router.candidatesForFile(libraryUrl, true).first())
+    }
+
+    @Test fun networkResetDiscardsExhaustedUrls() {
+        val router = DownloadSourceRouter(clockMs = { 0L })
+        val mirror = router.candidatesForFile(libraryUrl, true).first()
+        router.observeQuota(mirror, response(mirror.url, 429).header("Retry-After", "60").build())
+        assertTrue(router.isLimited(mirror))
+        router.reset()
+        assertEquals(mirror, router.candidatesForFile(libraryUrl, true).first())
+        assertFalse(router.isLimited(mirror))
+    }
+
+    @Test fun exhaustedUrlDoesNotReserveTheNextSlot() = runBlocking {
+        val router = DownloadSourceRouter(clockMs = { 0L })
+        val mirror = router.candidatesForFile(libraryUrl, true).first()
+        val other = mirror.copy(url = mirror.url + ".sha1")
+        router.observeQuota(mirror, response(mirror.url, 429).build())
+        assertFalse(router.awaitRequestSlot(mirror))
+        val next = async(start = CoroutineStart.UNDISPATCHED) { router.awaitRequestSlot(other) }
+        assertTrue(next.isCompleted)
+        assertTrue(next.await())
+    }
+
+    @Test fun queuedRequestRechecksQuotaAfterWaiting() = runBlocking {
+        val router = DownloadSourceRouter(clockMs = { 0L }, bmclapiPacingMs = 10L)
+        val mirror = router.candidatesForFile(libraryUrl, true).first()
+        assertTrue(router.awaitRequestSlot(mirror))
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { router.awaitRequestSlot(mirror) }
+        assertFalse(queued.isCompleted)
+        router.observeQuota(mirror, response(mirror.url, 429).build())
+        assertFalse(queued.await())
     }
 
     @Test fun retryAfterSurvivesOtherSuccessfulTransfersAndIgnoresCdnHeaders() {

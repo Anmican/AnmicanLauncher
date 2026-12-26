@@ -122,8 +122,7 @@ internal class FileTransfer(
                 delay(300L)
             }
             lastCandidateUrl = candidate.url
-            router.awaitPacing(candidate)
-            if (router.isLimited(candidate)) continue
+            if (!router.awaitRequestSlot(candidate)) continue
             val enforceStall = index < schedule.lastIndex
             try {
                 return transferSingle(item, candidate, part, attempt, enforceStall, onBytes, onProgress)
@@ -369,8 +368,7 @@ internal class FileTransfer(
         onProgress: (Long) -> Unit,
         enforceStall: Boolean,
     ) = slots.withPermit {
-        router.awaitPacing(candidate)
-        if (router.isLimited(candidate)) throw IOException("BMCLAPI quota exhausted")
+        if (!router.awaitRequestSlot(candidate)) throw IOException("BMCLAPI quota exhausted")
         withContext(Dispatchers.IO) {
             val start = segment.start
             val initialEnd = synchronized(segLock) { segment.endInclusive }

@@ -208,8 +208,7 @@ class DownloadEngine internal constructor(
         expectedHash: ExpectedHash?,
         validate: ((ByteArray) -> Boolean)?,
     ): ByteArray {
-        router.awaitPacing(candidate)
-        if (router.isLimited(candidate)) throw IOException("BMCLAPI quota exhausted")
+        if (!router.awaitRequestSlot(candidate)) throw IOException("BMCLAPI quota exhausted")
         val request = template.newBuilder().url(candidate.url).build()
         val startMs = System.nanoTime() / 1_000_000
         val call = client.newCall(request)
