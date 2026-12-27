@@ -51,6 +51,7 @@ internal class GameSession(
     private lateinit var jre: JreImage
     private lateinit var vulkanDriver: VulkanDriver
     private lateinit var nativeRuntime: GameNativeRuntime
+    private var jnaDirectory: Path? = null
     private lateinit var natives: RuntimeNativePackages.Selection
 
     fun installCrashHandler(token: String?) {
@@ -94,7 +95,10 @@ internal class GameSession(
             }
             jre = app.jreStorage.image(components.jreId)
             vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
-            nativeRuntime = GameNativeRuntime.initialize(context, (jre.libraryDirectories + natives.directories))
+            jnaDirectory = versionFiles.version.jnaVersion?.let { JnaDispatch.prepare(context, it) }
+            nativeRuntime = GameNativeRuntime.initialize(
+                context, jre.libraryDirectories + listOfNotNull(jnaDirectory) + natives.directories,
+            )
         } catch (error: Throwable) {
             recordOutcome(
                 GameExitKind.LAUNCH_ERROR,
@@ -164,7 +168,7 @@ internal class GameSession(
         val heap = JvmMemory.resolve(gameSettings.memory, DeviceMemory.readRam(context)) {
             DeviceMemory.readSwapFreeMb()
         }
-        val runtime = JvmArguments.forAndroid(context, natives, extractionDirectory)
+        val runtime = JvmArguments.forAndroid(context, natives, extractionDirectory, jnaDirectory)
         val agent = screenProbe?.prepare(context, jre, nativeRuntime)
         val plan = LaunchPlanBuilder(files)
             .runtime(if (agent == null) runtime else runtime + agent)

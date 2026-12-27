@@ -13,6 +13,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.launcher.version.metadata.resolveLibraries
 
 /** Resolves the files shared by the launcher and resource preparation without disk I/O. */
 internal object VersionFileResolver {
@@ -90,10 +91,10 @@ internal object VersionFileResolver {
         onLog: (String) -> Unit = {},
     ): Map<Path, VersionJson.Library> {
         val notes = mutableListOf<String>()
-        val groups = version.resolveLibraries(context, notes)
+        val resolved = version.resolveLibraries(context, notes)
         notes.forEach(onLog)
         val files = linkedMapOf<Path, VersionJson.Library>()
-        for (library in groups.classpath) {
+        for (library in resolved.classpath) {
             files[relativePath("libraries/${library.artifactPath()}")] = library
         }
         return files

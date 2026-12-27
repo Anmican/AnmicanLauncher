@@ -32,11 +32,11 @@ class ComponentImportDetectorTest {
     fun distinguishesNativePackagesAndPreservesBothMatchesForAnAmbiguousZip() {
         val detector = detector()
         val binary = arm64SharedLibrary()
-        val path = "arm64-v8a/libjnidispatch.so"
+        val path = "arm64-v8a/liblwjgl.so"
         val manifest = """
             {"schemaVersion":1,"abi":"arm64-v8a","minAndroidApi":29,"libraries":[{
-              "name":"JNA","artifact":"net.java.dev.jna:jna","path":"$path",
-              "compatibleVersions":["5.19.1"],"size":${binary.size},"sha256":"${"a".repeat(64)}"
+              "name":"LWJGL","artifact":"org.lwjgl:lwjgl","path":"$path",
+              "compatibleVersions":["3.4.3"],"size":${binary.size},"sha256":"${"a".repeat(64)}"
             }]}
         """.trimIndent().encodeToByteArray()
         val nativeEntries = arrayOf("manifest.json" to manifest, path to binary)

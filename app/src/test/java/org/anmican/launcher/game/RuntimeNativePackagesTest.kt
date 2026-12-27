@@ -12,22 +12,12 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
-import org.anmican.launcher.R
-import org.anmican.launcher.InvalidState
 import org.anmican.launcher.StringResourceTest
-import org.anmican.launcher.components.natives.JnaMavenCentral
 import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.NativePackagesMissing
-import org.anmican.launcher.version.metadata.NativeRequirements
 import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.download.DownloadEngine
 import org.anmican.launcher.game.launch.JvmArguments
-import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.metadata.VersionJson
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -56,32 +46,21 @@ class RuntimeNativePackagesTest : StringResourceTest() {
                 ),
             ).inputStream(),
         )
-        val missing = assertFailsWith<NativePackagesMissing> { storage.select(version.nativeRequirements) }
-        assertEquals(listOf("net.java.dev.jna:jna:5.19.1-mojang"), missing.requirements)
-
-        val jnaResult = storage.importArchive(
-            archive(
-                listOf(
-                    spec("JNA 5.19.1", "net.java.dev.jna:jna", "libjnidispatch.so", listOf("5.17.0", "5.19.1", "5.19.1-mojang"), group = null, salt = 3),
-                ),
-            ).inputStream(),
-        )
         val lwjglCore = lwjglResult.imported[0]
         val freetype = lwjglResult.imported[1]
-        val jna = jnaResult.imported.single()
 
         val selection = storage.select(version.nativeRequirements)
-        assertEquals(listOf(lwjglCore.id, freetype.id, jna.id), selection.ids)
+        assertEquals(listOf(lwjglCore.id, freetype.id), selection.ids)
         val loaded = storage.loadSelected(selection.ids)
         assertEquals(selection, loaded)
-        val args = JvmArguments.nativePackageArguments(loaded)
+        val args = JvmArguments.nativePackageArguments(loaded, null)
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${freetype.directory}" in args)
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.freetype.libname=") })
-        assertTrue("-Djna.boot.library.path=${jna.directory}" in args)
+        assertTrue(args.none { it.startsWith("-Djna.boot.library.path=") })
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.shaderc.libname") })
 
-        storage.verifyForLaunch(jna)
-        storage.remove(jna.id)
+        storage.verifyForLaunch(lwjglCore)
+        storage.remove(lwjglCore.id)
         assertFailsWith<IllegalStateException> { storage.loadSelected(selection.ids) }
     }
 
@@ -93,7 +72,6 @@ class RuntimeNativePackagesTest : StringResourceTest() {
                 listOf(
                     spec("LWJGL Core 3.4.3", "org.lwjgl:lwjgl", "liblwjgl.so", listOf("3.4.3", "3.4.3-mojang"), lwjglGroup, salt = 10),
                     spec("FreeType 2.14.3", "org.lwjgl:lwjgl-freetype", "libfreetype.so", listOf("3.4.3"), lwjglGroup, salt = 11),
-                    spec("JNA 5.19.1", "net.java.dev.jna:jna", "libjnidispatch.so", listOf("5.19.1-mojang"), group = null, salt = 12),
                 ),
             ).inputStream(),
         )
@@ -132,7 +110,7 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertEquals(newFreetype.file, selection.libraryPath("org.lwjgl:lwjgl-freetype"))
         val loaded = storage.loadSelected(selection.ids)
         assertEquals(selection, loaded)
-        val args = JvmArguments.nativePackageArguments(loaded)
+        val args = JvmArguments.nativePackageArguments(loaded, null)
         assertTrue("-Dorg.lwjgl.librarypath=${lwjglCore.directory}:${newFreetype.directory}" in args)
         assertTrue(args.none { it.startsWith("-Dorg.lwjgl.freetype.libname=") })
         storage.verifyForLaunch(lwjglCore)
@@ -143,25 +121,25 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         val storage = RuntimeNativePackages(temporary.root.toPath(), 30)
         val first = storage.importArchive(
             archive(
-                listOf(spec("JNA 5.19.1", "net.java.dev.jna:jna", "libjnidispatch.so", listOf("5.19.1"), group = null, salt = 21)),
+                listOf(spec("STB 3.4.3", "org.lwjgl:lwjgl-stb", "liblwjgl_stb.so", listOf("3.4.3"), group = null, salt = 21)),
             ).inputStream(),
         )
         val second = storage.importArchive(
             archive(
-                listOf(spec("JNA 5.19.1", "net.java.dev.jna:jna", "libjnidispatch.so", listOf("5.17.0", "5.19.1", "5.19.1-mojang"), group = null, salt = 21)),
+                listOf(spec("STB 3.4.3", "org.lwjgl:lwjgl-stb", "liblwjgl_stb.so", listOf("3.4.2", "3.4.3", "3.4.3-mojang"), group = null, salt = 21)),
             ).inputStream(),
         )
         assertEquals(1, storage.installed().size)
         assertEquals(first.imported.single().id, second.imported.single().id)
-        assertEquals(listOf("5.17.0", "5.19.1", "5.19.1-mojang"), storage.installed().single().record.compatibleVersions)
+        assertEquals(listOf("3.4.2", "3.4.3", "3.4.3-mojang"), storage.installed().single().record.compatibleVersions)
     }
 
     @Test fun rejectsInvalidOrCorruptArchivesAtomically() {
         val storage = RuntimeNativePackages(temporary.root.toPath(), 30)
         val valid = spec("LWJGL Core 3.4.3", "org.lwjgl:lwjgl", "liblwjgl.so", listOf("3.4.3"), group = null, salt = 31)
-        val jna = spec("JNA 5.19.1", "net.java.dev.jna:jna", "libjnidispatch.so", listOf("5.19.1-mojang"), group = null, salt = 32)
+        val stb = spec("STB 3.4.3", "org.lwjgl:lwjgl-stb", "liblwjgl_stb.so", listOf("3.4.3-mojang"), group = null, salt = 32)
         assertFailsWith<IllegalStateException> {
-            storage.importArchive(archive(listOf(valid, jna), corruptIndex = 1).inputStream())
+            storage.importArchive(archive(listOf(valid, stb), corruptIndex = 1).inputStream())
         }
         assertTrue(storage.installed().isEmpty())
 
@@ -189,9 +167,9 @@ class RuntimeNativePackagesTest : StringResourceTest() {
                     listOf(
                         spec(
                             "Empty Replaces",
-                            "net.java.dev.jna:jna",
-                            "libjnidispatch.so",
-                            listOf("5.19.1"),
+                            "org.lwjgl:lwjgl-stb",
+                            "liblwjgl_stb.so",
+                            listOf("3.4.3"),
                             group = null,
                             replaces = NativePackageManifest.Replaces(emptyList(), "empty"),
                             salt = 35,
@@ -230,7 +208,6 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         val storage = RuntimeNativePackages(userRoot, 30, bundledRoot)
         val manager = NativeComponentManager(
             storage = storage,
-            cacheDir = root.resolve("cache"),
             scope = this,
             bundledRoot = bundledRoot,
             bundledAssets = listOf(asset),
@@ -250,7 +227,6 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         // Second startup with same manifest skips unpacking completely.
         val manager2 = NativeComponentManager(
             storage = storage,
-            cacheDir = root.resolve("cache"),
             scope = this,
             bundledRoot = bundledRoot,
             bundledAssets = listOf(asset),
@@ -267,10 +243,10 @@ class RuntimeNativePackagesTest : StringResourceTest() {
     @Test fun nativeManagerSharesSnapshotAndRefreshesAfterMutations() = runBlocking<Unit> {
         val root = temporary.root.toPath()
         val storage = RuntimeNativePackages(root.resolve("installed"), 30)
-        val manager = NativeComponentManager(storage, root.resolve("cache"), this)
-        val game = VersionJson(libraries = listOf(VersionJson.Library(name = "net.java.dev.jna:jna:5.19.1")))
+        val manager = NativeComponentManager(storage, this)
+        val game = VersionJson(libraries = listOf(VersionJson.Library(name = "org.lwjgl:lwjgl:3.4.3:natives-linux")))
         assertTrue(manager.state.first { !it.busy }.records.isEmpty())
-        val entry = spec("JNA", NativeRequirements.JNA, "libjnidispatch.so", listOf("5.19.1"), null, salt = 50)
+        val entry = spec("LWJGL", "org.lwjgl:lwjgl", "liblwjgl.so", listOf("3.4.3"), null, salt = 50)
         manager.importArchive {
             assertTrue(manager.state.value.busy)
             archive(listOf(entry)).inputStream()
@@ -288,77 +264,24 @@ class RuntimeNativePackagesTest : StringResourceTest() {
         assertTrue(!manager.state.value.busy)
     }
 
-    @Test fun jnaCatalogResolvesAliasesAndRejectsUnmappedVersions() = runBlocking<Unit> {
-        val root = temporary.root.toPath()
-        val storage = RuntimeNativePackages(root.resolve("installed"), 30)
-        val client = OkHttpClient.Builder().addInterceptor { error("Unexpected JNA request") }.build()
-        val downloads = DownloadSession(root.resolve("cache"), engine = DownloadEngine(client, attempts = 1))
-        val release = checkNotNull(JnaMavenCentral.releaseFor("5.19.1"))
-        assertEquals("net.java.dev.jna:jna:5.19.1", release.maven)
-        assertEquals("https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.aar", release.url)
-        assertEquals("https://maven.aliyun.com/repository/central/net/java/dev/jna/jna/5.19.1/jna-5.19.1.aar",
-            org.anmican.launcher.download.mirrorCandidate(release.url)?.url)
-        assertEquals(listOf("5.19.1"), JnaMavenCentral.upstreamVersions)
-        assertEquals(listOf("5.17.0", "5.19.1", "5.19.1-mojang"), release.compatibleVersions)
-        assertEquals(release, JnaMavenCentral.releaseFor("5.17.0"))
-        assertEquals(release, JnaMavenCentral.releaseFor("5.19.1-mojang"))
-        val missing = assertFailsWith<InvalidState> {
-            JnaMavenCentral.install("5.99-mojang", storage, downloads)
+    @Test fun dispatchIsBundledAndCannotBeImported() {
+        val storage = RuntimeNativePackages(temporary.root.toPath(), 30)
+        val jna = spec("JNA", "net.java.dev.jna:jna", "libjnidispatch.so", listOf("5.19.1"), null, salt = 51)
+        assertFailsWith<IllegalArgumentException> {
+            storage.importArchive(archive(listOf(jna)).inputStream())
         }
-        assertEquals(R.string.jna_unmapped_version, missing.reason)
-        assertTrue(Files.notExists(downloads.cacheDir))
-    }
-
-    @Test fun jnaInstallKeepsExistingZipMetadataForAnIdenticalBinary() {
-        val root = temporary.root.toPath()
-        val storage = RuntimeNativePackages(root.resolve("installed"), 30)
-        val group = NativePackageManifest.Group("Custom", "1")
-        val existing = spec(
-            "Imported JNA", NativeRequirements.JNA, "libjnidispatch.so",
-            listOf("5.99"), group, salt = 17,
-        )
-        val original = storage.importArchive(archive(listOf(existing)).inputStream()).imported.single()
-        val staged = Files.write(root.resolve("downloaded.so"), existing.bytes)
-        val library = existing.entry.copy(
-            name = "Downloaded JNA", group = null, compatibleVersions = listOf("5.19.1", "5.19.1-mojang"),
-        )
-        val installed = storage.installMissingJna("5.19.1-mojang", library, 29, staged)
-        assertEquals(original.id, installed.id)
-        assertEquals(original.record.copy(compatibleVersions = listOf("5.99", "5.19.1", "5.19.1-mojang")), installed.record)
-        val game = VersionJson(libraries = listOf(VersionJson.Library(name = "net.java.dev.jna:jna:5.99")))
-        assertEquals(installed, storage.select(game.nativeRequirements).jna)
-        assertEquals(listOf(installed), storage.installed())
-    }
-
-    @Test fun jnaDownloadRejectsHttpErrorsAndIncorrectAarBytes() = runBlocking<Unit> {
-        val root = temporary.root.toPath()
-        val storage = RuntimeNativePackages(root.resolve("installed"), 30)
-        val release = checkNotNull(JnaMavenCentral.releaseFor("5.19.1"))
-        // A compatible third-party build must not suppress a requested Maven download.
-        val custom = spec("Custom JNA", NativeRequirements.JNA, "libjnidispatch.so",
-            release.compatibleVersions, group = null, salt = 42)
-        val imported = storage.importArchive(archive(listOf(custom)).inputStream()).imported
-        val allowedUrls = setOfNotNull(release.url, org.anmican.launcher.download.mirrorCandidate(release.url)?.url)
-        for (code in listOf(503, 200)) {
-            val client = OkHttpClient.Builder().addInterceptor { chain ->
-                assertTrue(chain.request().url.toString() in allowedUrls)
-                val payload = if (code == 200) ByteArray(release.aar.size.toInt()) else byteArrayOf()
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(code)
-                    .message("Test response")
-                    .body(payload.toResponseBody())
-                    .build()
-            }.build()
-            val downloads = DownloadSession(root.resolve("cache"), engine = DownloadEngine(client, attempts = 1))
-            val error = assertFailsWith<InvalidState> {
-                JnaMavenCentral.install("5.19.1", storage, downloads)
-            }
-            assertEquals(R.string.jna_download_failed, error.reason)
-            assertEquals(imported, storage.installed())
-            assertTrue(Files.notExists(downloads.cacheDir.resolve("jna-maven-central").resolve(release.aarName)))
+        assertTrue(storage.installed().isEmpty())
+        for ((version, major) in listOf("5.12.1" to 6, "5.13.0" to 6, "5.14.0" to 7, "5.19.1-mojang" to 7)) {
+            val game = VersionJson(libraries = listOf(VersionJson.Library(name = "net.java.dev.jna:jna:$version")))
+            val selection = storage.select(game.nativeRequirements)
+            assertTrue(selection.ids.isEmpty())
+            assertEquals(major, JnaDispatch.major(checkNotNull(game.jnaVersion)))
+            val directory = temporary.root.toPath().resolve("jna/$major")
+            val args = JvmArguments.nativePackageArguments(selection, directory)
+            assertTrue("-Djna.boot.library.path=$directory" in args)
+            assertTrue("-Djna.nosys=true" in args && "-Djna.noclasspath=true" in args)
         }
+        assertFailsWith<IllegalArgumentException> { JnaDispatch.major("4.5.2") }
     }
 
     private data class EntrySpec(

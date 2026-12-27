@@ -14,6 +14,7 @@ import org.anmican.launcher.version.metadata.OsRule
 import org.anmican.launcher.version.metadata.Rule
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.launcher.version.metadata.resolveLibraries
 
 /** 安装计划是纯计算，断言可以写得很死。 */
 class VersionFilesTest : StringResourceTest() {
@@ -31,13 +32,29 @@ class VersionFilesTest : StringResourceTest() {
         val vanilla = VersionJson.parse(checkNotNull(javaClass.getResource("/version/26.3.json")).readText())
         val resolved = vanilla.resolveLibraries(profile)
         val natives = resolved.natives
-        assertEquals("5.17.0", natives.jna?.version)
+        assertEquals("5.17.0", vanilla.jnaVersion)
         assertEquals(8, natives.lwjgl.size)
         assertTrue(natives.lwjgl.all { it.group == "org.lwjgl" && it.classifier == "natives-linux" })
         assertTrue(natives.lwjgl.none { it.artifact in setOf("lwjgl-sdl", "lwjgl-jemalloc") })
         assertTrue(resolved.classpath.none { ":natives-" in it.name.orEmpty() })
         assertTrue(resolved.classpath.any { it.name == "net.java.dev.jna:jna:5.17.0" })
         assertTrue(resolved.classpath.any { it.name == "org.lwjgl:lwjgl-sdl:3.4.3" })
+    }
+
+    @Test
+    fun onlyApplicableJnaJarSelectsDispatch() {
+        val windows = Rule(action = "allow", os = OsRule(name = "windows"))
+        val version = VersionJson(libraries = listOf(
+            VersionJson.Library(name = "net.java.dev.jna:jna:5.13.0", rules = listOf(windows)),
+            VersionJson.Library(name = "net.java.dev.jna:jna:5.13.0:sources"),
+            VersionJson.Library(name = "net.java.dev.jna:jna:5.13.0@aar"),
+            VersionJson.Library(name = "net.java.dev.jna:jna:5.14.0"),
+        ))
+        assertEquals("5.14.0", version.jnaVersion)
+        assertTrue(version.nativeRequirements.lwjgl.isEmpty())
+        val conflicting = version.copy(libraries = version.libraries.orEmpty() +
+            VersionJson.Library(name = "net.java.dev.jna:jna:5.13.0"))
+        assertFailsWith<IllegalStateException> { conflicting.jnaVersion }
     }
 
     @Test

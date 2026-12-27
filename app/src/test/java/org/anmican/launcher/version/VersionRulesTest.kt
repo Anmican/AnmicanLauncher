@@ -11,6 +11,7 @@ import org.anmican.launcher.version.metadata.OsRule
 import org.anmican.launcher.version.metadata.Rule
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.launcher.version.metadata.resolveLibraries
 
 /**
  * Exercises version JSON rules through the resolved libraries.
@@ -27,7 +28,7 @@ class VersionRulesTest : StringResourceTest() {
     ): Boolean {
         val library = VersionJson.Library(name = "test:library:1", rules = rules)
         val result = VersionJson(libraries = listOf(library)).resolveLibraries(context, notes)
-        return result.common.isNotEmpty() || result.linux.isNotEmpty()
+        return result.classpath.isNotEmpty()
     }
 
     @Test
@@ -44,7 +45,7 @@ class VersionRulesTest : StringResourceTest() {
     }
 
     @Test
-    fun `库按最后命中的规则分组并保留原位置`() {
+    fun `按最后命中的规则筛选库并保留声明顺序`() {
         val allow = Rule(action = "allow")
         val linuxArm64 = Rule(action = "allow", os = OsRule(name = "linux", arch = "arm64"))
         val denyLinux = linuxArm64.copy(action = "disallow")
@@ -57,8 +58,10 @@ class VersionRulesTest : StringResourceTest() {
             VersionJson.Library(name = "test:windows:1", rules = listOf(windowsOnly)),
         ))
         val resolved = version.resolveLibraries(linux)
-        assertEquals(listOf(0, 3), resolved.common.map { it.index })
-        assertEquals(listOf(1), resolved.linux.map { it.index })
+        assertEquals(
+            listOf("test:common:1", "test:linux:1", "test:common-last:1"),
+            resolved.classpath.map { it.name },
+        )
     }
 
     @Test

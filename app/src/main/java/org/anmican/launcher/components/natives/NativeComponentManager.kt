@@ -28,7 +28,6 @@ import org.anmican.launcher.appString
 import org.anmican.launcher.components.ComponentReadiness
 import org.anmican.launcher.components.bundled.BundledNativeAsset
 import org.anmican.launcher.components.bundled.BundledSync
-import org.anmican.launcher.version.files.DownloadSession
 import org.anmican.launcher.version.metadata.NativeRequirements
 
 internal data class NativeComponentState(
@@ -55,7 +54,6 @@ internal data class NativeComponentState(
 
 internal class NativeComponentManager(
     private val storage: RuntimeNativePackages,
-    private val cacheDir: Path,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val bundledRoot: Path? = null,
     private val bundledAssets: List<BundledNativeAsset> = emptyList(),
@@ -152,13 +150,6 @@ internal class NativeComponentManager(
     }
 
     fun removeFromSettings(ids: List<String>) = runOperation { remove(ids) }
-
-    fun downloadJna(version: String) = runOperation {
-        mutate(appString(R.string.jna_download_progress, version)) {
-            JnaMavenCentral.install(version, storage, DownloadSession(cacheDir))
-        }
-        notifications.send(Event.Notice(appString(R.string.jna_library_ready, version)))
-    }
 
     private fun runOperation(action: suspend () -> Unit) = scope.launch {
         try {

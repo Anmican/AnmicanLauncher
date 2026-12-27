@@ -69,7 +69,6 @@ class AnmicanApplication : Application() {
     internal val nativeComponents by lazy {
         NativeComponentManager(
             storage = runtimeNativePackages(),
-            cacheDir = cacheDir.toPath(),
             scope = backgroundScope,
             bundledRoot = noBackupFilesDir.toPath().resolve("bundled/natives"),
             bundledAssets = bundledManifest.natives,

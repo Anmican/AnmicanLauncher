@@ -15,7 +15,7 @@
 1. **选包安装**：普通玩家直接下载 `Anmican.apk`（已内置 OpenJDK 25 与 LWJGL）；骁龙设备若系统驱动异常，换用 `Anmican-withTurnip.apk`。
 2. 在首页点「安装游戏」，选择 **Minecraft 26.3 Snapshot 4 及以上版本**（原版、Fabric 或 NeoForge）或 Modrinth 整合包。已有 `.mrpack` 文件可点「从文件导入」。
 3. 点击首页账号卡片添加离线账号或登录 Microsoft 账号。
-4. 启动器自动选择下载源，在后台同步内置组件并检测 Java 和 Vulkan。若提示缺少 JNA，在「设置 → 游戏原生库」下载或导入。
+4. 启动器自动选择下载源，在后台同步内置组件并检测 Java 和 Vulkan。
 5. 在首页点击「启动游戏」。有多个版本时，可左右滑动封面切换，或点击封面进入版本库，点一次卡片查看详情，再点一次切换。
 
 启动器默认跟随系统语言，支持简体中文和英文。Android 13 及以上可在「设置 → 启动器设置 → 启动器语言」单独切换。同一页的「游戏语言」用于设置 Minecraft 的语言。
@@ -38,7 +38,7 @@
 
 ## 安装包
 
-默认安装包 `Anmican.apk` 内置 OpenJDK 25 和 LWJGL，JNA 可从 Maven Central 下载。
+默认安装包 `Anmican.apk` 内置 OpenJDK 25 和 LWJGL。所有安装包均内置 JNA Dispatch。
 Turnip 默认单独分发。
 
 | 分类         | 包含内容                    | 用途                                   |
@@ -49,7 +49,7 @@ Turnip 默认单独分发。
 
 ### 安装包命名方式
 
-默认包叫做`Anmican.apk`，根据打包内容添加后缀，不内置 jre/natives 的会加上 `-noJRE/-noNatives`，
+默认包叫做`Anmican.apk`，根据打包内容添加后缀，不内置 JRE/LWJGL 的会加上 `-noJRE/-noNatives`，
 同理，打包 Turnip 的会加上`-withTurnip`。
 具体请参考 [分发包内容](build-logic/README.md#分发包内容)
 

@@ -29,6 +29,37 @@ class CustomJvmArgumentsTest : StringResourceTest() {
     }
 
     @Test
+    fun laterPropertiesOverrideEarlierSourcesByExactName() {
+        val args = testPlan(
+            resolved26_3(),
+            runtime = listOf("-Djna.tmpdir=android", "-Djna.boot.library.path=bundled", "-Dflag=on"),
+            extraJvmArgs = listOf(
+                "-Djna.boot.library.path.extra=keep", "-Djna.boot.library.path=custom",
+                "-Dflag", "-Djna.boot.library.path=last=value",
+            ),
+        ).jvmArgs
+        assertEquals(
+            listOf("-Djna.tmpdir=android", "-Djna.boot.library.path.extra=keep", "-Dflag",
+                "-Djna.boot.library.path=last=value"),
+            args.filter { it.startsWith("-Djna.") || it.startsWith("-Dflag") },
+        )
+    }
+
+    @Test
+    fun repeatableOptionsAndTheirOperandsKeepTheirOrder() {
+        val options = listOf(
+            "--add-opens", "java.base/java.lang=ALL-UNNAMED", "-javaagent:first.jar",
+            "--add-opens", "java.base/java.io=ALL-UNNAMED", "-javaagent:second.jar",
+        )
+        val args = testPlan(
+            resolved26_3(),
+            runtime = options.take(3),
+            extraJvmArgs = options.drop(3),
+        ).jvmArgs
+        assertTrue(args.windowed(options.size).contains(options))
+    }
+
+    @Test
     fun parseCustomArgsHandlesBlankWhitespaceNewlinesQuotesAndEscapes() {
         assertEquals(emptyList(), JvmArguments.parseCustomArgs(null))
         assertEquals(emptyList(), JvmArguments.parseCustomArgs("   \n\t  "))

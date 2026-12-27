@@ -16,22 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import org.anmican.launcher.ui.SceneAlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,15 +37,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.anmican.launcher.R
-import org.anmican.launcher.ui.tasks.rememberTaskOrigin
-import org.anmican.launcher.ui.tasks.taskOrigin
-import org.anmican.launcher.components.natives.JnaMavenCentral
+import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.natives.NativePackageManifest
 import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.NativeComponentManager
+import org.anmican.launcher.ui.SceneAlertDialog
 
 private sealed interface NativeDialog {
-    data object Download : NativeDialog
     data class Notice(val text: String) : NativeDialog
     data class Replacements(val items: List<RuntimeNativePackages.ReplacementSuggestion>) : NativeDialog
 }
@@ -71,17 +65,19 @@ private sealed interface NativeRemovalTarget : NativeDialog {
     }
 }
 
-internal class NativePageActions {
-    var request by mutableStateOf<Request?>(null)
-    enum class Request { Zip, Jna }
-    fun importZip() { request = Request.Zip }
-    fun downloadJna() { request = Request.Jna }
+@Composable
+internal fun rememberNativeImporter(manager: NativeComponentManager): () -> Unit {
+    val context = LocalContext.current.applicationContext
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) manager.importFromSettings {
+            checkNotNull(context.contentResolver.openInputStream(uri)) { context.getString(R.string.cannot_open_zip) }
+        }
+    }
+    return { picker.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) }
 }
 
 @Composable
-internal fun NativePackagesPage(actions: NativePageActions) {
-    val context = LocalContext.current.applicationContext
-    val manager = remember(context) { NativeComponentManager.get(context as android.app.Application) }
+internal fun NativePackagesPage(manager: NativeComponentManager) {
     val state by manager.state.collectAsState()
     var dialog by remember { mutableStateOf<NativeDialog?>(null) }
     val dismiss = { dialog = null }
@@ -94,22 +90,6 @@ internal fun NativePackagesPage(actions: NativePageActions) {
             }
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) manager.importFromSettings {
-            checkNotNull(context.contentResolver.openInputStream(uri)) { context.getString(R.string.cannot_open_zip) }
-        }
-    }
-    LaunchedEffect(actions.request) {
-        when (actions.request) {
-            NativePageActions.Request.Zip -> picker.launch(arrayOf(
-                "application/zip", "application/octet-stream", "application/x-zip-compressed",
-            ))
-            NativePageActions.Request.Jna -> dialog = NativeDialog.Download
-            null -> return@LaunchedEffect
-        }
-        actions.request = null
-    }
-
     val installed = state.records
     ComponentManagementLayout(
         busy = state.busy,
@@ -131,39 +111,6 @@ internal fun NativePackagesPage(actions: NativePageActions) {
             onDismissRequest = dismiss,
             text = { Text(current.text, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.ok)) } },
-        )
-        NativeDialog.Download -> SceneAlertDialog(
-            onDismissRequest = dismiss,
-            title = { Text(stringResource(R.string.download_jna)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Maven Central")
-                    if (state.initializing) Text(stringResource(R.string.loading_libraries))
-                    else JnaMavenCentral.releases.forEach { release ->
-                        val present = installed.any { release.matches(it) &&
-                            it.record.compatibleVersions.containsAll(release.compatibleVersions) }
-                        Text("JNA ${release.version}", style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.native_compatible, release.compatibleVersions.joinToString(", ")))
-                        val jnaOrigin = rememberTaskOrigin()
-                        FilledTonalButton(
-                            enabled = !present && !state.busy,
-                            modifier = Modifier.taskOrigin(jnaOrigin),
-                            onClick = {
-                                jnaOrigin.capture()
-                                dismiss()
-                                manager.downloadJna(release.version)
-                            },
-                        ) {
-                            Text(stringResource(when {
-                                present -> R.string.jna_installed
-                                installed.any(release::matches) -> R.string.jna_update_compatibility
-                                else -> R.string.install
-                            }))
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } },
         )
         is NativeRemovalTarget -> SceneAlertDialog(
             onDismissRequest = dismiss,

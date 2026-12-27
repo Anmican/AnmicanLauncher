@@ -106,8 +106,9 @@ internal fun SettingsPage(
     val vulkanState by remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
     val layoutManager = remember(app) { ControlLayoutManager.get(app) }
     val layoutState by layoutManager.state.collectAsState()
-    val nativeState by remember(app) { NativeComponentManager.get(app) }.state.collectAsState()
-    val natives = remember { NativePageActions() }
+    val natives = remember(app) { NativeComponentManager.get(app) }
+    val nativeState by natives.state.collectAsState()
+    val importNative = rememberNativeImporter(natives)
     val importJre = rememberJreImporter(vm, jreState.busy)
     val importVulkan = rememberVulkanImporter(vm)
     val importControlLayout = rememberControlLayoutImporter(layoutManager)
@@ -128,7 +129,7 @@ internal fun SettingsPage(
                 else -> true
             }
             val onImport = when (category) {
-                SettingsCategory.Natives -> natives::importZip
+                SettingsCategory.Natives -> importNative
                 SettingsCategory.Java -> importJre
                 SettingsCategory.Vulkan -> importVulkan
                 SettingsCategory.Controls -> importControlLayout
@@ -144,20 +145,6 @@ internal fun SettingsPage(
                 } else {
                     FilledTonalIconButton(onClick = onImport, enabled = loaded && !busy) {
                         Icon(painterResource(R.drawable.ic_import), stringResource(R.string.import_label))
-                    }
-                }
-                if (category == SettingsCategory.Natives) {
-                    val label = stringResource(R.string.download_jna)
-                    if (roomy) {
-                        FilledTonalButton(onClick = natives::downloadJna, enabled = !busy) {
-                            Icon(painterResource(R.drawable.ic_download_mod), null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(label)
-                        }
-                    } else {
-                        FilledTonalIconButton(onClick = natives::downloadJna, enabled = !busy) {
-                            Icon(painterResource(R.drawable.ic_download_mod), label)
-                        }
                     }
                 }
                 if (category == SettingsCategory.Controls) {
@@ -280,7 +267,7 @@ private fun SettingsCategoryBody(
     category: SettingsCategory,
     vm: LauncherViewModel,
     layoutManager: ControlLayoutManager,
-    natives: NativePageActions,
+    natives: NativeComponentManager,
     calibrate: () -> Unit,
 ) {
     state.SaveableStateProvider(category) {

@@ -36,10 +36,18 @@ object JvmArguments {
         notes: MutableList<LaunchNote>,
     ): List<String> {
         val versionWithPaths = withLaunchPaths(versionArgs, nativesDir, classpath, modulePath, addModules, notes)
-        val merged = versionWithPaths + androidArgs + JvmMemory.withoutHeapOptions(customArgs)
+        val merged = merge(versionWithPaths, androidArgs, JvmMemory.withoutHeapOptions(customArgs))
         val withGc = withGarbageCollector(merged, settings.garbageCollector)
         val withPreTouch = withAlwaysPreTouch(withGc, settings.preTouch.enabled)
         return JvmMemory.withHeapSizes(withPreTouch, heap)
+    }
+
+    /** 同名系统属性保留最后一次声明的位置和取值。其他参数可重复，顺序保持不变。 */
+    private fun merge(vararg sources: List<String>): List<String> {
+        val seen = mutableSetOf<String>()
+        return sources.flatMap { it }.asReversed().filter { argument ->
+            !argument.startsWith("-D") || seen.add(argument.substringBefore('='))
+        }.asReversed()
     }
 
     internal fun memoryOptionsSummary(args: List<String>): String {
@@ -83,7 +91,7 @@ object JvmArguments {
         notes: MutableList<LaunchNote>,
     ): List<String> = buildList {
         addAll(arguments)
-        if (arguments.none { it.contains("-Djava.library.path=") }) {
+        if (arguments.none { it.substringBefore('=') == "-Djava.library.path" }) {
             add("-Djava.library.path=$nativesDir")
             notes += LaunchNote.LibraryPathFallback(nativesDir)
         }
@@ -107,10 +115,11 @@ object JvmArguments {
         context: Context,
         selection: RuntimeNativePackages.Selection,
         extractionDirectory: Path,
+        jnaDirectory: Path?,
     ): List<String> = buildList {
         // ZGC enables NUMA ergonomically; Android blocks get_mempolicy with SIGSYS.
         add("-XX:-UseNUMA")
-        addAll(nativePackageArguments(selection))
+        addAll(nativePackageArguments(selection, jnaDirectory))
         add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
         add("-Dorg.lwjgl.egl.libname=libEGL.so")
         add("-Dorg.lwjgl.system.allocator=system")
@@ -119,11 +128,14 @@ object JvmArguments {
         add("-Dorg.lwjgl.system.SharedLibraryExtractPath=$extractionDirectory")
     }
 
-    internal fun nativePackageArguments(selection: RuntimeNativePackages.Selection): List<String> = buildList {
+    internal fun nativePackageArguments(
+        selection: RuntimeNativePackages.Selection,
+        jnaDirectory: Path?,
+    ): List<String> = buildList {
         // HotSpot identifies as Linux; never extract the glibc JNI binary from the game JAR.
         add("-Djna.nosys=true")
         add("-Djna.noclasspath=true")
-        selection.jna?.let { add("-Djna.boot.library.path=${it.directory}") }
+        if (jnaDirectory != null) add("-Djna.boot.library.path=$jnaDirectory")
         if (selection.lwjglDirectories.isNotEmpty()) {
             add("-Dorg.lwjgl.librarypath=${selection.lwjglDirectories.joinToString(":")}")
         }

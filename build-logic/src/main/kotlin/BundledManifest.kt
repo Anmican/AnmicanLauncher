@@ -32,9 +32,6 @@ internal fun Project.stageBundledManifest(
         }
         if (nativesTask != null) {
             nativeArchives.from(nativesTask.flatMap { it.lwjglArchive })
-            if (bundleJnaEnabled()) {
-                nativeArchives.from(nativesTask.flatMap { it.jnaArchive })
-            }
         }
         if (vulkanTask != null) {
             vulkanDriver.set(vulkanTask.flatMap { it.driverFile })

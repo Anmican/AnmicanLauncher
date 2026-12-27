@@ -1,4 +1,3 @@
-import org.anmican.launcher.build.jnaNatives
 import org.anmican.launcher.build.lwjglNatives
 import org.anmican.launcher.build.sdl
 
@@ -92,11 +91,6 @@ lwjglNatives(
     tag = "3.4.3-android.5",
     assetName = "lwjgl-3.4.3-android-arm64.zip",
     sha256 = "ecbba3653cec21218cca82ce4e9ff777af31ee20b8427f5cda6fcd6eeaca2313",
-)
-jnaNatives(
-    tag = "5.19.1-android.1",
-    assetName = "jna-5.19.1-android-arm64.zip",
-    sha256 = "7990048cbef1b4c31a998e0fdd4944062f605826e63b253bdb127201da63eb2a",
 )
 
 dependencies {

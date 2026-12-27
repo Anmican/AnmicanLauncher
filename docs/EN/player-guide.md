@@ -10,14 +10,14 @@ This guide walks you through installing the APK and playing Minecraft. To build 
 | --- | --- |
 | `Anmican.apk` | **Start here.** It includes OpenJDK 25 and the LWJGL native libraries. |
 | `Anmican-withTurnip.apk` | Try this on Snapdragon devices with Adreno graphics if the system Vulkan driver causes startup failures or rendering problems. |
-| `-noJRE` or `-noNatives` | Choose these variants only if you plan to import your own Java 25 runtime or native library ZIP, respectively. |
+| `-noJRE` or `-noNatives` | Choose these variants only if you plan to import your own Java 25 runtime or LWJGL ZIP, respectively. |
 
 ## 2. Launch your first game
 
 1. **Install a game.** On Home, tap **Install game** and choose Minecraft 26.3 Snapshot 4 or later (vanilla, Fabric or NeoForge). Open **Modpacks** to search Modrinth or tap **Import file** for a local `.mrpack`.
    - The launcher automatically selects official sources or mirrors such as [BMCLAPI](https://bmclapidoc.bangbang93.com/). Tap the task button at the top right to view progress.
 2. **Add an account.** Tap the account card on Home to add an offline account or sign in with Microsoft.
-3. **Check readiness.** The launcher syncs bundled components and checks Java and Vulkan in the background. If Home reports that JNA is missing, download or import a compatible JNA ZIP under **Settings → Native libraries**.
+3. **Check readiness.** The launcher syncs bundled components and checks Java and Vulkan in the background.
 4. **Choose the active version.** Swipe the cover on Home to switch games. You can also tap the cover to open **Versions**. Tap a card to view details, then tap it again to switch. A checkmark marks the version that will launch.
    - Hold the cover on Home to open launch settings. To share a modpack, select a version in **Versions** and tap **Export modpack** to save a `.mrpack` file.
 5. **Adjust the display (optional).** Tap the floating button in game and open **Display** to adjust resolution and side padding immediately. Before launch, use **Settings → Global launch settings → Display and input**.

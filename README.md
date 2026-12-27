@@ -11,7 +11,7 @@ Run Minecraft Java Edition on ARM64 Android devices with **native Vulkan**.
 1. Install `Anmican.apk`. It includes OpenJDK 25 and LWJGL. On a compatible Snapdragon device, try `Anmican-withTurnip.apk` if the system driver fails.
 2. On Home, tap **Install game** to install **Minecraft 26.3 Snapshot 4 or later** (vanilla, Fabric or NeoForge) or a Modrinth modpack. Tap **Import file** to open a local `.mrpack`.
 3. Tap the account card to add an offline account or sign in with Microsoft.
-4. The launcher chooses download sources automatically, syncs bundled components and checks Java and Vulkan in the background. If JNA is missing, download or import it under **Settings → Native libraries**.
+4. The launcher chooses download sources automatically, syncs bundled components and checks Java and Vulkan in the background.
 5. Tap **Launch** on Home. To switch versions, swipe the cover or tap it to open **Versions**, tap a card to view details, then tap it again to switch.
 
 The launcher follows the device language and supports English and Simplified Chinese. On Android 13 and later, choose **Settings → Launcher settings → Launcher language** to override the system default. Minecraft has a separate **Game language** setting on the same page.
@@ -41,7 +41,7 @@ The default `Anmican.apk` includes the Java runtime and native libraries. Turnip
 | Native libraries | LWJGL, JNA and SDL3 | Graphics, windows, input and audio |
 | Graphics driver support | Driver loader and optional Turnip | Alternative to the system driver on compatible hardware |
 
-The `-noJRE` and `-noNatives` suffixes indicate that the runtime or native libraries are omitted, respectively. See [package contents](build-logic/README.md#分发包内容).
+The `-noJRE` and `-noNatives` suffixes indicate that the runtime or LWJGL natives are omitted, respectively. All APKs include JNA Dispatch. See [package contents](build-logic/README.md#分发包内容).
 
 ## Back up your worlds
 

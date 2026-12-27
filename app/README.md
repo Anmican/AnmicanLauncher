@@ -283,13 +283,13 @@ App 的 [game/vulkan_dispatch.cpp](src/main/cpp/hooks/vulkan_dispatch.cpp) 负�
 
 ## 游戏原生库
 
-在「设置 → 游戏原生库」导入内置 LWJGL 包。默认 APK 不含 JNA，可点击「下载 JNA」从 Maven Central 安装，或导入兼容的 ARM64 ZIP。26.3 和 26.4 可共用一份 LWJGL ZIP 和一份 JNA ZIP。游戏 Java JAR 仍按版本 JSON 下载。
+所有 APK 都内置 JNA Dispatch。游戏进程根据版本 JSON 中的 JNA 依赖选择 6.1.6（JNA 5.0 至 5.13）或 7.0.4（JNA 5.14 起的 5.x），将对应的 ARM64 库写入私有目录并设置 `jna.boot.library.path`。JNA 的 Java JAR 仍按游戏依赖下载。
 
-启动时根据原版版本 JSON 中的 LWJGL 原生依赖和 JNA 坐标匹配兼容库。ZIP 清单显式声明兼容版本，允许同一原生二进制服务多个 Java 发布版本。缺包时列出坐标并提供设置入口。游戏进程锁定并复核选中的包，按实体目录配置 LWJGL 和 JNA 的加载路径。
+「设置 → 游戏原生库」管理 LWJGL 包。ZIP 清单显式声明兼容版本，允许同一原生二进制服务多个 Java 发布版本。缺包时列出坐标并提供设置入口。游戏进程锁定并复核选中的包，按实体目录配置 LWJGL 的加载路径。
 
 ZIP 格式见原生库构建仓库的文档。导入由 [RuntimeNativePackages](src/main/java/org/anmican/launcher/game/natives/RuntimeNativePackages.kt) 校验清单、ARM64 ELF 文件和 SHA-256，实体库保存在应用内部存储。应用只执行用户手动选择的组件，导入界面提示核对来源。
 
-SDL3 的 Android glue 与 SO 由同一份上游 AAR 提供，APK 同时包含启动器的 SDL 输入桥、游戏 hook 和 NDK C++ 运行时。SDL 和 Vulkan 走现有 linker 命名空间，导入的 LWJGL/JNA 路径由启动计划填入。启用内置 Turnip 时，驱动仍可从 APK 的 assets 直接加载。
+SDL3 的 Android glue 与 SO 由同一份上游 AAR 提供，APK 同时包含启动器的 SDL 输入桥、游戏 hook 和 NDK C++ 运行时。SDL 和 Vulkan 走现有 linker 命名空间，导入的 LWJGL 路径由启动计划填入。启用内置 Turnip 时，驱动仍可从 APK 的 assets 直接加载。
 
 ## 内置环境检测
 

@@ -16,7 +16,6 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.zip.ZipFile
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.InvalidState
@@ -41,135 +40,6 @@ internal class NativePackagesMissing(val requirements: List<String>) : IllegalSt
     appString(R.string.missing_native_libraries) +
         requirements.joinToString("\n") + appString(R.string.native_library_import_hint),
 )
-
-@Serializable
-internal data class NativePackageManifest(
-    val schemaVersion: Int,
-    val abi: String,
-    val minAndroidApi: Int,
-    val libraries: List<Library>,
-) {
-    @Serializable
-    data class Library(
-        val name: String,
-        val artifact: String,
-        val path: String,
-        val compatibleVersions: List<String>,
-        val size: Long,
-        val sha256: String,
-        val group: Group? = null,
-        val replaces: Replaces? = null,
-    )
-
-    @Serializable
-    data class Group(val name: String, val version: String)
-
-    @Serializable
-    data class Replaces(val sha256: List<String>, val reason: String)
-
-    fun validate(deviceApi: Int) {
-        require(schemaVersion == SCHEMA_VERSION && abi == ABI && minAndroidApi in MIN_API..deviceApi) {
-            appString(R.string.incompatible_native_zip)
-        }
-        if (libraries.isEmpty()) throw InvalidInput(R.string.no_libraries_in_zip)
-        require(libraries.distinctBy { it.artifact }.size == libraries.size &&
-            libraries.distinctBy { it.sha256 }.size == libraries.size &&
-            libraries.distinctBy { it.path }.size == libraries.size) {
-            appString(R.string.duplicate_library_coordinates_in_zip)
-        }
-        for (library in libraries) {
-            validateLibraryFields(
-                name = library.name,
-                artifact = library.artifact,
-                expectedPath = library.path,
-                compatibleVersions = library.compatibleVersions,
-                size = library.size,
-                sha256 = library.sha256,
-                group = library.group,
-                replaces = library.replaces,
-            )
-        }
-    }
-
-    companion object {
-        const val SCHEMA_VERSION = 1
-        const val ABI = "arm64-v8a"
-        const val MIN_API = 21
-        const val MAX_LIBRARY = 128L * 1024 * 1024
-        private val ARTIFACT = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,149}:[A-Za-z0-9][A-Za-z0-9_.-]{0,149}")
-        private val LIBRARY_PATH = Regex("$ABI/lib[A-Za-z0-9_+.-]{1,150}[.]so")
-        val VERSION = Regex("[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}")
-        val SHA256 = Regex("[a-f0-9]{64}")
-
-        fun validateLibraryFields(
-            name: String,
-            artifact: String,
-            expectedPath: String,
-            compatibleVersions: List<String>,
-            size: Long,
-            sha256: String,
-            group: Group?,
-            replaces: Replaces?,
-        ) {
-            if (name.isBlank() || name.length > 160)
-                throw InvalidInput(R.string.invalid_native_library_name)
-            if (!ARTIFACT.matches(artifact)) throw InvalidInput(R.string.unsupported_native_library_coordinates, artifact)
-            if (!LIBRARY_PATH.matches(expectedPath))
-                throw InvalidInput(R.string.library_path_does_not_match_coordinates, expectedPath)
-            require(compatibleVersions.isNotEmpty() && compatibleVersions.all(VERSION::matches)) {
-                appString(R.string.invalid_compatibility_version_in_zip)
-            }
-            if (size !in 64..MAX_LIBRARY || !SHA256.matches(sha256))
-                throw InvalidInput(R.string.invalid_library_size_or_digest, artifact)
-            group?.let {
-                require(it.name.isNotBlank() && it.name.length <= 80 && it.version.isNotBlank() && it.version.length <= 80) {
-                    appString(R.string.invalid_library_group)
-                }
-            }
-            replaces?.let {
-                if (it.sha256.isEmpty() || !it.sha256.all(SHA256::matches))
-                    throw InvalidInput(R.string.invalid_retirement_list)
-                if (it.reason.isBlank() || it.reason.length > 500)
-                    throw InvalidInput(R.string.invalid_library_retirement_reason)
-            }
-        }
-    }
-}
-
-@Serializable
-internal data class InstalledLibraryRecord(
-    val schemaVersion: Int,
-    val abi: String,
-    val minAndroidApi: Int,
-    val name: String,
-    val artifact: String,
-    val filename: String,
-    val compatibleVersions: List<String>,
-    val size: Long,
-    val sha256: String,
-    val group: NativePackageManifest.Group? = null,
-    val replaces: NativePackageManifest.Replaces? = null,
-    val installedAt: Long,
-) {
-    fun validate(expectedId: String, deviceApi: Int) {
-        check(
-            schemaVersion == NativePackageManifest.SCHEMA_VERSION &&
-                abi == NativePackageManifest.ABI &&
-                minAndroidApi in NativePackageManifest.MIN_API..deviceApi,
-        ) { appString(R.string.installed_libraries_incompatible_with_this_device) }
-        if (sha256 != expectedId) throw InvalidState(R.string.library_record_id_mismatch_import_again)
-        NativePackageManifest.validateLibraryFields(
-            name = name,
-            artifact = artifact,
-            expectedPath = "$abi/$filename",
-            compatibleVersions = compatibleVersions,
-            size = size,
-            sha256 = sha256,
-            group = group,
-            replaces = replaces,
-        )
-    }
-}
 
 internal class RuntimeNativePackages(
     private val root: Path,
@@ -203,7 +73,6 @@ internal class RuntimeNativePackages(
         val all: List<InstalledLibrary> get() = libraries.values.distinctBy { it.id }
         val ids: List<String> get() = all.map { it.id }
         val directories: List<Path> get() = all.map { it.directory }.distinct()
-        val jna: InstalledLibrary? get() = libraries[NativeRequirements.JNA]
         val lwjglDirectories: List<Path>
             get() = libraries.filterKeys { it.startsWith("org.lwjgl:") }.values.map { it.directory }
                 .distinct()
@@ -303,39 +172,6 @@ internal class RuntimeNativePackages(
                 }
             ImportResult(imported, replacements)
         }
-
-    fun installMissingJna(
-        requiredVersion: String,
-        library: NativePackageManifest.Library,
-        minAndroidApi: Int,
-        staged: Path,
-    ): InstalledLibrary = synchronized(mutations) {
-        val candidates = installed()
-        require(library.artifact == NativeRequirements.JNA && requiredVersion in library.compatibleVersions)
-        val manifest = NativePackageManifest(
-            NativePackageManifest.SCHEMA_VERSION,
-            NativePackageManifest.ABI,
-            minAndroidApi,
-            listOf(library),
-        )
-        manifest.validate(deviceApi)
-        val existing = candidates.firstOrNull { it.id == library.sha256 }
-        val previous = existing?.record
-        if (existing != null && existing.record.artifact == library.artifact &&
-            existing.record.compatibleVersions.containsAll(library.compatibleVersions)
-        ) {
-            verifyBinary(existing.file, library.sha256, library.size)
-            return@synchronized existing
-        }
-        val timestamp = maxOf(System.currentTimeMillis(), (candidates.maxOfOrNull { it.installedAt } ?: 0L) + 1L)
-        val record = if (previous == null) {
-            libraryRecord(library, manifest.minAndroidApi, timestamp)
-        } else {
-            check(previous.artifact == library.artifact)
-            previous.copy(compatibleVersions = (previous.compatibleVersions + library.compatibleVersions).distinct())
-        }
-        installLibrary(record, staged)
-    }
 
     private fun libraryRecord(
         library: NativePackageManifest.Library,
@@ -484,7 +320,7 @@ internal class RuntimeNativePackages(
         private fun resolve(requirements: NativeRequirements, installed: List<InstalledLibrary>): Resolution {
             val libraries = linkedMapOf<String, InstalledLibrary>()
             val missing = mutableListOf<String>()
-            for (dependency in requirements.all) {
+            for (dependency in requirements.lwjgl) {
                 val match = installed.firstOrNull {
                     it.record.artifact == dependency.key && dependency.version in it.record.compatibleVersions
                 }

@@ -36,6 +36,7 @@ private fun Project.configureAppNatives() {
     // SDL 的 AAR 和 libSDL3.so 来自同一份上游制品。
     dependencies.add("implementation", files(stageSdl.flatMap { it.aarFile }))
 
+    val jna = stageJnaDispatch()
     val bundleJre = bundleJreEnabled()
     val bundleVulkan = bundleVulkanEnabled()
     val bundleNatives = bundleNativesEnabled()
@@ -44,6 +45,7 @@ private fun Project.configureAppNatives() {
 
     extensions.configure<ApplicationAndroidComponentsExtension> {
         onVariants { variant ->
+            variant.sources.assets?.addGeneratedSourceDirectory(jna, StageJnaDispatchTask::outputDir)
             val jreTask = if (bundleJre) {
                 stageBundledJre(variant.name).also {
                     variant.sources.assets?.addGeneratedSourceDirectory(it, StageBundledJreTask::outputDir)
