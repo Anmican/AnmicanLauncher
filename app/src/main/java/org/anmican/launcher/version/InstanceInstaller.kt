@@ -21,6 +21,7 @@ import org.anmican.launcher.version.metadata.SupportedVersions
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionManifest
 import org.anmican.launcher.version.metadata.VersionMetadata
+import org.anmican.launcher.version.metadata.WindowBackend
 
 /** The caller holds the instance lock throughout installation or repair. */
 class InstanceInstaller(
@@ -125,6 +126,7 @@ class InstanceInstaller(
                 instance.directory,
                 if (preferences.autoFillLanguage) preferences.defaultGameLanguage else "",
                 preferences.autoFillFullscreen,
+                useOpenGl = files.version.windowBackend == WindowBackend.GLFW,
             )
             operation.onPhase(InstallPhase.DONE)
         }

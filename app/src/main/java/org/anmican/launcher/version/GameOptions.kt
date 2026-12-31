@@ -192,9 +192,10 @@ object GameOptions {
     fun ensureDefaults(
         gameDir: Path,
         defaultLanguage: String,
-        autoFillFullscreen: Boolean = true
+        autoFillFullscreen: Boolean = true,
+        useOpenGl: Boolean = false,
     ): Boolean {
-        if (defaultLanguage.isBlank() && !autoFillFullscreen) return false
+        if (defaultLanguage.isBlank() && !autoFillFullscreen && !useOpenGl) return false
         val options = gameDir.resolve("options.txt")
         val content = if (Files.notExists(options)) "" else String(
             Files.readAllBytes(options),
@@ -207,6 +208,9 @@ object GameOptions {
             }
             if (autoFillFullscreen && lines.none { it.startsWith("fullscreen:") }) {
                 add("fullscreen:true")
+            }
+            if (useOpenGl && lines.none { it.startsWith("mipmapLevels:") }) {
+                add("mipmapLevels:0")
             }
         }
         if (missing.isEmpty()) return false

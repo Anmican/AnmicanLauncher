@@ -1,4 +1,4 @@
-package org.libsdl.app.anmican
+package org.anmican.launcher.game
 
 import kotlin.math.abs
 import org.anmican.overlay.math.LayoutPlacementMath

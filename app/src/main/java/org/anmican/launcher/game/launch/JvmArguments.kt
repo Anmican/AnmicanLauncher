@@ -16,6 +16,7 @@ import org.anmican.launcher.game.NativeBridge
 import org.anmican.launcher.game.ScreenProbe
 import org.anmican.launcher.game.utils.NativeLibraries
 import org.anmican.launcher.version.metadata.LwjglLibraries
+import org.anmican.launcher.version.metadata.WindowBackend
 
 object JvmArguments {
 
@@ -116,6 +117,7 @@ object JvmArguments {
     internal fun forAndroid(
         context: Context,
         modules: Map<String, String>,
+        request: GameRequest,
         extractionDirectory: Path,
         jnaDirectory: Path?,
         agent: ScreenProbe.Agent?,
@@ -125,7 +127,10 @@ object JvmArguments {
         add("-Dorg.lwjgl.system.SharedLibraryExtractPath=$extractionDirectory")
         addJnaArguments(jnaDirectory)
         addLwjglArguments(context, modules)
-        addSdlArguments(context)
+        when (request.backend) {
+            WindowBackend.SDL -> addSdlArguments(context)
+            WindowBackend.GLFW -> addGlfwArguments(context, checkNotNull(request.components.glRenderer))
+        }
         if (agent != null) add("-javaagent:${agent.jar}=${agent.library}")
     }
 
@@ -159,6 +164,13 @@ object JvmArguments {
         add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
         add("-Dorg.lwjgl.egl.libname=libEGL.so")
         add("-Dorg.lwjgl.sdl.libname=$sdl")
+    }
+
+    private fun MutableList<String>.addGlfwArguments(context: Context, renderer: GlRenderer) {
+        val glfw = NativeLibraries.directPath(context, "libglfw.so")
+        add("-Dorg.lwjgl.glfw.libname=$glfw")
+        add("-Dorg.lwjgl.egl.libname=${renderer.egl}")
+        add("-Dorg.lwjgl.opengl.libname=${renderer.gl}")
     }
 
     internal fun property(args: List<String>, name: String): String? {

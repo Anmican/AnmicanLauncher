@@ -1,4 +1,4 @@
-package org.libsdl.app.anmican
+package org.anmican.launcher.game.input
 
 import org.junit.Assert.*
 import org.junit.Test

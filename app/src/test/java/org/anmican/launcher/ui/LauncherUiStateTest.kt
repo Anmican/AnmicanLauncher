@@ -92,6 +92,7 @@ class LauncherUiStateTest : StringResourceTest() {
         accountOperation: AccountManager.Operation = AccountManager.Operation.Idle,
         java: ComponentReadiness = readyJava.launchReadiness(null),
         vulkan: ComponentReadiness = readyVulkan.launchReadiness(null),
+        mobileGlues: LaunchCheckStatus? = null,
     ) = evaluateLaunchGate(
         ui = ui,
         instanceLocks = instanceLocks,
@@ -101,7 +102,19 @@ class LauncherUiStateTest : StringResourceTest() {
         accountOperation = accountOperation,
         java = java,
         vulkan = vulkan,
+        mobileGlues = mobileGlues,
     )
+
+    @Test fun openGlRequiresMobileGluesInsteadOfAVulkanDriver() {
+        val missing = gate(mobileGlues = LaunchCheckStatus.Blocked("missing"))
+        assertFalse(missing.canLaunch)
+        assertEquals(LaunchFixAction.DownloadMobileGlues, missing.blockers.single().action)
+        val installed = gate(
+            vulkan = ComponentReadiness.Unavailable("no driver"),
+            mobileGlues = LaunchCheckStatus.Ready("installed"),
+        )
+        assertTrue(installed.canLaunch)
+    }
 
     @Test fun componentLaunchReadinessChecksPerInstanceJavaAndVulkanCompatibility() {
         val req = InstanceLaunchRequirements(

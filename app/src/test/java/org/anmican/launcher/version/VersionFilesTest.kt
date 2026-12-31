@@ -12,7 +12,6 @@ import org.anmican.launcher.version.files.VersionFileKind
 import org.anmican.launcher.version.files.VersionFileResolver
 import org.anmican.launcher.version.metadata.OsRule
 import org.anmican.launcher.version.metadata.Rule
-import org.anmican.launcher.version.metadata.WindowBackend
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
 import org.anmican.launcher.version.metadata.resolveLibraries
@@ -36,7 +35,6 @@ class VersionFilesTest : StringResourceTest() {
             lib("org.lwjgl:lwjgl-glfw:3.3.1:natives-linux", "linux.jar"))
         val resolved = game.resolveLibraries(profile)
         assertEquals(modules.map { "org.lwjgl:$it:3.3.3" }, resolved.classpath.map { it.name })
-        assertEquals(WindowBackend.GLFW, resolved.backend)
         assertEquals((modules - "lwjgl-glfw").associateWith { "3.3.3" }, resolved.apkModules)
         assertEquals("old.jar", game.libraries!!.first().artifact().path)
         for ((module, library) in modules.zip(resolved.classpath)) {
@@ -122,18 +120,15 @@ class VersionFilesTest : StringResourceTest() {
     }
 
     @Test
-    fun backendFollowsApplicableBindingsAndKeepsSdlPriority() {
+    fun libraryRulesFilterDesktopAndWindowsBindings() {
         val glfw = VersionJson.Library(name = "org.lwjgl:lwjgl-glfw:3.3.3")
         val desktop = VersionJson.Library(name = "org.lwjgl:lwjgl-glfw:3.3.3:natives-linux")
         val sdl = VersionJson.Library(name = "org.lwjgl:lwjgl-sdl:3.4.3")
         val windows = Rule(action = "allow", os = OsRule(name = "windows"))
         val legacy = VersionJson(libraries = listOf(glfw, desktop, sdl.copy(rules = listOf(windows))))
         val resolved = legacy.resolveLibraries(profile)
-        assertEquals(WindowBackend.GLFW, resolved.backend)
         assertEquals(listOf(glfw), resolved.classpath)
         assertTrue(resolved.unsupportedNatives.isEmpty())
-        assertEquals(WindowBackend.SDL, VersionJson(libraries = listOf(glfw, sdl)).windowBackend)
-        assertEquals(WindowBackend.SDL, VersionJson(libraries = listOf(desktop)).windowBackend)
     }
 
     @Test

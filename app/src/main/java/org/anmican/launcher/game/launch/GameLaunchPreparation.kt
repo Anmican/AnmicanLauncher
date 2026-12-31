@@ -9,8 +9,8 @@ package org.anmican.launcher.game.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import org.anmican.launcher.InvalidState
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.account.LauncherAccount
 import org.anmican.launcher.account.MinecraftSession
@@ -18,7 +18,6 @@ import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.game.effectiveRenderScale
 import org.anmican.launcher.settings.GameSettings
-import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
 import org.anmican.launcher.version.GameInstance
@@ -27,6 +26,7 @@ import org.anmican.launcher.version.files.ResourceVerificationIssue
 import org.anmican.launcher.version.files.VersionResources
 import org.anmican.launcher.version.metadata.MinecraftVersion
 import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.launcher.version.metadata.WindowBackend
 import org.anmican.vulkan.VulkanDriver
 
 internal class GameLaunchPreparation(
@@ -59,11 +59,14 @@ internal class GameLaunchPreparation(
         }
 
         version.checkNativeSupport()
+        val renderer = if (version.windowBackend == WindowBackend.GLFW) {
+            MobileGlues.resolve(app.packageManager)
+        } else null
         val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25, instanceSettings.jreId)
-        val [driverId, driver] = vulkan.prepareForLaunch(
+        val driver = if (version.windowBackend == WindowBackend.SDL) vulkan.prepareForLaunch(
             MinecraftVersion.parse(version.minecraftVersion) ?: throw InvalidState(R.string.unrecognized_version),
             instanceSettings.vulkanId,
-        )
+        ) else null
 
         val player = onlineSession?.account ?: account
         GameRequest(
@@ -73,9 +76,11 @@ internal class GameLaunchPreparation(
             playerUuid = player.id,
             onlineSession = onlineSession?.let { OnlineGameSession(it.accessToken, it.xuid) },
             components = RuntimeComponents(
-                jreId, driverId, (driver as? VulkanDriver.Custom)?.path,
+                jreId, driver?.first, (driver?.second as? VulkanDriver.Custom)?.path,
+                glRenderer = renderer,
             ),
             gameSettings = gameSettings,
+            backend = version.windowBackend,
             customJvmArgs = customJvmArgs,
             gameBridgeEnabled = instanceSettings.gameBridgeEnabled,
             sessionId = sessionId,

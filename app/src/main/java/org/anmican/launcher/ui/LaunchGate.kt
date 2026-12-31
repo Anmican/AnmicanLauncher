@@ -25,6 +25,7 @@ internal data class InstanceLaunchRequirements(
     val minecraftVersion: MinecraftVersion?,
     val preferredJreId: String? = null,
     val preferredVulkanId: String? = null,
+    val mobileGlues: LaunchCheckStatus? = null,
 )
 
 internal sealed interface InstanceRequirementsState {
@@ -38,6 +39,7 @@ internal sealed interface LaunchFixAction {
     data class Navigate(val destination: Destination) : LaunchFixAction
     data object SelectVersion : LaunchFixAction
     data object OpenTasks : LaunchFixAction
+    data object DownloadMobileGlues : LaunchFixAction
 }
 
 internal sealed interface LaunchCheckStatus {
@@ -87,6 +89,7 @@ internal fun evaluateLaunchGate(
     javaFixLabel: String = appString(R.string.set_up_java),
     vulkanFixLabel: String = appString(R.string.manage_drivers),
     requirementsMatchSelection: Boolean = true,
+    mobileGlues: LaunchCheckStatus? = null,
 ): LaunchGateState {
     val items = mutableListOf<LaunchCheckItem>()
 
@@ -197,12 +200,21 @@ internal fun evaluateLaunchGate(
         destination = javaDestination,
         fixLabel = javaFixLabel,
     )
-    items += vulkan.toCheckItem(
-        title = appString(R.string.vulkan_drivers),
-        destination = vulkanDestination,
-        fixLabel = vulkanFixLabel,
-    )
-
+    items += if (mobileGlues != null) {
+        val needsPlugin = mobileGlues is LaunchCheckStatus.Blocked
+        LaunchCheckItem(
+            title = "MobileGlues",
+            status = mobileGlues,
+            action = if (needsPlugin) LaunchFixAction.DownloadMobileGlues else null,
+            actionLabel = if (needsPlugin) appString(R.string.mobileglues_download) else null,
+        )
+    } else {
+        vulkan.toCheckItem(
+            title = appString(R.string.vulkan_drivers),
+            destination = vulkanDestination,
+            fixLabel = vulkanFixLabel,
+        )
+    }
     return LaunchGateState(
         targetInstanceId = targetId.takeIf { requirementsMatchSelection },
         items = items,

@@ -42,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,7 @@ import org.anmican.launcher.ui.LocalNavigator
 import org.anmican.launcher.ui.guideCover
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
+import org.anmican.launcher.game.launch.MobileGlues
 import org.anmican.launcher.ui.LaunchActionButton
 import org.anmican.launcher.ui.LaunchFixAction
 import org.anmican.launcher.ui.LaunchGateState
@@ -116,11 +118,17 @@ internal fun HomePage(
         return
     }
 
+    val uriHandler = LocalUriHandler.current
     val runFixAction: (LaunchFixAction) -> Unit = { action ->
         when (action) {
             is LaunchFixAction.Navigate -> navigator.open(action.destination)
             LaunchFixAction.SelectVersion -> pick()
             LaunchFixAction.OpenTasks -> navigator.openTasks()
+            LaunchFixAction.DownloadMobileGlues -> try {
+                uriHandler.openUri(MobileGlues.RELEASES)
+            } catch (_: IllegalArgumentException) {
+                android.widget.Toast.makeText(context, R.string.release_open_failed, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

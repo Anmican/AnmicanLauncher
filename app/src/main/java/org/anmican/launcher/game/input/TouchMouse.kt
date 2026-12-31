@@ -4,7 +4,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-package org.libsdl.app.anmican
+package org.anmican.launcher.game.input
 
 import kotlin.math.abs
 import kotlin.math.exp
@@ -328,7 +328,7 @@ internal class TouchMouse(
     }
 
     companion object {
-        // MotionEvent action values and Android button-state masks expected by SDL.
+        // MotionEvent action values and Android button-state masks shared by both backends.
         const val DOWN = 0
         const val UP = 1
         const val MOVE = 2

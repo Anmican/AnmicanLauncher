@@ -19,6 +19,7 @@ import org.anmican.launcher.version.files.VersionResources
 import org.anmican.launcher.version.metadata.MinecraftJson
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
+import org.anmican.launcher.version.metadata.WindowBackend
 
 /**
  * 启动参数拼装的测试。
@@ -153,6 +154,17 @@ class LaunchPlanTest : StringResourceTest() {
         assertEquals("a".repeat(40), args[args.indexOf("--assetIndex") + 1])
         assertEquals("00000000-0000-0000-0000-000000000001", args[args.indexOf("--uuid") + 1])
         assertEquals("vulkan", args[args.indexOf("--graphicsBackend") + 1])
+    }
+
+    @Test fun glfwDoesNotRequestVulkan() {
+        val files = request(version())
+        val player = GameRequest(
+            files.instanceId, "root", "Player", "uuid", testComponents, GameSettingsData(),
+            backend = WindowBackend.GLFW,
+        )
+        val args = testPlan(files, player = player).gameArgs
+        assertFalse("--graphicsBackend" in args)
+        assertTrue("--width" in args && "--height" in args)
     }
 
     @Test fun unresolvedArgumentsAreDeduplicatedByExactKey() {

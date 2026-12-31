@@ -596,7 +596,7 @@
     <string name="manifest_missing_version">版本清单里找不到 %1$s</string>
     <string name="invalid_version_type">版本类型与 Minecraft 版本号不匹配</string>
     <string name="invalid_version_number">无效的 Minecraft 版本号：%1$s</string>
-    <string name="version_is_unsupported_minimum">版本 %1$s 不在支持范围内（最低 %2$s）</string>
+    <string name="version_is_unsupported_minimum">暂不支持版本 %1$s。请选择 %2$s 及以上版本。</string>
     <string name="metadata_url_missing">版本缺少元数据 URL</string>
     <string name="metadata_sha1_missing">版本缺少元数据 SHA-1</string>
     <string name="version_json_sha1_mismatch">版本 JSON 的 SHA-1 不匹配</string>
@@ -622,6 +622,10 @@
     <string name="unsupported_driver">所选驱动不满足 Minecraft %1$s 的 Vulkan 要求</string>
     <string name="missing_loader_prefix">\nLoader 缺少：</string>
     <string name="download_network">下载网络</string>
+    <string name="mobileglues_missing">请安装 MobileGlues 插件以启动此 OpenGL 版本。</string>
+    <string name="mobileglues_untrusted">已安装的 MobileGlues 签名与官方版本不符。</string>
+    <string name="mobileglues_incompatible">请启用 MobileGlues，或安装兼容的 ARM64 版本。</string>
+    <string name="mobileglues_download">下载 MobileGlues</string>
     <string name="warn_on_metered_network">使用计费网络下载前提醒</string>
     <string name="warn_on_metered_network_hint">在移动数据或热点等按流量计费网络下安装或修复游戏时暂停并提醒，恢复 Wi-Fi 后自动继续。</string>
     <string name="paused">已暂停</string>

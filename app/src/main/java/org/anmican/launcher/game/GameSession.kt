@@ -12,7 +12,6 @@ import android.util.Log
 import java.nio.file.Files
 import java.nio.file.Path
 import org.anmican.launcher.AnmicanApplication
-import org.anmican.launcher.R
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
@@ -28,9 +27,8 @@ import org.anmican.launcher.utils.WindowSize
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.GameOptions
 import org.anmican.launcher.version.files.VersionFiles
-import org.anmican.vulkan.VulkanDriver
 
-/** 一次游戏会话的生命周期：从组件准备、JVM 运行到 Activity 销毁的清理都由它持有。 */
+/** 负责准备游戏组件、构建启动参数、运行 JVM 并记录退出结果。 */
 internal class GameSession(
     private val context: Context,
     request: GameRequest,
@@ -47,7 +45,6 @@ internal class GameSession(
     private lateinit var versionFiles: VersionFiles
     private lateinit var instance: GameInstance
     private lateinit var jre: JreImage
-    private lateinit var vulkanDriver: VulkanDriver
     private lateinit var nativeRuntime: GameNativeRuntime
     private var jnaDirectory: Path? = null
 
@@ -72,8 +69,7 @@ internal class GameSession(
         publishGameSession(context, sessionId)
     }
 
-    /** SDL loads its libraries on the Activity thread before creating the surface. */
-    fun prepareLaunch(request: GameRequest) {
+    fun prepareLaunch(request: GameRequest, initialize: (GameNativeRuntime) -> Unit = {}) {
         if (::nativeRuntime.isInitialized) return
         val app = context.applicationContext as AnmicanApplication
         try {
@@ -83,9 +79,9 @@ internal class GameSession(
             versionFiles = instance.files()
             val components = request.components
             jre = app.jreStorage.image(components.jreId)
-            vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
             jnaDirectory = versionFiles.version.jnaVersion?.let { JnaDispatch.prepare(context, it) }
             nativeRuntime = GameNativeRuntime.initialize(context, jre.libraryDirectories)
+            initialize(nativeRuntime)
         } catch (error: Throwable) {
             recordOutcome(
                 GameExitKind.LAUNCH_ERROR,
@@ -95,9 +91,18 @@ internal class GameSession(
         }
     }
 
-    fun run(buildPlan: () -> LaunchPlan) {
+    fun setAudioPaused(paused: Boolean) =
+        ::nativeRuntime.isInitialized && nativeRuntime.setAudioPaused(paused)
+
+    fun run(
+        request: GameRequest,
+        windowSize: WindowSize,
+        beforeLaunch: (GameNativeRuntime, LaunchPlan) -> Unit,
+    ) {
         try {
-            runGame(buildPlan())
+            val plan = buildLaunchPlan(request, windowSize)
+            beforeLaunch(nativeRuntime, plan)
+            runGame(plan)
         } catch (error: Exception) {
             val detail = describeGameException(error, accessToken)
             Log.e(TAG, "[launch] Launch failed\n$detail")
@@ -109,24 +114,8 @@ internal class GameSession(
         Log.i(TAG, "[launch] Version ${plan.instanceId}, main class ${plan.mainClass}, " +
             "JVM args=${plan.jvmArgs.size}, game args=${plan.gameArgs.size}, classpath=${plan.classpath.size}")
         val tmpDir = Files.createDirectories(context.cacheDir.toPath().resolve("jvm-tmp"))
-        val driverPath = (vulkanDriver as? VulkanDriver.Custom)?.path
-
-        try {
-            nativeRuntime.installVulkanDriver(context, vulkanDriver)
-        } catch (error: Exception) {
-            val detail = buildString {
-                append(redactExitDetail(context.getString(R.string.driver_binding_failed, driverPath ?: context.getString(R.string.system)), accessToken))
-                append('\n').append(describeGameException(error, accessToken))
-            }
-            Log.e(TAG, "[launch] Vulkan driver binding failed\n${describeGameException(error, accessToken)}")
-            recordOutcome(GameExitKind.LAUNCH_ERROR, detail = detail)
-            return
-        }
-        Log.i(TAG, "[vulkan] Loaded driver ${driverPath ?: "system"}")
-
         val arguments = plan.argv()
         Log.i(TAG, "[launch] ${arguments.size} arguments, main class ${plan.mainClass}")
-        Log.i(TAG, "[launch] Minecraft graphics backend: Vulkan")
         Log.i(TAG, "[launch] ${JvmArguments.memoryOptionsSummary(plan.jvmArgs)}")
         plan.jvmArgs.filter {
             it.startsWith("-Dorg.lwjgl.") || it.startsWith("-Djna.") ||
@@ -148,7 +137,7 @@ internal class GameSession(
         }
     }
 
-    fun buildLaunchPlan(request: GameRequest, windowSize: WindowSize): LaunchPlan {
+    private fun buildLaunchPlan(request: GameRequest, windowSize: WindowSize): LaunchPlan {
         val extractionDirectory = Files.createDirectories(context.cacheDir.toPath().resolve("game-natives"))
         val files = ResolvedGameVersion.forInstance(instance, extractionDirectory, versionFiles)
         files.requireClasspathFiles()
@@ -158,6 +147,7 @@ internal class GameSession(
         val runtime = JvmArguments.forAndroid(
             context = context,
             modules = versionFiles.version.apkModules,
+            request = request,
             extractionDirectory = extractionDirectory,
             jnaDirectory = jnaDirectory,
             agent = screenProbe?.prepare(context, jre, nativeRuntime),

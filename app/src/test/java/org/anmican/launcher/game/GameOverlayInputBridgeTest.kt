@@ -6,7 +6,7 @@ import org.anmican.overlay.input.MouseButton
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class SdlOverlayInputBridgeTest {
+class GameOverlayInputBridgeTest {
     @Test fun routesHotbarCustomBindingsMouseHoldsAndReleaseAll() {
         val keyEvents = mutableListOf<Pair<String, Int>>()
         val mouseEvents = mutableListOf<Pair<MouseButton, Boolean>>()
@@ -21,7 +21,7 @@ class SdlOverlayInputBridgeTest {
             chat = "T",
         )
 
-        val bridge = SdlOverlayInputBridge(
+        val bridge = GameOverlayInputBridge(
             keyCoordinator = KeyInputCoordinator(
                 onKeyDown = { keyEvents += "down" to it },
                 onKeyUp = { keyEvents += "up" to it },

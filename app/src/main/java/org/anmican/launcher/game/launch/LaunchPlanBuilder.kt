@@ -11,6 +11,7 @@ import org.anmican.launcher.R
 import org.anmican.launcher.account.ANMICAN_CLIENT_ID
 import org.anmican.launcher.utils.WindowSize
 import org.anmican.launcher.version.metadata.VersionArgument
+import org.anmican.launcher.version.metadata.WindowBackend
 
 internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
     private var runtime: List<String> = emptyList()
@@ -53,7 +54,10 @@ internal class LaunchPlanBuilder(private val files: ResolvedGameVersion) {
         )
 
         val gameWithWindowSize = GameArguments.withWindowSize(versionGame + extraGameArgs, windowSize)
-        val gameArgs = GameArguments.withVulkan(gameWithWindowSize)
+        val gameArgs = when (request.backend) {
+            WindowBackend.SDL -> GameArguments.withVulkan(gameWithWindowSize)
+            WindowBackend.GLFW -> gameWithWindowSize
+        }
 
         return LaunchPlan(
             instanceId = files.instanceId,

@@ -599,7 +599,7 @@
     <string name="manifest_missing_version">Manifest missing version %1$s</string>
     <string name="invalid_version_type">Version type does not match the Minecraft version number</string>
     <string name="invalid_version_number">Invalid Minecraft version number: %1$s</string>
-    <string name="version_is_unsupported_minimum">Version %1$s is unsupported (minimum %2$s)</string>
+    <string name="version_is_unsupported_minimum">Version %1$s is unsupported. Choose %2$s or later.</string>
     <string name="metadata_url_missing">Metadata URL missing</string>
     <string name="metadata_sha1_missing">Metadata SHA-1 missing</string>
     <string name="version_json_sha1_mismatch">Version JSON SHA-1 mismatch</string>
@@ -626,6 +626,10 @@
     <string name="missing_loader_prefix">"\nMissing from loader: "</string>
     <string name="jre" translatable="false">JRE</string>
     <string name="download_network">Download network</string>
+    <string name="mobileglues_missing">Install MobileGlues to run this OpenGL version.</string>
+    <string name="mobileglues_untrusted">The installed MobileGlues signature does not match the official release.</string>
+    <string name="mobileglues_incompatible">Enable MobileGlues or install a compatible ARM64 release.</string>
+    <string name="mobileglues_download">Download MobileGlues</string>
     <string name="warn_on_metered_network">Warn before downloading on metered networks</string>
     <string name="warn_on_metered_network_hint">Pause and confirm before installing or repairing games on cellular data or metered hotspots, and resume automatically when Wi-Fi returns.</string>
     <string name="paused">Paused</string>

@@ -4,9 +4,9 @@
  * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-package org.libsdl.app.anmican
+package org.anmican.launcher.game.input
 
-/** Device-independent touch tuning; [org.libsdl.app.AnmicanSurface] converts it to pixels. */
+/** Device-independent touch tuning; [TouchMouseInput] converts it to pixels. */
 data class TouchMouseConfig(
     /** Hold time for in-game mining (left) and menu right click. */
     val holdTimeoutMs: Long = 300L,

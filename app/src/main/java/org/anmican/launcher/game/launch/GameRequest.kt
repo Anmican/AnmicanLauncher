@@ -6,9 +6,10 @@
 
 package org.anmican.launcher.game.launch
 
-import org.anmican.launcher.game.GameSettingsData
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
+import org.anmican.launcher.game.GameSettingsData
+import org.anmican.launcher.version.metadata.WindowBackend
 
 @Parcelize
 internal data class GameRequest(
@@ -23,6 +24,7 @@ internal data class GameRequest(
     val sessionId: String = "",
     val curtain: GameCurtainAppearance? = null,
     val gameBridgeEnabled: Boolean = false,
+    val backend: WindowBackend = WindowBackend.SDL,
 ) : Parcelable
 
 @Parcelize
@@ -37,8 +39,9 @@ internal data class GameCurtainAppearance(
 @Parcelize
 internal data class RuntimeComponents(
     val jreId: String,
-    val driverId: String,
+    val driverId: String?,
     val vulkanDriverPath: String?,
+    val glRenderer: GlRenderer? = null,
 ) : Parcelable
 
 @Parcelize

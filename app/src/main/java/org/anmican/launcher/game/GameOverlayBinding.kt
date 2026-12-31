@@ -6,6 +6,7 @@
 
 package org.anmican.launcher.game
 
+import android.app.Activity
 import android.graphics.Color
 import android.os.Build
 import android.util.Log
@@ -15,6 +16,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,6 +25,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.components.layout.ControlLayoutStorage
+import org.anmican.launcher.game.input.TouchMouseConfig
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.sidePadding
 import org.anmican.launcher.utils.ScreenEdges
@@ -39,14 +42,11 @@ import org.anmican.overlay.model.OverlayUiState
 import org.anmican.overlay.view.ControlPackIconProvider
 import org.anmican.overlay.view.GameOverlayLayout
 import org.anmican.overlay.view.OnboardingStage
-import org.libsdl.app.AnmicanSurface
-import org.libsdl.app.anmican.TouchMouseConfig
-import kotlin.time.Duration.Companion.milliseconds
 
 internal class GameOverlayBinding(
-    private val activity: GameActivity,
+    private val activity: Activity,
     private val session: GameSession,
-    private val gameSurface: AnmicanSurface,
+    private val gameSurface: GameSurface,
     private val overlayScope: kotlinx.coroutines.CoroutineScope,
     private val onKeyDown: (Int) -> Unit,
     private val onKeyUp: (Int) -> Unit,
@@ -78,7 +78,7 @@ internal class GameOverlayBinding(
     private var sidePaddingSetting: SidePadding = SidePadding.Auto
     private var currentRenderScale: Float = DisplayTuning.DEFAULT_RENDER_SCALE
     private lateinit var overlayLayout: GameOverlayLayout
-    private lateinit var overlayInputBridge: SdlOverlayInputBridge
+    private lateinit var overlayInputBridge: GameOverlayInputBridge
     private var actionKeyBindings = GameOptions.ActionKeyBindings()
     private var overlayState = OverlayUiState()
     private var sidePaddingPx = 0
@@ -89,13 +89,13 @@ internal class GameOverlayBinding(
     private var touchPassthrough = false
 
     suspend fun attach(view: View, runtimeSettings: RuntimeGameSettingsData): View {
-        touchPassthrough = try {
+        touchPassthrough = gameSurface.touchPassthrough != null && try {
             withContext(Dispatchers.IO) { instanceSettings.data.first().touchPassthrough }
         } catch (error: IOException) {
             Log.e("GameOverlay", "[overlay] Could not read touch passthrough", error)
             false
         }
-        gameSurface.setTouchPassthrough(touchPassthrough)
+        gameSurface.touchPassthrough?.invoke(touchPassthrough)
         backKeyMode = runtimeSettings.backKeyMode
         applyBackPath(GameBackPolicy.resolvePath(Build.VERSION.SDK_INT, backKeyMode))
         menuOnboardingDone = runtimeSettings.menuOnboardingDone
@@ -111,13 +111,13 @@ internal class GameOverlayBinding(
         } else {
             session.gameSettings.effectiveRenderScale
         }
-        gameSurface.setRenderScale(currentRenderScale)
+        gameSurface.layer.setRenderScale(currentRenderScale)
         val touchSettings = OverlayTouchSettings(
             holdTimeoutMs = runtimeSettings.effectiveTouchHoldMs,
             lookSensitivity = runtimeSettings.effectiveTouchLookSensitivity,
             menuScrollSpeed = runtimeSettings.effectiveTouchMenuScrollSpeed,
         )
-        gameSurface.updateTouchConfig(touchSettings.toTouchMouseConfig())
+        gameSurface.pointer.updateTouchConfig(touchSettings.toTouchMouseConfig())
         val initialInsets = window.decorView.rootWindowInsets
         latestInsets = initialInsets
         val [initialW, initialH] = currentWindowSize()
@@ -128,7 +128,7 @@ internal class GameOverlayBinding(
             windowHeight = initialH,
             isInMultiWindowMode = activity.isInMultiWindowMode,
         )
-        gameSurface.setSurfaceOffset(sidePaddingPx, 0)
+        gameSurface.layer.setSurfaceOffset(sidePaddingPx, 0)
         val viewport = FrameLayout(activity).apply {
             setBackgroundColor(Color.BLACK)
             setPadding(sidePaddingPx, 0, sidePaddingPx, 0)
@@ -136,7 +136,7 @@ internal class GameOverlayBinding(
             setOnApplyWindowInsetsListener { _, insets ->
                 latestInsets = insets
                 val changed = reconcileSidePadding(insets)
-                gameSurface.markInitialInsetsReady(paddingChanged = changed)
+                gameSurface.layer.markInitialInsetsReady(paddingChanged = changed)
                 if (sidePaddingPx > 0) insets.inset(sidePaddingPx, 0, sidePaddingPx, 0) else insets
             }
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
@@ -160,15 +160,15 @@ internal class GameOverlayBinding(
             mouseConnected = initialHardware.mouseConnected,
             gamepadConnected = initialHardware.gamepadConnected,
         )
-        overlayInputBridge = SdlOverlayInputBridge(
+        overlayInputBridge = GameOverlayInputBridge(
             keyCoordinator = KeyInputCoordinator(
                 onKeyDown = { keyCode -> onKeyDown(keyCode) },
                 onKeyUp = { keyCode -> onKeyUp(keyCode) },
             ),
             mouseButtonHandler = { button, pressed ->
-                gameSurface.setOverlayMouseButton(button.toAndroidButtonMask(), pressed)
+                gameSurface.pointer.setOverlayMouseButton(button.toAndroidButtonMask(), pressed)
             },
-            mouseCursorMover = { x, y -> gameSurface.moveOverlayCursor(x, y) },
+            mouseCursorMover = { x, y -> gameSurface.pointer.moveOverlayCursor(x, y) },
             isInGameplay = { overlayState.inGameplay },
             actionKeyBindingsProvider = { actionKeyBindings },
             onKeyboardToggle = { imeCurrentlyVisible ->
@@ -214,10 +214,11 @@ internal class GameOverlayBinding(
             initialDisplayConstraints = buildDisplayConstraints(initialInsets),
             initialSettingsTriggerX = runtimeSettings.settingsTriggerX,
             initialSettingsTriggerY = runtimeSettings.settingsTriggerY,
+            supportsTouchPassthrough = gameSurface.touchPassthrough != null,
             initialTouchPassthrough = touchPassthrough,
             onTouchPassthroughChanged = { enabled ->
                 touchPassthrough = enabled
-                gameSurface.setTouchPassthrough(enabled)
+                gameSurface.touchPassthrough?.invoke(enabled)
                 overlayScope.launch(Dispatchers.IO) {
                     try {
                         instanceSettings.updateData { it.copy(touchPassthrough = enabled) }
@@ -264,11 +265,11 @@ internal class GameOverlayBinding(
                 }
             }
             onTouchSettingsPreview = { touch ->
-                gameSurface.updateTouchConfig(touch.toTouchMouseConfig())
+                gameSurface.pointer.updateTouchConfig(touch.toTouchMouseConfig())
             }
             onTouchSettingsCommit = { touch ->
                 val clamped = touch.clamped()
-                gameSurface.updateTouchConfig(clamped.toTouchMouseConfig())
+                gameSurface.pointer.updateTouchConfig(clamped.toTouchMouseConfig())
                 overlayScope.launch {
                     RuntimeGameSettings.updateData { data ->
                         data.copy(
@@ -285,7 +286,7 @@ internal class GameOverlayBinding(
                 sidePaddingSetting = clamped.sidePaddingPx?.let { SidePadding.Fixed(it) } ?: SidePadding.Auto
                 currentRenderScale = clamped.renderScale
                 reconcileSidePadding(latestInsets ?: window.decorView.rootWindowInsets)
-                gameSurface.setRenderScale(currentRenderScale)
+                gameSurface.layer.setRenderScale(currentRenderScale)
                 syncOverlayDisplayState()
                 overlayScope.launch {
                     RuntimeGameSettings.updateData { data ->
@@ -307,14 +308,14 @@ internal class GameOverlayBinding(
             onExitGameRequested = onExitGame
             onCursorVisibilityChanged = { visible ->
                 if (visible) {
-                    gameSurface.onAbsoluteCursorChanged = { surfaceX, surfaceY ->
+                    gameSurface.pointer.onAbsoluteCursorChanged = { surfaceX, surfaceY ->
                         updateCursorPosition(surfaceX, surfaceY)
                     }
-                    gameSurface.lastAbsoluteCursor()?.let { (x, y) ->
+                    gameSurface.pointer.lastAbsoluteCursor()?.let { (x, y) ->
                         updateCursorPosition(x, y)
                     }
                 } else {
-                    gameSurface.onAbsoluteCursorChanged = null
+                    gameSurface.pointer.onAbsoluteCursorChanged = null
                 }
             }
             setOnApplyWindowInsetsListener { _, insets ->
@@ -326,7 +327,7 @@ internal class GameOverlayBinding(
                 insets
             }
         }
-        gameSurface.onViewportChanged = { vp ->
+        gameSurface.layer.onViewportChanged = { vp ->
             updateOverlayState {
                 it.copy(viewport = vp.toOverlayViewport())
             }
@@ -415,7 +416,7 @@ internal class GameOverlayBinding(
     fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
         reconcileSidePadding(latestInsets ?: window.decorView.rootWindowInsets, isInMultiWindowMode)
         if (isInMultiWindowMode) {
-            gameSurface.markInitialInsetsReady(paddingChanged = false)
+            gameSurface.layer.markInitialInsetsReady(paddingChanged = false)
         }
     }
 
@@ -458,7 +459,7 @@ internal class GameOverlayBinding(
         if (changed) {
             sidePaddingPx = padding
             viewportView?.setPadding(padding, 0, padding, 0)
-            gameSurface.setSurfaceOffset(padding, 0)
+            gameSurface.layer.setSurfaceOffset(padding, 0)
             updateOverlayState { it.copy(sidePaddingPx = padding) }
         }
         syncOverlayDisplayState(insets, isInMultiWindowMode)
@@ -503,7 +504,7 @@ internal class GameOverlayBinding(
     private fun syncMenuScrollStep(state: OverlayUiState) {
         val vp = state.viewport
         if (!vp.isValid) return
-        gameSurface.setMenuGuiScale(
+        gameSurface.pointer.setMenuGuiScale(
             HotbarGeometry.calculateGuiScale(
                 vp.renderWidth, vp.renderHeight, state.guiScale, state.forceUnicodeFont,
             )
@@ -566,5 +567,4 @@ internal class GameOverlayBinding(
         MouseButton.X1 -> MotionEvent.BUTTON_BACK
         MouseButton.X2 -> MotionEvent.BUTTON_FORWARD
     }
-
 }

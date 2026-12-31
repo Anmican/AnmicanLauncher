@@ -9,6 +9,7 @@ package org.libsdl.app.anmican
 import android.graphics.Matrix
 import android.view.MotionEvent
 import android.view.View
+import org.anmican.launcher.game.ViewportTransform
 
 /** Owns the SDL finger stream and maps view coordinates into the rendered viewport. */
 internal class SdlTouchInput(

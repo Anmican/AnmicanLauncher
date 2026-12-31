@@ -71,7 +71,10 @@ data class VersionJson(
                 resolveArguments(arguments?.jvm, profile)
 
     private val gameLibraries by lazy { resolveLibraries(VersionRuleContext.ANDROID_ARM64_GAME) }
-    internal val windowBackend get() = gameLibraries.backend
+    internal val windowBackend: WindowBackend
+        get() = MinecraftVersion.parse(minecraftVersion)?.windowBackend
+            ?: throw InvalidInput(R.string.unrecognized_version)
+
     internal fun checkNativeSupport() {
         val missing = gameLibraries.unsupportedNatives
         if (missing.isNotEmpty()) throw InvalidInput(R.string.unsupported_game_natives,

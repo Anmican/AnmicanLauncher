@@ -50,7 +50,7 @@ data class VersionManifest(
 
 /** Single policy for the catalogue, installation and local launch checks. */
 object SupportedVersions {
-    val minimum = MinecraftVersion(26, 3, stage = MinecraftVersion.Stage.SNAPSHOT, number = 4)
+    val minimum = MinecraftVersion(1, 20)
 
     enum class Rejection { INVALID_TYPE, INVALID_VERSION_ID, BELOW_MINIMUM }
 

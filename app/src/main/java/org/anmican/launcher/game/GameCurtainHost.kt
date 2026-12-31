@@ -52,7 +52,6 @@ import org.anmican.launcher.ui.GameCurtainContent
 import org.anmican.launcher.ui.LAUNCH_TRANSITION_MS
 import org.anmican.launcher.ui.LaunchEasing
 import org.anmican.launcher.ui.theme.AnmicanLauncherTheme
-import org.libsdl.app.AnmicanSurface
 import androidx.core.graphics.createBitmap
 
 internal class GameCurtainHost(
@@ -60,7 +59,7 @@ internal class GameCurtainHost(
     private val sessionId: String,
     private val instanceId: String,
     private val appearance: GameCurtainAppearance,
-    private val renderSurface: () -> AnmicanSurface?,
+    private val renderSurface: () -> GameRenderLayer?,
     private val onExit: () -> Unit,
     private val onHidden: () -> Unit,
 ) : LifecycleOwner, SavedStateRegistryOwner {

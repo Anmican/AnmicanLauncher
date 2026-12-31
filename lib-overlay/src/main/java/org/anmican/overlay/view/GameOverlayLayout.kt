@@ -65,6 +65,7 @@ class GameOverlayLayout(
     private val initialDisplayConstraints: OverlayDisplayConstraints = OverlayDisplayConstraints(),
     private val initialSettingsTriggerX: Float? = null,
     private val initialSettingsTriggerY: Float? = null,
+    private val supportsTouchPassthrough: Boolean = true,
     initialTouchPassthrough: Boolean = false,
     private val onTouchPassthroughChanged: (Boolean) -> Unit = {},
 ) : FrameLayout(context) {
@@ -262,6 +263,7 @@ class GameOverlayLayout(
             initialTouchSettings = initialTouchSettings,
             initialDisplaySettings = initialDisplaySettings,
             initialDisplayConstraints = initialDisplayConstraints,
+            supportsTouchPassthrough = supportsTouchPassthrough,
             initialTouchPassthrough = touchPassthrough,
             onTouchPassthroughChanged = { enabled ->
                 touchPassthrough = enabled

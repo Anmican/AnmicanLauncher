@@ -82,11 +82,15 @@ class LaunchComponentsTest : StringResourceTest() {
         probeState = ProbeState.Ready(compatibleCaps(api13).toPayload()),
     )
 
-    @Test fun jreAutoSelectsHighestCompatibleAndHonorsManualPinWithoutFallback() {
+    @Test fun jreAutoSelectsClosestCompatibleAndHonorsManualPinWithoutFallback() {
         val state = JreState(items = listOf(jre17, jre21, jre25), loaded = true, syncing = false)
         val auto21 = state.resolveForLaunch(minimumJavaMajor = 21) as JreResolution.Matched
         assertTrue(auto21.automatic)
-        assertEquals(jre25, auto21.item)
+        assertEquals(jre21, auto21.item)
+        assertEquals(jre17, state.requireForLaunch(17))
+        assertEquals(jre21, state.requireForLaunch(18))
+        assertEquals(jre25, state.requireForLaunch(21, jre25.id))
+        assertEquals(jre25, state.copy(items = listOf(jre25)).requireForLaunch(17))
 
         // Manual pin keeps Java 21 even when Java 25 is installed.
         val pinned21 = state.resolveForLaunch(minimumJavaMajor = 21, preferredId = jre21.id)

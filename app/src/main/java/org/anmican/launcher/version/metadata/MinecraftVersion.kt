@@ -6,6 +6,8 @@
 
 package org.anmican.launcher.version.metadata
 
+internal enum class WindowBackend { SDL, GLFW }
+
 /** Vanilla Java Edition ID, independent of the instance name and loader. */
 data class MinecraftVersion(
     val major: Int,
@@ -22,6 +24,9 @@ data class MinecraftVersion(
         require(if (stage == Stage.RELEASE) number == 0 else number > 0)
     }
 
+    internal val windowBackend: WindowBackend
+        get() = if (this >= firstSdlVersion) WindowBackend.SDL else WindowBackend.GLFW
+
     val id: String get() = buildString {
         append("$major.$minor")
         if (patch > 0) append(".$patch")
@@ -36,6 +41,7 @@ data class MinecraftVersion(
     )
 
     companion object {
+        private val firstSdlVersion = MinecraftVersion(26, 3, stage = Stage.SNAPSHOT, number = 4)
         private val pattern = Regex(
             """(1|[0-9]{2})\.([1-9][0-9]*)(?:\.([1-9][0-9]*))?(?:-(snapshot|pre|rc)-([1-9][0-9]*))?"""
         )

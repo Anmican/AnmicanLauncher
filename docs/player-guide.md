@@ -14,7 +14,7 @@
 
 ## 2. 首次启动 6 步进游戏
 
-1. **安装游戏**。在首页点「安装游戏」，选择 Minecraft 26.3 Snapshot 4 及以上版本（原版、Fabric 或 NeoForge），或在「整合包」中搜索 Modrinth。已有 `.mrpack` 文件可点「从文件导入」。
+1. **安装游戏**。在首页点「安装游戏」，选择 Minecraft 1.20 及以上版本（原版、Fabric 或 NeoForge），或在「整合包」中搜索 Modrinth。已有 `.mrpack` 文件可点「从文件导入」。
    - 启动器会自动选择官方源或 [BMCLAPI](https://bmclapidoc.bangbang93.com/) 等镜像。点右上角任务按钮查看进度。
 2. **添加账号**。点击首页账号卡片添加离线账号或登录 Microsoft 账号。
 3. **检查运行环境**。内置组件会自动同步，Java 和 Vulkan 会在后台检测。

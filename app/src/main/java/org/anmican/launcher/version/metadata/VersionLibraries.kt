@@ -12,10 +12,7 @@ import org.anmican.launcher.appString
 internal const val JNA_ARTIFACT = "net.java.dev.jna:jna"
 private val linuxNativeClassifier = Regex("linux(?:[-_].*)?", RegexOption.IGNORE_CASE)
 
-internal enum class WindowBackend { SDL, GLFW }
-
 internal data class ResolvedLibraries(
-    val backend: WindowBackend,
     val classpath: List<VersionJson.Library>,
     val unsupportedNatives: List<MavenLibrary>,
     val jnaVersion: String?,
@@ -31,8 +28,6 @@ internal fun VersionJson.resolveLibraries(
     val lwjgl = linkedMapOf<String, MavenLibrary>()
     val apkModules = linkedMapOf<String, String>()
     var jna: MavenLibrary? = null
-    var hasSdl = false
-    var hasGlfw = false
     for (library in libraries.orEmpty()) {
         val name = library.name ?: continue
         val rule = RuleEngine.applicability(library.rules, context) { pattern ->
@@ -53,12 +48,6 @@ internal fun VersionJson.resolveLibraries(
             coordinate.checkVersion(jna)
             jna = coordinate
         }
-        if (coordinate.classifier == null && coordinate.extension == "jar") {
-            when (coordinate.key) {
-                "org.lwjgl:lwjgl-sdl" -> hasSdl = true
-                "org.lwjgl:lwjgl-glfw" -> hasGlfw = true
-            }
-        }
         val resolved = LwjglLibraries.resolve(coordinate)
         classpath += if (resolved == coordinate) library else LwjglLibraries.replacement(library, resolved)
         if (resolved.classifier == null && LwjglLibraries.inApk(resolved)) {
@@ -69,8 +58,7 @@ internal fun VersionJson.resolveLibraries(
             }
         }
     }
-    val backend = if (hasGlfw && !hasSdl) WindowBackend.GLFW else WindowBackend.SDL
-    return ResolvedLibraries(backend, classpath, lwjgl.values.toList(), jna?.version, apkModules)
+    return ResolvedLibraries(classpath, lwjgl.values.toList(), jna?.version, apkModules)
 }
 
 private fun MavenLibrary.isDesktopNative(rule: RuleApplicability): Boolean {

@@ -14,8 +14,10 @@ import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 
 internal object NativeLibraries {
-    private val bootstrapLibraries =
-        setOf("libSDL3.so", "libanmican_sdl.so", "libanmican_game_hooks.so", "libc++_shared.so")
+    private val bootstrapLibraries = setOf(
+        "libglfw.so", "libSDL3.so",
+        "libanmican_sdl.so", "libanmican_game_hooks.so", "libc++_shared.so",
+    )
 
     fun bridgeBytes(context: Context): ByteArray {
         val entryName = "lib/arm64-v8a/libanmican_bridge.so"

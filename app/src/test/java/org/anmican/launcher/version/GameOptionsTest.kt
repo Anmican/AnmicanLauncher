@@ -10,54 +10,50 @@ import org.junit.rules.TemporaryFolder
 class GameOptionsTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
-    @Test fun createsLanguageSettingForNewGameDirectory() {
-        val directory = temporary.newFolder().toPath()
-        assertTrue(GameOptions.ensureDefaults(directory, "zh_cn"))
-        assertEquals("lang:zh_cn\nfullscreen:true\n", Files.readString(directory.resolve("options.txt")))
-    }
-
-    @Test fun installingOrRepairingPreservesExistingOptionsByteForByte() {
-        val directory = temporary.newFolder().toPath()
-        val existing = "lang:en_us\r\nfullscreen:false\r\nfov:0.5\r\n".toByteArray()
-        Files.write(directory.resolve("options.txt"), existing)
-        assertFalse(GameOptions.ensureDefaults(directory, "zh_cn"))
-        assertArrayEquals(existing, Files.readAllBytes(directory.resolve("options.txt")))
-    }
-
-    @Test fun existingEmptyFileGetsDefaultLanguage() {
-        val directory = temporary.newFolder().toPath()
-        Files.createFile(directory.resolve("options.txt"))
-        assertTrue(GameOptions.ensureDefaults(directory, "zh_cn"))
-        assertEquals("lang:zh_cn\nfullscreen:true\n", Files.readString(directory.resolve("options.txt")))
-    }
-
-    @Test fun repairAddsMissingLanguageAndPreservesOtherOptions() {
+    @Test fun initializesMissingAndEmptyOptionsFiles() {
         val directory = temporary.newFolder().toPath()
         val options = directory.resolve("options.txt")
-        for (original in listOf("fov:0.5", "fov:0.5\r\n", "fov:0.5\n")) {
-            Files.writeString(options, original)
+        fun checkDefaults() {
             assertTrue(GameOptions.ensureDefaults(directory, "zh_cn"))
-            val newline = if (original.contains("\r\n")) "\r\n" else "\n"
-            assertEquals(original + (if (original.endsWith('\n')) "" else newline) + "lang:zh_cn" + newline + "fullscreen:true" + newline,
-                Files.readString(options))
-            assertFalse(GameOptions.ensureDefaults(directory, "en_us"))
+            assertEquals("lang:zh_cn\nfullscreen:true\n", Files.readString(options))
         }
+        checkDefaults()
+        Files.writeString(options, "")
+        checkDefaults()
     }
 
-    @Test fun blankLanguageIsPreservedWhenAppendingFullscreen() {
+    @Test fun repairAppendsOnlyMissingOptionsOnceAndPreservesOriginalBytes() {
         val directory = temporary.newFolder().toPath()
         val options = directory.resolve("options.txt")
-        Files.writeString(options, "fov:0.5\r\nlang:  \r\nmusic:0.2")
-        assertTrue(GameOptions.ensureDefaults(directory, "en_us"))
-        assertEquals("fov:0.5\r\nlang:  \r\nmusic:0.2\r\nfullscreen:true\r\n", Files.readString(options))
+        fun checkRepair(original: ByteArray, suffix: String) {
+            Files.write(options, original)
+            assertEquals(suffix.isNotEmpty(), GameOptions.ensureDefaults(directory, "zh_cn", useOpenGl = true))
+            assertFalse(GameOptions.ensureDefaults(directory, "en_us", useOpenGl = true))
+            assertArrayEquals(original + suffix.toByteArray(), Files.readAllBytes(options))
+        }
+
+        checkRepair("lang:en_us\nfullscreen:false\nmipmapLevels:4".toByteArray(), "")
+        checkRepair("lang:\nfullscreen:\nmipmapLevels:".toByteArray(), "")
+        checkRepair("mipmapLevels:4\n".toByteArray(), "lang:zh_cn\nfullscreen:true\n")
+        checkRepair("lang:en_us".toByteArray(), "\nfullscreen:true\nmipmapLevels:0\n")
+        checkRepair("lang:  \r\nmipmapLevels:\r\nfov:0.5".toByteArray(), "\r\nfullscreen:true\r\n")
+        checkRepair("fullscreen:\r\nother:".toByteArray() + byteArrayOf(-1), "\r\nlang:zh_cn\r\nmipmapLevels:0\r\n")
     }
 
-    @Test fun addsFullscreenToExistingLanguageWithoutReplacingIt() {
+    @Test fun appliesLanguageFullscreenAndOpenGlDefaultsIndependently() {
         val directory = temporary.newFolder().toPath()
         val options = directory.resolve("options.txt")
-        Files.writeString(options, "lang:en_us")
-        assertTrue(GameOptions.ensureDefaults(directory, "zh_cn"))
-        assertEquals("lang:en_us\nfullscreen:true\n", Files.readString(options))
+        assertFalse(GameOptions.ensureDefaults(directory, " ", autoFillFullscreen = false))
+        assertFalse(Files.exists(options))
+
+        assertTrue(GameOptions.ensureDefaults(directory, "en_us", autoFillFullscreen = false))
+        assertEquals("lang:en_us\n", Files.readString(options))
+        Files.writeString(options, "")
+        assertTrue(GameOptions.ensureDefaults(directory, ""))
+        assertEquals("fullscreen:true\n", Files.readString(options))
+        Files.writeString(options, "")
+        assertTrue(GameOptions.ensureDefaults(directory, "", autoFillFullscreen = false, useOpenGl = true))
+        assertEquals("mipmapLevels:0\n", Files.readString(options))
     }
 
     @Test fun acceptsCustomCodeAndNormalizesCaseAndWhitespace() {
@@ -73,29 +69,6 @@ class GameOptionsTest : StringResourceTest() {
             GameOptions.ensureDefaults(directory, "zh_cn\nfov:1")
         }
         assertFalse(Files.exists(directory.resolve("options.txt")))
-    }
-
-    @Test fun skipsDisabledOptionsAndDoesNotCreateAnEmptyFile() {
-        val directory = temporary.newFolder().toPath()
-        val options = directory.resolve("options.txt")
-        assertFalse(GameOptions.ensureDefaults(directory, " ", false))
-        assertFalse(Files.exists(options))
-        assertTrue(GameOptions.ensureDefaults(directory, "en_us", false))
-        assertEquals("lang:en_us\n", Files.readString(options))
-        Files.writeString(options, "")
-        assertTrue(GameOptions.ensureDefaults(directory, ""))
-        assertEquals("fullscreen:true\n", Files.readString(options))
-    }
-
-    @Test fun preservesEmptyKeysAndOriginalBytes() {
-        val directory = temporary.newFolder().toPath()
-        val options = directory.resolve("options.txt")
-        val original = "fullscreen:\r\nother:".toByteArray() + byteArrayOf(-1)
-        Files.write(options, original)
-        assertTrue(GameOptions.ensureDefaults(directory, "zh_cn"))
-        assertArrayEquals(original + "\r\nlang:zh_cn\r\n".toByteArray(), Files.readAllBytes(options))
-        Files.writeString(options, "lang:\nfullscreen:")
-        assertFalse(GameOptions.ensureDefaults(directory, "zh_cn"))
     }
 
     @Test fun readsHudOptionsWithDefaultsWhenMissingOrMalformed() {

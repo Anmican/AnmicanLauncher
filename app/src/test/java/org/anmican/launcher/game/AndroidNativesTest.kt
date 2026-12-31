@@ -20,12 +20,12 @@ import org.junit.rules.TemporaryFolder
 class AndroidNativesTest : StringResourceTest() {
     @get:Rule val temporary = TemporaryFolder()
 
-    private fun apk(name: String, compressed: Boolean, library: Boolean = true): String =
+    private fun apk(name: String, compressed: Boolean, library: Boolean = true, soname: String = "libSDL3.so"): String =
         temporary.newFile(name).apply {
             ZipOutputStream(outputStream()).use { zip ->
                 if (library) {
                     val bytes = byteArrayOf(1, 2, 3)
-                    val entry = ZipEntry("lib/arm64-v8a/libSDL3.so")
+                    val entry = ZipEntry("lib/arm64-v8a/$soname")
                     if (!compressed) {
                         entry.method = ZipEntry.STORED
                         entry.size = bytes.size.toLong()
@@ -43,6 +43,8 @@ class AndroidNativesTest : StringResourceTest() {
         val split = apk("split.apk", false)
         assertEquals("$split!/lib/arm64-v8a/libSDL3.so", NativeLibraries.directPath(listOf(base, split), "libSDL3.so"))
         assertFailsWith<IllegalStateException> { NativeLibraries.directPath(listOf(base), "libSDL3.so") }
+        val glfw = apk("legacy.apk", false, soname = "libglfw.so")
+        assertEquals("$glfw!/lib/arm64-v8a/libglfw.so", NativeLibraries.directPath(listOf(base, split, glfw), "libglfw.so"))
         val compressed = apk("compressed.apk", true)
         assertFailsWith<IllegalStateException> { NativeLibraries.directPath(listOf(compressed), "libSDL3.so") }
     }

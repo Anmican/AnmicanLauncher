@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <queries>
+        <package android:name="com.fcl.plugin.mobileglues" />
+    </queries>
+
     <application
         android:localeConfig="@xml/locales_config"
         android:name=".AnmicanApplication"
@@ -54,10 +58,19 @@
           游戏跑在独立进程里，避免崩溃连锁反应
 
           `configChanges` 全给：游戏跑着的时候转屏不该让 Activity 重建
-          SDLActivity 管理 Surface 和输入，避免配置变化重建正在使用的窗口。
+          游戏 Activity 管理 Surface 和输入，避免配置变化重建正在使用的窗口。
         -->
         <activity
-            android:name=".game.GameActivity"
+            android:name=".game.SdlGameActivity"
+            android:exported="false"
+            android:process=":game"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode|locale|layoutDirection|fontScale"
+            android:screenOrientation="userLandscape"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.AnmicanLauncher.Game" />
+
+        <activity
+            android:name=".game.GlfwGameActivity"
             android:exported="false"
             android:process=":game"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode|locale|layoutDirection|fontScale"

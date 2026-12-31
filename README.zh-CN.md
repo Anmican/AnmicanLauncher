@@ -13,7 +13,7 @@
 [玩家上手指南](docs/player-guide.md) 介绍了首次启动、触摸手势、控制布局和常见问题排查。
 
 1. **选包安装**：普通玩家直接下载 `Anmican.apk`（已内置 OpenJDK 25 与 LWJGL）；骁龙设备若系统驱动异常，换用 `Anmican-withTurnip.apk`。
-2. 在首页点「安装游戏」，选择 **Minecraft 26.3 Snapshot 4 及以上版本**（原版、Fabric 或 NeoForge）或 Modrinth 整合包。已有 `.mrpack` 文件可点「从文件导入」。
+2. 在首页点「安装游戏」，选择 **Minecraft 1.20 及以上版本**（原版、Fabric 或 NeoForge）或 Modrinth 整合包。已有 `.mrpack` 文件可点「从文件导入」。
 3. 点击首页账号卡片添加离线账号或登录 Microsoft 账号。
 4. 启动器自动选择下载源，在后台同步内置组件并检测 Java 和 Vulkan。
 5. 在首页点击「启动游戏」。有多个版本时，可左右滑动封面切换，或点击封面进入版本库，点一次卡片查看详情，再点一次切换。
@@ -26,11 +26,12 @@
 
 | 项         | 要求          | 为什么                                                                         |
 | ---------- | ------------- | ------------------------------------------------------------------------------ |
-| 游戏版本   | **≥ 26.3 Snapshot 4**    | 26.2 起 MC 才有 Vulkan 后端，26.3 Snapshot 4 抛弃 GLFW 转向使用对 Android 更友好的 SDL3。 |
+| 游戏版本   | 1.20 及以上版本 | 从 26.3 Snapshot 4 起使用 SDL3 与 Vulkan，此前的版本使用 GLFW 与 MobileGlues。 |
 | Java       | **25**        | 26.1 起官方要求 Java 25。                                                      |
 | ABI        | **arm64-v8a** | 项目目前目标                                                                   |
 
 - 启动器目前最低支持 Android 11
+- 使用 GLFW 的版本需要单独安装官方 [MobileGlues 插件 APK](https://github.com/MobileGL-Dev/MobileGlues-release/releases)，安装后返回启动器即可。Vulkan 版本无需安装此插件。
 - 启动器暂不支持测试版
 - Vulkan 兼容性取决于设备与驱动，可在启动器「设置 → Vulkan 驱动」中检测系统或自定义驱动
 
@@ -44,7 +45,7 @@ Turnip 默认单独分发。
 | 分类         | 包含内容                    | 用途                                   |
 |--------------|-----------------------------|----------------------------------------|
 | Java 运行时  | OpenJDK 25（arm64）         | 运行 Minecraft Java                    |
-| 游戏原生组件 | LWJGL、JNA、SDL3            | 提供图形、窗口、输入和音频等支持       |
+| 游戏原生组件 | LWJGL、JNA、SDL3、GLFW            | 提供图形、窗口、输入和音频等支持       |
 | 候选图形驱动 | 驱动加载组件、可选的 Turnip | 为兼容设备提供系统驱动之外的选择       |
 
 ### 安装包命名方式
@@ -73,12 +74,19 @@ Turnip 默认单独分发。
 
 ## 使用的项目
 
-- [SDL3](https://github.com/libsdl-org/SDL) 提供窗口、输入和音频支持。
-- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7)：为兼容的 Adreno 设备提供候选开源 Vulkan 驱动。
-- [Material Symbols](https://github.com/google/material-design-icons) 提供启动器界面图标。
+### Anmican 项目
+
 - [AndroidJre-build](https://github.com/Anmican/AndroidJre-build) 提供 Android 版 Java 运行时。
 - [AndroidLWJGL-build](https://github.com/Anmican/AndroidLWJGL-build) 提供 LWJGL 所需的原生库。
+- [AndroidGLFW-build](https://github.com/Anmican/AndroidGLFW-build) 为使用 GLFW 的游戏版本提供 Android 窗口与输入支持。
 - [libadrenotools](https://github.com/Anmican/libadrenotools) 用于在无需 root 的情况下加载自定义 Vulkan 驱动。
+
+### 第三方组件
+
+- [SDL3](https://github.com/libsdl-org/SDL) 提供窗口、输入和音频支持。
+- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7)：为兼容的 Adreno 设备提供候选开源 Vulkan 驱动。
+- [MobileGlues](https://github.com/MobileGL-Dev/MobileGlues-release) 是单独安装的 OpenGL 兼容插件。
+- [Material Symbols](https://github.com/google/material-design-icons) 提供启动器界面图标。
 
 Gradle 依赖与具体版本配置见 [版本目录](gradle/libs.versions.toml) 及各模块的 `build.gradle.kts`。
 

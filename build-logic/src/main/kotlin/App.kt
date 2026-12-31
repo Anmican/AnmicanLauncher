@@ -24,6 +24,7 @@ class AppPlugin : Plugin<Project> {
             country.orNull?.let { systemProperty("user.country", it) }
         }
         registerSdl()
+        registerGlfw()
         registerBundledNatives()
         pluginManager.withPlugin("com.android.application") {
             configureAppNatives()
@@ -36,12 +37,14 @@ private fun Project.configureAppNatives() {
     // SDL 的 AAR 和 libSDL3.so 来自同一份上游制品。
     dependencies.add("implementation", files(stageSdl.flatMap { it.aarFile }))
 
+    val stageGlfw = tasks.named<StageGlfwTask>("stageGlfwNatives")
     val jna = stageJnaDispatch()
     val bundleJre = bundleJreEnabled()
     val bundleVulkan = bundleVulkanEnabled()
     val stageLwjgl = tasks.named<StageLwjglTask>("stageLwjglNatives")
 
     val sdlDirectory = stageSdl.flatMap { it.outputDir }
+    val glfwDirectory = stageGlfw.flatMap { it.outputDir }
 
     extensions.configure<ApplicationAndroidComponentsExtension> {
         onVariants { variant ->
@@ -61,8 +64,8 @@ private fun Project.configureAppNatives() {
                 StageBundledManifestTask::outputDir,
             )
             variant.sources.assets?.addStaticSourceDirectory(stageLwjgl.get().outputDir.dir("assets").get().asFile.absolutePath)
-            run {
-                val root = sdlDirectory.get().asFile
+            for (directory in listOf(sdlDirectory, glfwDirectory)) {
+                val root = directory.get().asFile
                 variant.sources.assets?.addStaticSourceDirectory(root.resolve("assets").absolutePath)
                 variant.sources.jniLibs?.addStaticSourceDirectory(root.resolve("jniLibs").absolutePath)
             }
@@ -78,7 +81,7 @@ private fun Project.configureAppNatives() {
     }
 
     tasks.matching { it.name == "preBuild" }.configureEach {
-        dependsOn(stageSdl, stageLwjgl)
+        dependsOn(stageSdl, stageGlfw, stageLwjgl)
     }
 
     tasks.withType<Test>().configureEach {

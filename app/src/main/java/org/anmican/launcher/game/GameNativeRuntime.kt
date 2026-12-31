@@ -17,6 +17,12 @@ internal class GameNativeRuntime private constructor(
     val linkerNamespace: LinkerNamespace,
     private val hooksHandle: Long,
 ) {
+    fun setAudioPaused(paused: Boolean) = nativeSetAudioPaused(linkerNamespace.handle, paused)
+
+    fun initializeSdl(context: Context) {
+        nativeInitializeSdl(linkerNamespace.handle, NativeLibraries.directPath(context, "libSDL3.so"))
+    }
+
     fun installVulkanDriver(context: Context, driver: VulkanDriver) {
         val loaderHandle = VulkanRuntime.openDriver(context, driver, linkerNamespace)
         nativeEnableVulkanRedirect(hooksHandle, loaderHandle)
@@ -46,10 +52,6 @@ internal class GameNativeRuntime private constructor(
                 NativeLibraries.directPath(context, "libanmican_game_hooks.so")
             )
             nativeSetBridge(hooksHandle, NativeBridge.root(context).toString() + "/", NativeBridge.apkRoot(context))
-            nativeInitializeSdl(
-                namespace.handle,
-                NativeLibraries.directPath(context, "libSDL3.so")
-            )
             return GameNativeRuntime(namespace, hooksHandle)
         }
 
@@ -62,6 +64,9 @@ internal class GameNativeRuntime private constructor(
 
         @JvmStatic
         private external fun nativeSetBridge(hooks: Long, directory: String, apkDirectory: String)
+
+        @JvmStatic
+        private external fun nativeSetAudioPaused(namespace: Long, paused: Boolean): Boolean
 
         @JvmStatic
         private external fun nativeInitializeSdl(namespace: Long, path: String)

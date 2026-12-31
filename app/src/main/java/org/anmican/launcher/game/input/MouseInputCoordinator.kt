@@ -4,10 +4,10 @@
  * This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-package org.libsdl.app.anmican
+package org.anmican.launcher.game.input
 
 /**
- * Coordinates SDL mouse state across three independent sources (hardware mouse, touch gestures,
+ * Coordinates mouse state across three independent sources (hardware mouse, touch gestures,
  * and overlay virtual buttons) by merging per-source button bitmasks rather than mutating a single
  * shared mask or refcount.
  */

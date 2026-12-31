@@ -31,7 +31,7 @@ class VersionManifestStoreTest : StringResourceTest() {
     private fun bytes(release: String) = """
         {"latest":{"release":"$release"}, "versions":[
             {"id":"$release", "type":"release", "url":"https://test.invalid/version.json", "sha1":"${"a".repeat(40)}"},
-            {"id":"26.2", "type":"release"},
+            {"id":"1.19.4", "type":"release"},
             {"id":"27.1", "type":"snapshot"}
         ]}
     """.trimIndent().replace("\n", "\r\n").encodeToByteArray()

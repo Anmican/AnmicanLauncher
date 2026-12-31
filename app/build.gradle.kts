@@ -1,3 +1,4 @@
+import org.anmican.launcher.build.glfw
 import org.anmican.launcher.build.lwjglNatives
 import org.anmican.launcher.build.sdl
 
@@ -86,6 +87,11 @@ sdl(
     tag = "release-$sdlVersion",
     assetName = "SDL3-devel-$sdlVersion-android.zip",
     sha256 = "803fe14168ce74c638b16a1188d845e893cc52f934795af4cd934861907c3907",
+)
+glfw(
+    tag = "3.5.1-android.1",
+    assetName = "glfw-3.5.1-android-arm64.zip",
+    sha256 = "52153df133de2d88715359706334c686cfaaa2ffee25f4878a11a1bee2e25450",
 )
 lwjglNatives(
     tag = "2026.12.30",

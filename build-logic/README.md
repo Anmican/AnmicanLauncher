@@ -101,6 +101,7 @@ APK 位于对应模块的 `build/outputs/apk/debug/`，同一构建类型的不�
 | LWJGL | `downloadLwjglNatives` → `stageLwjglNatives` | 游戏原生库打入 `assets/natives/` |
 | JNA Dispatch | `stageJnaDispatch` | Gradle 从 Maven Central 解析 JNA 5.13.0 和 5.19.1 的 AAR，校验 SHA-256 后提取 arm64 库。首次解析后可离线构建。 |
 | SDL            | `downloadSdlNatives` → `stageSdlNatives`                                          | `:app` 的 SDL AAR、jniLibs 与许可 assets                                                             |
+| GLFW | `downloadGlfwNatives` → `stageGlfwNatives` | `:app` 的 libglfw.so 与许可 assets |
 | Turnip         | `downloadTurnip` → `stageTurnip`                                                  | `:lib-vulkan` 提供独立 `.so`，启动器按 `bundleVulkan` 内置或分发到 `dist/common/`                     |
 | adrenotools    | `downloadAdrenotoolsArchive` → `stageAdrenotools` → AGP externalNativeBuild       | `:lib-vulkan` 打包 hook SO                                                                           |
 | linkernsbypass | `downloadLinkernsbypassArchive` → `stageLinkernsbypass` → AGP externalNativeBuild | `:lib-linkernsbypass` 通过 Prefab 向 `:lib-vulkan` 提供共享库和头文件                                |
@@ -111,7 +112,7 @@ APK 位于对应模块的 `build/outputs/apk/debug/`，同一构建类型的不�
 随启动器打包。升级组件时，如果包内路径有变化，在相应组件的处理逻辑中更新提取路径。
 
 Android Studio 的 Android 视图中，可以从 Gradle Scripts 打开各模块的构建脚本查看下载配置。
-[:app](../app/build.gradle.kts) 声明 SDL 和 LWJGL，[:lib-jre](../lib-jre/build.gradle.kts)
+[:app](../app/build.gradle.kts) 声明 SDL、GLFW 和 LWJGL，[:lib-jre](../lib-jre/build.gradle.kts)
 声明运行时，
 [:lib-vulkan](../lib-vulkan/build.gradle.kts) 声明 Turnip 和 adrenotools，
 [:lib-linkernsbypass](../lib-linkernsbypass/build.gradle.kts) 声明 linkernsbypass。
@@ -166,7 +167,7 @@ CMake 版本统一配置在 `gradle/libs.versions.toml`，安装与调用交给 
 
 | 位置 | 来源和用途 |
 |---|---|
-| `lib/arm64-v8a/` | 启动器 JNI 库、链接器转接库、SDL3 |
+| `lib/arm64-v8a/` | 启动器 JNI 库、链接器转接库、SDL3 和 GLFW |
 | `assets/bridge/game-bridge.jar` | 游戏 JVM 使用的 Game Bridge |
 | `assets/default_control_layout/` | 默认触控布局与图标 |
 | `assets/jre/` | 默认内置 JRE 25 归档，可关闭 |

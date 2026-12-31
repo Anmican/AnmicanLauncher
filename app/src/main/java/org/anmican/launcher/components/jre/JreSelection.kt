@@ -66,7 +66,10 @@ internal fun List<JreItem>.resolveForLaunch(
             }
         }
     } else usable
-    val best = candidates.maxWith(jrePriority)
+    val best = candidates.maxWith(compareBy<JreItem> {
+        val major = it.effectiveMajorVersion ?: -1
+        if (minimumJavaMajor == null) major else -major
+    }.thenBy { it.source == JreSource.IMPORTED }.thenBy { it.version.orEmpty() }.thenBy { it.name })
     return JreResolution.Matched(best, automatic = true)
 }
 
@@ -95,10 +98,3 @@ internal fun JreState.launchReadiness(
         is JreResolution.Failed -> ComponentReadiness.Unavailable(resolved.summary, resolved.detail)
     }
 }
-
-private val jrePriority = compareBy<JreItem>(
-    { it.effectiveMajorVersion ?: -1 },
-    { it.source == JreSource.IMPORTED },
-    { it.version.orEmpty() },
-    { it.name },
-)

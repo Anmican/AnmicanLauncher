@@ -12,7 +12,7 @@ import org.anmican.overlay.input.MouseButton
 import org.anmican.overlay.input.OverlayInputKey
 import org.anmican.overlay.input.OverlayInputSink
 
-internal class SdlOverlayInputBridge(
+internal class GameOverlayInputBridge(
     private val keyCoordinator: KeyInputCoordinator,
     private val mouseButtonHandler: (MouseButton, Boolean) -> Unit,
     private val mouseCursorMover: (Float, Float) -> Unit = { _, _ -> },

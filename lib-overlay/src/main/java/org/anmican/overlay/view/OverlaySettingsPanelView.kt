@@ -45,6 +45,7 @@ internal class OverlaySettingsPanelView(
     initialTouchSettings: OverlayTouchSettings,
     initialDisplaySettings: OverlayDisplaySettings = OverlayDisplaySettings(),
     initialDisplayConstraints: OverlayDisplayConstraints = OverlayDisplayConstraints(),
+    supportsTouchPassthrough: Boolean = true,
     initialTouchPassthrough: Boolean = false,
     private val onTouchPassthroughChanged: (Boolean) -> Unit = {},
     private val onControlPreview: (OverlayControlSettings) -> Unit = {},
@@ -397,13 +398,15 @@ internal class OverlaySettingsPanelView(
         mouseControls.visibility = if (initialTouchPassthrough) GONE else VISIBLE
         touchContent = LinearLayout(context).apply {
             orientation = VERTICAL
-            addView(passthrough)
-            addView(TextView(context).apply {
-                setText(R.string.overlay_touch_passthrough_hint)
-                setTextColor(OverlayStyle.TEXT_MUTED_COLOR)
-                textSize = 12f
-                setPadding(0, 0, 0, dp(10f))
-            })
+            if (supportsTouchPassthrough) {
+                addView(passthrough)
+                addView(TextView(context).apply {
+                    setText(R.string.overlay_touch_passthrough_hint)
+                    setTextColor(OverlayStyle.TEXT_MUTED_COLOR)
+                    textSize = 12f
+                    setPadding(0, 0, 0, dp(10f))
+                })
+            }
             addView(mouseControls)
         }
 

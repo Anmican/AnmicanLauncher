@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.anmican.launcher.AnmicanApplication
+import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.account.AccountCatalog
 import org.anmican.launcher.account.AccountManager
@@ -46,8 +47,9 @@ import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.components.vulkan.launchReadiness
 import org.anmican.launcher.game.GameActivity
 import org.anmican.launcher.game.LauncherRunState
-import org.anmican.launcher.game.launch.GameLaunchPreparation
 import org.anmican.launcher.game.launch.GameCurtainAppearance
+import org.anmican.launcher.game.launch.GameLaunchPreparation
+import org.anmican.launcher.game.launch.MobileGlues
 import org.anmican.launcher.game.sidePadding
 import org.anmican.launcher.settings.InstanceSettings
 import org.anmican.launcher.settings.RuntimeGameSettings
@@ -61,6 +63,7 @@ import org.anmican.launcher.ui.versions.VersionRoute
 import org.anmican.launcher.utils.SidePadding
 import org.anmican.launcher.version.GameInstance
 import org.anmican.launcher.version.metadata.MinecraftVersion
+import org.anmican.launcher.version.metadata.WindowBackend
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val mutableState = MutableStateFlow(LauncherUiState())
@@ -109,6 +112,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             instanceId = req?.instanceId ?: (requirements as? InstanceRequirementsState.Failed)?.instanceId,
             java = jreState.launchReadiness(req?.minJavaMajor, req?.preferredJreId),
             vulkan = vulkanState.launchReadiness(req?.minecraftVersion, req?.preferredVulkanId),
+            mobileGlues = req?.mobileGlues,
             requirementsError = (requirements as? InstanceRequirementsState.Failed)?.message,
             javaDestination = if (jrePinnedMissing) VersionRoute.LaunchSettings(req.instanceId) else SettingsRoute.Java,
             javaFixLabel = app.getString(
@@ -139,6 +143,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             accountOperation = accountOp,
             java = readiness.java,
             vulkan = readiness.vulkan,
+            mobileGlues = readiness.mobileGlues,
             requirementsError = readiness.requirementsError,
             javaDestination = readiness.javaDestination,
             vulkanDestination = readiness.vulkanDestination,
@@ -222,9 +227,18 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         installer.requestUpdateScan()
     }
 
+    private fun checkMobileGlues(): LaunchCheckStatus = try {
+        MobileGlues.resolve(anmican.packageManager)
+        LaunchCheckStatus.Ready(anmican.getString(R.string.ready))
+    } catch (error: InvalidState) {
+        LaunchCheckStatus.Blocked(error.message)
+    }
+
     private suspend fun observeInstanceRequirements() {
-        state.map { ui -> ui.installedVersions.firstOrNull { it.id == ui.launchVersionId } }
-            .distinctUntilChanged().collectLatest { instance ->
+        val selected = state.map { ui -> ui.installedVersions.firstOrNull { it.id == ui.launchVersionId } }
+            .distinctUntilChanged()
+        // Returning from the plugin installer can change readiness without changing the instance.
+        combine(selected, scanRequests) { instance, _ -> instance }.collectLatest { instance ->
             if (instance == null) {
                 instanceRequirements.value = InstanceRequirementsState.None
                 return@collectLatest
@@ -239,6 +253,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         instanceId = instanceId,
                         minJavaMajor = version.javaVersion?.majorVersion ?: 25,
                         minecraftVersion = MinecraftVersion.parse(version.minecraftVersion),
+                        mobileGlues = if (version.windowBackend == WindowBackend.GLFW) checkMobileGlues() else null,
                     ) to instance.settings
                 }
                 localSettings.data.map { it.jreId to it.vulkanId }.distinctUntilChanged().collect { (jreId, vulkanId) ->
@@ -502,6 +517,7 @@ private data class ReadinessInputs(
     val instanceId: String?,
     val java: ComponentReadiness,
     val vulkan: ComponentReadiness,
+    val mobileGlues: LaunchCheckStatus?,
     val requirementsError: String?,
     val javaDestination: Destination,
     val javaFixLabel: String,
