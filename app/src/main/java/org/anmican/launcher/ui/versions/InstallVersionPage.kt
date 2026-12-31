@@ -253,7 +253,7 @@ private fun InstallHeading(step: Int, title: String, modifier: Modifier = Modifi
 @Composable
 private fun GameVersionPicker(state: VersionInstallUiState, vm: VersionInstallViewModel) {
     val channels = remember(state.versions) {
-        VersionChannel.entries.associateWith { it.versionsIn(state.versions) }
+        VersionChannel.entries.associateWith { it.versionsIn(state.versions) }.filterValues { it.isNotEmpty() }
     }
     val target = state.installTarget ?: return
     val channel = VersionChannel.entries.firstOrNull { it.type == target.type } ?: return
@@ -268,7 +268,7 @@ private fun GameVersionPicker(state: VersionInstallUiState, vm: VersionInstallVi
             Surface(
                 modifier = Modifier.weight(1f),
                 selected = active,
-                enabled = entries.isNotEmpty() && !state.versionBusy,
+                enabled = !state.versionBusy,
                 onClick = { if (!active) vm.selectInstallTarget(entries.first()) },
                 shape = RoundedCornerShape(10.dp),
                 color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,

@@ -44,6 +44,9 @@ internal class GameLaunchPreparation(
         if (settings.account.entries.none { it.id == account.id }) throw InvalidState(R.string.account_removed)
         val instance = app.instanceManager.requireCurrent(selected)
         val version = instance.requireVersion()
+        if (!settings.version.allowsVersionType(version.type)) {
+            throw InvalidState(R.string.snapshots_disabled)
+        }
         val instanceSettings = instance.settings.data.first()
         val overrides = instanceSettings.game
         val customJvmArgs = JvmArguments.parseCustomArgs(overrides.customJvmArgs)

@@ -626,10 +626,13 @@
     <string name="missing_loader_prefix">"\nMissing from loader: "</string>
     <string name="jre" translatable="false">JRE</string>
     <string name="download_network">Download network</string>
+    <string name="enable_snapshots">Enable development versions</string>
+    <string name="enable_snapshots_hint">Allow installation and launch of snapshots, pre-releases and release candidates. Compatibility is not guaranteed.</string>
     <string name="mobileglues_missing">Install MobileGlues to run this OpenGL version.</string>
     <string name="mobileglues_untrusted">The installed MobileGlues signature does not match the official release.</string>
     <string name="mobileglues_incompatible">Enable MobileGlues or install a compatible ARM64 release.</string>
     <string name="mobileglues_download">Download MobileGlues</string>
+    <string name="snapshots_disabled">Turn on “Enable development versions” in Launcher settings to play this version.</string>
     <string name="warn_on_metered_network">Warn before downloading on metered networks</string>
     <string name="warn_on_metered_network_hint">Pause and confirm before installing or repairing games on cellular data or metered hotspots, and resume automatically when Wi-Fi returns.</string>
     <string name="paused">Paused</string>

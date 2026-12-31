@@ -622,10 +622,13 @@
     <string name="unsupported_driver">所选驱动不满足 Minecraft %1$s 的 Vulkan 要求</string>
     <string name="missing_loader_prefix">\nLoader 缺少：</string>
     <string name="download_network">下载网络</string>
+    <string name="enable_snapshots">启用非正式版</string>
+    <string name="enable_snapshots_hint">允许安装和启动快照版、预发布版和候选发布版。这些版本可能存在兼容性问题，启动器不保证支持。</string>
     <string name="mobileglues_missing">请安装 MobileGlues 插件以启动此 OpenGL 版本。</string>
     <string name="mobileglues_untrusted">已安装的 MobileGlues 签名与官方版本不符。</string>
     <string name="mobileglues_incompatible">请启用 MobileGlues，或安装兼容的 ARM64 版本。</string>
     <string name="mobileglues_download">下载 MobileGlues</string>
+    <string name="snapshots_disabled">请在「启动器设置」中打开「启用非正式版」后再启动游戏。</string>
     <string name="warn_on_metered_network">使用计费网络下载前提醒</string>
     <string name="warn_on_metered_network_hint">在移动数据或热点等按流量计费网络下安装或修复游戏时暂停并提醒，恢复 Wi-Fi 后自动继续。</string>
     <string name="paused">已暂停</string>

@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,11 +67,12 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            Settings.data.first()
-            formState.update { it.copy(settingsReady = true) }
-        }
-        viewModelScope.launch {
-            anmican.manifestStore.manifest.filterNotNull().collect(::applyManifest)
+            combine(
+                anmican.manifestStore.manifest,
+                Settings.data.map { it.version }.distinctUntilChangedBy { it.enableSnapshots },
+            ) { manifest, settings ->
+                manifest?.versions.orEmpty().filter { settings.allowsVersionType(it.type) }
+            }.collect(::applyVersions)
         }
     }
 
@@ -92,7 +93,7 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectInstallTarget(version: VersionManifest.VersionSummary) {
         if (state.value.versionBusy) return
-        if (formState.value.installTarget?.id == version.id) return
+        if (version !in formState.value.versions || formState.value.installTarget?.id == version.id) return
         updateLoaderForm {
             it.copy(
                 installTarget = version,
@@ -156,6 +157,7 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         val snapshot = state.value
         if (!snapshot.canInstall) return false
         val target = snapshot.installTarget ?: return false
+        if (target != formState.value.installTarget) return false
         formState.update { it.copy(formError = null) }
         return installer.install(target, snapshot.instanceName, snapshot.loader, snapshot.loaderBuild?.version)
     }
@@ -173,12 +175,12 @@ class VersionInstallViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun applyManifest(manifest: VersionManifest) {
-        val versions = manifest.versions.orEmpty()
+    private fun applyVersions(versions: List<VersionManifest.VersionSummary>) {
         val previousGame = formState.value.installTarget?.id
         formState.update { current ->
             val target = VersionChannel.preferred(versions, previousGame)
             current.copy(
+                settingsReady = true,
                 versions = versions,
                 installTarget = target,
                 loaderBuild = current.loaderBuild.takeIf { target?.id == previousGame },

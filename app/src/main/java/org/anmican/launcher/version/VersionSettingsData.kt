@@ -18,4 +18,9 @@ data class VersionSettingsData(
     val defaultGameLanguage: String = initialGameLanguage(Locale.getDefault()),
     val autoFillLanguage: Boolean = true,
     val autoFillFullscreen: Boolean = true,
-)
+    val enableSnapshots: Boolean = false,
+) {
+    // Mojang classifies snapshots, pre-releases and release candidates as "snapshot".
+    internal fun allowsVersionType(type: String?): Boolean =
+        type == "release" || (enableSnapshots && type == "snapshot")
+}

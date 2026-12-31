@@ -26,6 +26,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsSerializerTest : StringResourceTest() {
+    @Test fun snapshotsDefaultToOffAndPersistWhenEnabled() = runBlocking {
+        val old = read("""{"version":{"selectedInstanceId":"existing"}}""")
+        assertFalse(SettingsData().version.enableSnapshots)
+        assertFalse(old.version.enableSnapshots)
+        val enabled = old.copy(version = old.version.copy(enableSnapshots = true))
+        val output = ByteArrayOutputStream()
+        SettingsSerializer.writeTo(enabled, output)
+        assertEquals(enabled, read(output.toString("UTF-8")))
+    }
+
     @Test fun preservesPreferencesAndIgnoresOldComponentCatalogs() = runBlocking {
         val settings = SettingsData(
             account = AccountCatalog().saveOffline(null, "Player"),

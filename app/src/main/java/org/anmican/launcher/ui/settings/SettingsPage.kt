@@ -493,7 +493,6 @@ private fun loadedSettings(): SettingsData? {
 internal fun LauncherSettingsSection() {
     val scope = LocalLifecycleOwner.current.lifecycleScope
     val state = loadedSettings() ?: return
-    val colors = MaterialTheme.colorScheme
     val download = state.download
 
     Column(
@@ -507,42 +506,48 @@ internal fun LauncherSettingsSection() {
         }
         Panel {
             Text(stringResource(R.string.download_network), style = MaterialTheme.typography.titleMedium)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.warn_on_metered_network),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        stringResource(R.string.warn_on_metered_network_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
+            LauncherSettingSwitch(
+                title = stringResource(R.string.warn_on_metered_network),
+                hint = stringResource(R.string.warn_on_metered_network_hint),
+                checked = download.warnOnMeteredNetwork,
+            ) { enabled ->
+                scope.launch {
+                    Settings.updateData { it.copy(download = it.download.copy(warnOnMeteredNetwork = enabled)) }
                 }
-                Switch(
-                    checked = download.warnOnMeteredNetwork,
-                    onCheckedChange = { enabled ->
-                        scope.launch {
-                            Settings.updateData {
-                                it.copy(
-                                    download = it.download.copy(
-                                        warnOnMeteredNetwork = enabled
-                                    )
-                                )
-                            }
-                        }
-                    },
-                )
             }
         }
         LanguageSettings()
+        Panel {
+            LauncherSettingSwitch(
+                title = stringResource(R.string.enable_snapshots),
+                hint = stringResource(R.string.enable_snapshots_hint),
+                checked = state.version.enableSnapshots,
+            ) { enabled ->
+                scope.launch {
+                    Settings.updateData { it.copy(version = it.version.copy(enableSnapshots = enabled)) }
+                }
+            }
+        }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun LauncherSettingSwitch(
+    title: String,
+    hint: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

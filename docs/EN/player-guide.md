@@ -14,6 +14,8 @@ This guide walks you through installing the APK and playing Minecraft. To build 
 
 ## 2. Launch your first game
 
+Snapshots, pre-releases and release candidates are disabled by default. To use them, turn on **Enable development versions** in **Launcher settings**.
+
 1. **Install a game.** On Home, tap **Install game** and choose Minecraft 1.20 or later (vanilla, Fabric or NeoForge). Open **Modpacks** to search Modrinth or tap **Import file** for a local `.mrpack`.
    - The launcher automatically selects official sources or mirrors such as [BMCLAPI](https://bmclapidoc.bangbang93.com/). Tap the task button at the top right to view progress.
 2. **Add an account.** Tap the account card on Home to add an offline account or sign in with Microsoft.
