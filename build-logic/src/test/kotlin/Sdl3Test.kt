@@ -57,7 +57,7 @@ class Sdl3Test {
         val sdlOutput = temporary.newFolder("sdl")
         Sdl3Archive.stage(sdl, sdlOutput, "release-3.4.18")
         assertEquals(listOf("libSDL3.so"), File(sdlOutput, "jniLibs/arm64-v8a").list()!!.toList())
-        assertTrue(File(sdlOutput, "assets/native-licenses/sdl/LICENSE.txt").isFile)
+        assertTrue(File(sdlOutput, "assets/licenses/sdl/LICENSE.txt").isFile)
         // Java glue 与 SO 必须来自同一个已校验发布包，保留 AAR 自带的 JNI keep 规则。
         ZipFile(sdl).use { release ->
             val expected =

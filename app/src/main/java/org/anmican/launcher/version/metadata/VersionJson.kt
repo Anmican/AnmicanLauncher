@@ -71,7 +71,13 @@ data class VersionJson(
                 resolveArguments(arguments?.jvm, profile)
 
     private val gameLibraries by lazy { resolveLibraries(VersionRuleContext.ANDROID_ARM64_GAME) }
-    internal val nativeRequirements get() = gameLibraries.natives
+    internal val windowBackend get() = gameLibraries.backend
+    internal fun checkNativeSupport() {
+        val missing = gameLibraries.unsupportedNatives
+        if (missing.isNotEmpty()) throw InvalidInput(R.string.unsupported_game_natives,
+            missing.joinToString(", ") { "${it.key}:${it.version}" })
+    }
+    internal val apkModules get() = gameLibraries.apkModules
     internal val jnaVersion get() = gameLibraries.jnaVersion
 
     /** Local JSON may be incomplete; it must pass this check before install or launch. */

@@ -39,7 +39,6 @@ internal data class RuntimeComponents(
     val jreId: String,
     val driverId: String,
     val vulkanDriverPath: String?,
-    val nativePackageIds: List<String> = emptyList(),
 ) : Parcelable
 
 @Parcelize

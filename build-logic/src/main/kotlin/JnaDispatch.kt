@@ -41,7 +41,7 @@ abstract class StageJnaDispatchTask : PrepareDirectoryTask() {
         for ((version, major, sha256) in dispatches) {
             val aar = files.getValue("jna-$version.aar")
             check(sha256Of(aar) == sha256) { "Invalid SHA-256 for $aar" }
-            val library = destination.resolve("jna/$major/libjnidispatch.so")
+            val library = destination.resolve("natives/jna/$major/libjnidispatch.so")
             library.parentFile.mkdirs()
             ZipFile(aar).use { zip ->
                 val entry = checkNotNull(zip.getEntry("jni/arm64-v8a/libjnidispatch.so"))

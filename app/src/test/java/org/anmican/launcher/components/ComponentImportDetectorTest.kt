@@ -1,7 +1,6 @@
 package org.anmican.launcher.components
 
 import org.anmican.launcher.components.layout.ControlLayoutStorage
-import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.overlay.io.DirectoryControlPackSource
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +28,7 @@ class ComponentImportDetectorTest {
     }
 
     @Test
-    fun distinguishesNativePackagesAndPreservesBothMatchesForAnAmbiguousZip() {
+    fun ignoresLegacyNativePackagesAndStillRecognizesLayouts() {
         val detector = detector()
         val binary = arm64SharedLibrary()
         val path = "arm64-v8a/liblwjgl.so"
@@ -41,10 +40,10 @@ class ComponentImportDetectorTest {
         """.trimIndent().encodeToByteArray()
         val nativeEntries = arrayOf("manifest.json" to manifest, path to binary)
 
-        assertEquals(listOf(ComponentImportKind.NATIVES), detector.detect(zip(*nativeEntries).inputStream()))
+        assertEquals(emptyList(), detector.detect(zip(*nativeEntries).inputStream()))
         assertEquals(emptyList(), detector.detect(zip("manifest.json" to manifest).inputStream()))
         assertEquals(
-            listOf(ComponentImportKind.LAYOUT, ComponentImportKind.NATIVES),
+            listOf(ComponentImportKind.LAYOUT),
             detector.detect(
                 zip(*nativeEntries, "layout.json" to layout)
                     .inputStream(),
@@ -63,9 +62,7 @@ class ComponentImportDetectorTest {
     }
 
     private fun detector() = ComponentImportDetector(
-        temporary.root.toPath(),
         ControlLayoutStorage(temporary.newFolder(), DirectoryControlPackSource(temporary.newFolder())),
-        RuntimeNativePackages(temporary.newFolder().toPath(), 35),
     )
 
     private fun arm64SharedLibrary(): ByteArray = ByteArray(64).apply {

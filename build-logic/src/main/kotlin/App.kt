@@ -39,7 +39,7 @@ private fun Project.configureAppNatives() {
     val jna = stageJnaDispatch()
     val bundleJre = bundleJreEnabled()
     val bundleVulkan = bundleVulkanEnabled()
-    val bundleNatives = bundleNativesEnabled()
+    val stageLwjgl = tasks.named<StageLwjglTask>("stageLwjglNatives")
 
     val sdlDirectory = stageSdl.flatMap { it.outputDir }
 
@@ -56,20 +56,19 @@ private fun Project.configureAppNatives() {
                     variant.sources.assets?.addGeneratedSourceDirectory(it, StageBundledTurnipTask::outputDir)
                 }
             } else null
-            val nativesTask = if (bundleNatives) {
-                stageBundledNatives(variant.name).also {
-                    variant.sources.assets?.addGeneratedSourceDirectory(it, StageBundledNativesTask::outputDir)
-                }
-            } else null
             variant.sources.assets?.addGeneratedSourceDirectory(
-                stageBundledManifest(variant.name, jreTask, nativesTask, vulkanTask),
+                stageBundledManifest(variant.name, jreTask, vulkanTask),
                 StageBundledManifestTask::outputDir,
             )
-            variant.sources.assets?.addStaticSourceDirectory(sdlDirectory.get().dir("assets").asFile.absolutePath)
-            variant.sources.jniLibs?.addStaticSourceDirectory(sdlDirectory.get().dir("jniLibs").asFile.absolutePath)
+            variant.sources.assets?.addStaticSourceDirectory(stageLwjgl.get().outputDir.dir("assets").get().asFile.absolutePath)
+            run {
+                val root = sdlDirectory.get().asFile
+                variant.sources.assets?.addStaticSourceDirectory(root.resolve("assets").absolutePath)
+                variant.sources.jniLibs?.addStaticSourceDirectory(root.resolve("jniLibs").absolutePath)
+            }
 
             // 从内置切换到外置时重新打包，避免已移除的资源仍占用 APK 空间。
-            if (!bundleJre || !bundleVulkan || !bundleNatives) {
+            if (!bundleJre || !bundleVulkan) {
                 val name = variant.name.replaceFirstChar(Char::uppercaseChar)
                 tasks.matching { it.name == "package$name" }.configureEach {
                     outputs.upToDateWhen { false }
@@ -79,7 +78,7 @@ private fun Project.configureAppNatives() {
     }
 
     tasks.matching { it.name == "preBuild" }.configureEach {
-        dependsOn(stageSdl)
+        dependsOn(stageSdl, stageLwjgl)
     }
 
     tasks.withType<Test>().configureEach {

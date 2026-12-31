@@ -16,19 +16,16 @@ class BundledSyncTest {
             """
             {
               "jre": [{"id": "jre25", "name": "JRE 25", "asset": "jre/jre25.tar.zst", "sha256": "aaa"}],
-              "natives": [{"id": "lwjgl.zip", "asset": "natives/lwjgl.zip", "sha256": "bbb"}],
               "vulkan": [{"id": "turnip", "name": "Turnip", "asset": "libvulkan_freedreno.so", "version": "ccc"}]
             }
             """.trimIndent(),
         )
         assertEquals(1, full.jre.size)
         assertEquals("jre25", full.jre.single().id)
-        assertEquals("lwjgl.zip", full.natives.single().id)
         assertEquals("turnip", full.vulkan.single().id)
 
         val empty = BundledManifest.parse("{}")
         assertTrue(empty.jre.isEmpty())
-        assertTrue(empty.natives.isEmpty())
         assertTrue(empty.vulkan.isEmpty())
     }
 

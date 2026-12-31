@@ -10,9 +10,6 @@ import org.anmican.launcher.components.jre.JreSource
 import org.anmican.launcher.components.jre.JreState
 import org.anmican.launcher.components.jre.launchReadiness
 import org.anmican.launcher.components.jre.toPayload
-import org.anmican.launcher.components.natives.InstalledLibraryRecord
-import org.anmican.launcher.components.natives.NativePackageManifest
-import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.components.probe.ProbeState
 import org.anmican.launcher.components.vulkan.VulkanItem
 import org.anmican.launcher.components.vulkan.VulkanSource
@@ -31,7 +28,6 @@ import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.InstanceLock
 import org.anmican.launcher.version.instanceFixture
 import org.anmican.launcher.version.metadata.MinecraftVersion
-import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionManifest
 import org.anmican.vulkan.VulkanProbe
 import org.junit.Assert.assertEquals
@@ -96,7 +92,6 @@ class LauncherUiStateTest : StringResourceTest() {
         accountOperation: AccountManager.Operation = AccountManager.Operation.Idle,
         java: ComponentReadiness = readyJava.launchReadiness(null),
         vulkan: ComponentReadiness = readyVulkan.launchReadiness(null),
-        natives: ComponentReadiness = RuntimeNativePackages.launchReadiness(false, emptyList(), null),
     ) = evaluateLaunchGate(
         ui = ui,
         instanceLocks = instanceLocks,
@@ -106,33 +101,13 @@ class LauncherUiStateTest : StringResourceTest() {
         accountOperation = accountOperation,
         java = java,
         vulkan = vulkan,
-        natives = natives,
     )
 
-    @Test fun componentLaunchReadinessChecksPerInstanceJavaVulkanAndNativesCompatibility() {
+    @Test fun componentLaunchReadinessChecksPerInstanceJavaAndVulkanCompatibility() {
         val req = InstanceLaunchRequirements(
             instanceId = "26.3",
             minJavaMajor = 25,
             minecraftVersion = MinecraftVersion(26, 3),
-            nativeRequirements = VersionJson(
-                libraries = listOf(VersionJson.Library(name = "org.lwjgl:lwjgl:3.3.3:natives-linux")),
-            ).nativeRequirements,
-        )
-        val lwjgl = RuntimeNativePackages.InstalledLibrary(
-            id = "a".repeat(64),
-            directory = java.nio.file.Path.of("natives"),
-            record = InstalledLibraryRecord(
-                schemaVersion = NativePackageManifest.SCHEMA_VERSION,
-                abi = NativePackageManifest.ABI,
-                minAndroidApi = NativePackageManifest.MIN_API,
-                name = "LWJGL",
-                artifact = "org.lwjgl:lwjgl",
-                filename = "liblwjgl.so",
-                compatibleVersions = listOf("3.3.3"),
-                size = 1L,
-                sha256 = "a".repeat(64),
-                installedAt = 1L,
-            ),
         )
         val compatibleCaps = VulkanProbe.Caps(
             loaderApiVersion = (1 shl 22) or (1 shl 12),
@@ -180,14 +155,8 @@ class LauncherUiStateTest : StringResourceTest() {
 
         val readyJavaReadiness = readyJava.launchReadiness(req.minJavaMajor) as ComponentReadiness.Ready
         val readyVulkanReadiness = compatibleVulkan.launchReadiness(req.minecraftVersion) as ComponentReadiness.Ready
-        val readyNativesReadiness = RuntimeNativePackages.launchReadiness(
-            busy = false,
-            installed = listOf(lwjgl),
-            requirements = req.nativeRequirements,
-        )
         assertEquals(appString(R.string.auto_selected_component, "Java 25"), readyJavaReadiness.summary)
         assertEquals(appString(R.string.auto_selected_component, "Good Turnip"), readyVulkanReadiness.summary)
-        assertTrue(readyNativesReadiness is ComponentReadiness.Ready)
 
         // Manual override keeps exact label without "Auto" prefix.
         val pinnedJavaReadiness = readyJava.launchReadiness(req.minJavaMajor, preferredId = jre.id)
@@ -239,24 +208,6 @@ class LauncherUiStateTest : StringResourceTest() {
         assertEquals(appString(R.string.no_usable_driver), noUsableVulkan.summary)
         assertEquals(appString(R.string.select_a_verified_vulkan_driver), noUsableVulkan.detail)
 
-        val missingNatives = RuntimeNativePackages.launchReadiness(
-            busy = false,
-            installed = emptyList(),
-            requirements = req.nativeRequirements,
-        ) as ComponentReadiness.Unavailable
-        assertEquals(appString(R.string.missing_native_libraries_count, 1), missingNatives.summary)
-        assertEquals("org.lwjgl:lwjgl:3.3.3", missingNatives.detail)
-        assertFalse(missingNatives.isError)
-
-        val configFailed = RuntimeNativePackages.launchReadiness(
-            busy = false,
-            installed = emptyList(),
-            requirements = null,
-            requirementsError = "bad json",
-        ) as ComponentReadiness.Unavailable
-        assertTrue(configFailed.isError)
-        assertEquals("bad json", configFailed.detail)
-
         val probingJre = readyJava.copy(probingId = jre.id, progress = "检测中")
             .launchReadiness(req.minJavaMajor) as ComponentReadiness.Busy
         assertEquals(appString(R.string.blocker_jre_probing), probingJre.summary)
@@ -268,7 +219,7 @@ class LauncherUiStateTest : StringResourceTest() {
         assertTrue(ready.canLaunch)
         assertEquals("26.3", ready.targetInstanceId)
         assertTrue(ready.blockers.isEmpty())
-        assertEquals(5, ready.items.size)
+        assertEquals(4, ready.items.size)
         assertTrue(ready.items.all { it.ready })
 
         val unrelatedLocked = gate(
@@ -294,11 +245,10 @@ class LauncherUiStateTest : StringResourceTest() {
             java = readyJava.copy(probingId = jre.id, progress = "检测中").launchReadiness(null),
             vulkan = readyVulkan.copy(loaded = false, syncing = false, error = "disk error")
                 .launchReadiness(null),
-            natives = RuntimeNativePackages.launchReadiness(busy = true, installed = emptyList(), requirements = null),
         )
         assertFalse(multi.canLaunch)
-        assertEquals(5, multi.items.size)
-        assertEquals(4, multi.blockers.size)
+        assertEquals(4, multi.items.size)
+        assertEquals(3, multi.blockers.size)
 
         val instanceBlocker = multi.blockers[0]
         assertEquals(appString(R.string.instance_lock_repairing), instanceBlocker.status.summary)
@@ -318,9 +268,6 @@ class LauncherUiStateTest : StringResourceTest() {
         assertEquals("disk error", vulkanStatus.detail)
         assertEquals(LaunchFixAction.Navigate(SettingsRoute.Vulkan), vulkanBlocker.action)
 
-        val nativesBlocker = multi.blockers[3]
-        assertTrue(nativesBlocker.status is LaunchCheckStatus.Busy)
-        assertEquals(LaunchFixAction.Navigate(SettingsRoute.Natives), nativesBlocker.action)
 
         assertFalse(multi.orderedItems.first().ready)
         assertTrue(multi.orderedItems.last().ready)
@@ -371,7 +318,6 @@ class LauncherUiStateTest : StringResourceTest() {
             accountOperation = AccountManager.Operation.Idle,
             java = readyJava.launchReadiness(null, preferredId = "deleted-jre"),
             vulkan = readyVulkan.launchReadiness(null),
-            natives = RuntimeNativePackages.launchReadiness(false, emptyList(), null),
             javaDestination = VersionRoute.LaunchSettings("26.3"),
             javaFixLabel = appString(R.string.change_instance_settings),
         )

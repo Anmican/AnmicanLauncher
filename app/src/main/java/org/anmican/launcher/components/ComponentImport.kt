@@ -20,9 +20,6 @@ import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
 import org.anmican.launcher.components.layout.ControlLayoutStorage
-import org.anmican.launcher.components.natives.NativeComponentManager
-import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.vulkan.KnownVulkanDrivers
 
@@ -30,7 +27,6 @@ internal enum class ComponentImportKind(@StringRes val labelRes: Int) {
     LAYOUT(R.string.control_layouts),
     JRE(R.string.jre),
     VULKAN(R.string.vulkan_drivers),
-    NATIVES(R.string.native_libraries),
 }
 
 internal class ComponentImport(private val app: Application) {
@@ -43,15 +39,12 @@ internal class ComponentImport(private val app: Application) {
     sealed interface Result {
         data object ReportedByManager : Result
         data class Layout(val message: String?) : Result
-        data class Natives(val imported: RuntimeNativePackages.ImportResult) : Result
     }
 
     suspend fun inspect(uri: Uri): Candidate = withContext(Dispatchers.IO) {
         require(uri.scheme == "content") { app.getString(R.string.no_readable_file_uri_provided) }
         val detector = ComponentImportDetector(
-            app.cacheDir.toPath(),
             ControlLayoutStorage.forContext(app),
-            app.runtimeNativePackages(),
         )
         val kinds = detector.detect(open(uri))
         require(kinds.isNotEmpty()) { app.getString(R.string.unsupported_shared_file) }
@@ -86,9 +79,7 @@ internal class ComponentImport(private val app: Application) {
                 awaitImport(drivers.importDriver(uri, approveDriver), R.string.vulkan_busy)
             }
 
-            ComponentImportKind.NATIVES -> {
-                Result.Natives(NativeComponentManager.get(app).importArchive { open(uri) })
-            }
+
         }
     }
 

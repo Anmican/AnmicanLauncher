@@ -29,3 +29,22 @@ Java_org_anmican_launcher_game_GameNativeRuntime_nativeLoadHooks(
                           android_dlopen_ext, dlclose);
     return (jlong) (uintptr_t) hooks;
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_anmican_launcher_game_GameNativeRuntime_nativeSetBridge(
+        JNIEnv *env, jclass, jlong hooks, jstring file, jstring apk_path) {
+    auto map = reinterpret_cast<decltype(&anmican_set_native_bridge)>(
+            dlsym(reinterpret_cast<void *>(hooks), "anmican_set_native_bridge"));
+    if (!map) {
+        fail_linker(env, "Native bridge hook missing", dlerror());
+        return;
+    }
+    const char *source = env->GetStringUTFChars(file, nullptr);
+    if (!source) return;
+    const char *target = env->GetStringUTFChars(apk_path, nullptr);
+    if (target) {
+        map(source, target);
+        env->ReleaseStringUTFChars(apk_path, target);
+    }
+    env->ReleaseStringUTFChars(file, source);
+}

@@ -41,7 +41,7 @@ The default `Anmican.apk` includes the Java runtime and native libraries. Turnip
 | Native libraries | LWJGL, JNA and SDL3 | Graphics, windows, input and audio |
 | Graphics driver support | Driver loader and optional Turnip | Alternative to the system driver on compatible hardware |
 
-The `-noJRE` and `-noNatives` suffixes indicate that the runtime or LWJGL natives are omitted, respectively. All APKs include JNA Dispatch. See [package contents](build-logic/README.md#分发包内容).
+The `-noJRE` suffix indicates that the Java runtime is omitted. All APKs include LWJGL natives and JNA Dispatch. See [package contents](build-logic/README.md#分发包内容).
 
 ## Back up your worlds
 
@@ -58,15 +58,27 @@ Open an issue if you need help with either of these limitations.
 
 ## License
 
-Anmican Launcher is licensed under MPL-2.0. Bundled third-party components retain their respective licenses. The APK includes notices in `assets/native-licenses/`, `assets/licenses/` and the runtime’s `legal/` directory.
+Anmican Launcher is licensed under MPL-2.0. Bundled third-party components retain their respective licenses. The APK includes notices in `assets/licenses/` and the runtime’s `legal/` directory.
+
+## Projects used
+
+### Anmican projects
+
+- [AndroidJre-build](https://github.com/Anmican/AndroidJre-build) provides the Java runtime for Android.
+- [AndroidLWJGL-build](https://github.com/Anmican/AndroidLWJGL-build) provides the native libraries used by LWJGL.
+- [libadrenotools](https://github.com/Anmican/libadrenotools) loads custom Vulkan drivers without root access.
+
+### Third-party components
+
+- [SDL3](https://github.com/libsdl-org/SDL) provides windowing, input and audio.
+- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7) provides an open-source Vulkan driver for compatible Adreno devices.
+- [Material Symbols](https://github.com/google/material-design-icons) supplies the launcher icons.
+
+For Gradle dependencies and versions, see the [version catalog](gradle/libs.versions.toml) and each module’s `build.gradle.kts`.
 
 ## Acknowledgments
 
+We thank the following projects for inspiring the launcher’s design.
+
 - [PCL](https://github.com/Meloong-Git/PCL) informed BMCLAPI mirror rules and parts of the download and launch workflows.
 - [Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android) demonstrated how to start a JVM inside an Android app process.
-- [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2) inspired hotbar gestures. The overlay supports its v12 layout format.
-- [libadrenotools](https://github.com/Anmican/libadrenotools) and [liblinkernsbypass](https://github.com/bylaws/liblinkernsbypass) (BSD-2-Clause) enable custom Vulkan drivers without root.
-- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7) provides an open-source Vulkan driver for compatible Adreno devices.
-- [AndroidLWJGL](https://github.com/yuyi2439/AndroidLWJGL) and [SDL3](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) (zlib) provide native graphics, windowing, input, audio and JNI support. [Material Symbols](https://github.com/google/material-design-icons) (Apache-2.0) supplies the icons.
-
-For Gradle dependencies and versions, see the [version catalog](gradle/libs.versions.toml) and each module’s `build.gradle.kts`.

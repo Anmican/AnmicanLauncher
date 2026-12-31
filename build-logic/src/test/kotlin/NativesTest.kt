@@ -1,15 +1,12 @@
 package org.anmican.launcher.build
 
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.gradle.testfixtures.ProjectBuilder
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class NativesTest {
     @get:Rule
@@ -20,47 +17,53 @@ class NativesTest {
         val project = ProjectBuilder.builder().withProjectDir(temporary.newFolder()).build()
         project.pluginManager.apply(AppPlugin::class.java)
         project.lwjglNatives(
-            tag = "3.4.3-android.3",
-            assetName = "lwjgl-3.4.3-android-arm64.zip",
+            tag = "2026.12.30",
+            assetName = "lwjgl-android-arm64.zip",
             sha256 = "a".repeat(64),
         )
         val lwjgl = project.tasks.getByName("downloadLwjglNatives") as DownloadGitHubTask
-        assertEquals("lwjgl-3.4.3-android-arm64.zip", lwjgl.filename.get())
+        assertEquals("lwjgl-android-arm64.zip", lwjgl.filename.get())
         assertEquals(
-            "https://github.com/Anmican/AndroidLWJGL-build/releases/download/3.4.3-android.3/lwjgl-3.4.3-android-arm64.zip",
+            "https://github.com/Anmican/AndroidLWJGL-build/releases/download/2026.12.30/lwjgl-android-arm64.zip",
             lwjgl.sourceUrl,
         )
         assertEquals("a".repeat(64), lwjgl.expectedSha256.get())
     }
 
     @Test
-    fun bundleNativesPropertyDefaultsToTrueAndRejectsInvalidValues() {
-        fun projectWithProperty(content: String? = null) = temporary.newFolder().let { dir ->
-            if (content != null) File(dir, "gradle.properties").writeText(content)
-            ProjectBuilder.builder().withProjectDir(dir).build()
-        }
-
-        assertTrue(projectWithProperty().bundleNativesEnabled())
-        assertFalse(projectWithProperty("bundleNatives=false\n").bundleNativesEnabled())
-        assertTrue(projectWithProperty("bundleNatives=true\n").bundleNativesEnabled())
-        assertThrows(IllegalArgumentException::class.java) {
-            projectWithProperty("bundleNatives=yes\n").bundleNativesEnabled()
-        }
+    fun stageUsesPublishedArchive() {
+        val project = ProjectBuilder.builder().withProjectDir(temporary.newFolder()).build()
+        project.registerBundledNatives()
+        project.lwjglNatives("2026.12.30", "lwjgl-android-arm64.zip", "a".repeat(64))
+        val download = project.tasks.getByName("downloadLwjglNatives") as DownloadGitHubTask
+        val stage = project.tasks.getByName("stageLwjglNatives") as StageLwjglTask
+        assertEquals(setOf(download), stage.taskDependencies.getDependencies(stage))
+        assertEquals(download.archive.get().asFile, stage.archive.get().asFile)
     }
 
     @Test
-    fun stagesLwjglArchiveUnderNativesDirectory() {
+    fun stagesSeriesAndSharedLibrariesWithoutChangingPaths() {
         val project = ProjectBuilder.builder().withProjectDir(temporary.newFolder()).build()
-        val lwjgl = project.file("lwjgl-3.4.3-android-arm64.zip").apply { writeText("lwjgl zip") }
-        val stage = project.tasks.register("stageNatives", StageBundledNativesTask::class.java).get()
-        stage.lwjglArchive.set(lwjgl)
-        stage.outputDir.set(project.layout.buildDirectory.dir("natives-assets"))
-
-        stage.prepare()
-
-        val output = stage.outputDir.get().asFile
-        val stagedLwjgl = output.resolve("natives/lwjgl-3.4.3-android-arm64.zip")
-        assertTrue(stagedLwjgl.isFile)
-        assertArrayEquals(lwjgl.readBytes(), stagedLwjgl.readBytes())
+        val elf = byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 2, 1).copyOf(20).apply { this[18] = 0xb7.toByte() }
+        val libraries = listOf(
+            "lwjgl/3.3/liblwjgl.so", "lwjgl/3.4/liblwjgl.so",
+            "lwjgl/3.3/liblwjgl_tinyfd.so", "lwjgl/3.4/liblwjgl_tinyfd.so",
+            "libjemalloc.so", "libopenal.so",
+        )
+        val archive = temporary.newFile()
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            for (name in libraries + "licenses/freetype/docs/FTL.TXT") {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(elf)
+                zip.closeEntry()
+            }
+        }
+        val task = project.tasks.register("stage", StageLwjglTask::class.java).get()
+        task.archive.set(archive)
+        task.outputDir.set(project.layout.buildDirectory.dir("output"))
+        task.prepare()
+        val assets = task.outputDir.get().asFile.resolve("assets")
+        val files = assets.walk().filter { it.isFile }.map { it.relativeTo(assets).invariantSeparatorsPath }.toSet()
+        assertEquals(libraries.map { "natives/$it" }.toSet() + "licenses/lwjgl/freetype/docs/FTL.TXT", files)
     }
 }

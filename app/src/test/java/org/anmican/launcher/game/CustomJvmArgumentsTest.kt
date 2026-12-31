@@ -38,6 +38,9 @@ class CustomJvmArgumentsTest : StringResourceTest() {
                 "-Dflag", "-Djna.boot.library.path=last=value",
             ),
         ).jvmArgs
+        assertEquals("last=value", JvmArguments.property(args, "jna.boot.library.path"))
+        assertEquals("", JvmArguments.property(args, "flag"))
+        assertEquals(null, JvmArguments.property(args, "jna.boot.library"))
         assertEquals(
             listOf("-Djna.tmpdir=android", "-Djna.boot.library.path.extra=keep", "-Dflag",
                 "-Djna.boot.library.path=last=value"),

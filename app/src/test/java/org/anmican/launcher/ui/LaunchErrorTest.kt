@@ -5,7 +5,6 @@ import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
 import org.anmican.launcher.StringResourceTest
-import org.anmican.launcher.components.natives.NativePackagesMissing
 import org.anmican.launcher.version.files.ResourceCategory
 import org.anmican.launcher.version.files.ResourceProblemKind
 import org.anmican.launcher.version.files.ResourceVerificationException
@@ -23,10 +22,6 @@ class LaunchErrorTest : StringResourceTest() {
         assertEquals(issues, error.issues)
     }
 
-    @Test fun missingNativePackagesKeepTheirImportRequirements() {
-        val required = listOf("org.lwjgl:lwjgl:3.4.3")
-        assertEquals(LaunchError.NativePackages(required), LaunchError.from("game", NativePackagesMissing(required)))
-    }
 
     @Test fun accountAndInstanceFailuresUseTheirResourceKeys() {
         val account = LaunchError.from("game", InvalidState(R.string.account_removed)) as LaunchError.General

@@ -7,23 +7,16 @@
 package org.anmican.launcher.components
 
 import java.io.InputStream
-import java.io.OutputStream
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.zip.ZipFile
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.R
 import org.anmican.launcher.components.layout.ControlLayoutStorage
 import org.anmican.launcher.components.layout.MAX_JSON_BYTES
 import org.anmican.launcher.components.layout.MAX_ZIP_BYTES
-import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.jre.JreArchive
 import org.anmican.vulkan.DriverBinary
 
 internal class ComponentImportDetector(
-    private val cacheDirectory: Path,
     private val layouts: ControlLayoutStorage,
-    private val natives: RuntimeNativePackages,
 ) {
     fun detect(source: InputStream): List<ComponentImportKind> = source.buffered().use { input ->
         input.mark(64)
@@ -46,27 +39,9 @@ internal class ComponentImportDetector(
     }
 
     private fun inspectZip(input: InputStream): List<ComponentImportKind> {
-        val temporary = Files.createTempFile(cacheDirectory, "component-share-", ".zip")
-        try {
-            val maximum = RuntimeNativePackages.MAX_ARCHIVE
-            val size = Files.newOutputStream(temporary).use { output ->
-                input.copyBoundedTo(output, maximum)
-            }
-            return buildList {
-                if (size <= MAX_ZIP_BYTES && matchesLayout(Files.readAllBytes(temporary))) {
-                    add(ComponentImportKind.LAYOUT)
-                }
-                val matchesNatives = runCatching {
-                    ZipFile(temporary.toFile()).use { zip ->
-                        val manifest = natives.inspectArchive(zip)
-                        manifest.libraries.all { zip.getEntry(it.path)?.size == it.size }
-                    }
-                }.getOrDefault(false)
-                if (matchesNatives) add(ComponentImportKind.NATIVES)
-            }
-        } finally {
-            Files.deleteIfExists(temporary)
-        }
+        val bytes = input.readPrefix(MAX_ZIP_BYTES + 1)
+        if (bytes.size > MAX_ZIP_BYTES) throw InvalidInput(R.string.zip_exceeds_size_limit)
+        return if (matchesLayout(bytes)) listOf(ComponentImportKind.LAYOUT) else emptyList()
     }
 
     private fun matchesLayout(bytes: ByteArray): Boolean = runCatching {
@@ -86,17 +61,5 @@ internal class ComponentImportDetector(
             size += count
         }
         return bytes
-    }
-
-    private fun InputStream.copyBoundedTo(output: OutputStream, maximum: Long): Long {
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var total = 0L
-        while (true) {
-            val read = read(buffer)
-            if (read < 0) return total
-            total += read
-            if (total > maximum) throw InvalidInput(R.string.zip_exceeds_size_limit)
-            output.write(buffer, 0, read)
-        }
     }
 }

@@ -8,11 +8,9 @@ package org.anmican.launcher.build
 
 import groovy.json.JsonOutput
 import org.gradle.api.Project
-import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.InputFile
-import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -22,16 +20,12 @@ import java.io.File
 internal fun Project.stageBundledManifest(
     variantName: String,
     jreTask: TaskProvider<StageBundledJreTask>?,
-    nativesTask: TaskProvider<StageBundledNativesTask>?,
     vulkanTask: TaskProvider<StageBundledTurnipTask>?,
 ): TaskProvider<StageBundledManifestTask> {
     val suffix = variantName.replaceFirstChar(Char::uppercaseChar)
     return tasks.register("stage${suffix}BundledManifest", StageBundledManifestTask::class.java) {
         if (jreTask != null) {
             jreArchive.set(jreTask.flatMap { it.archiveFile })
-        }
-        if (nativesTask != null) {
-            nativeArchives.from(nativesTask.flatMap { it.lwjglArchive })
         }
         if (vulkanTask != null) {
             vulkanDriver.set(vulkanTask.flatMap { it.driverFile })
@@ -45,11 +39,6 @@ abstract class StageBundledManifestTask : PrepareDirectoryTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val jreArchive: RegularFileProperty
-
-    @get:Optional
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val nativeArchives: ConfigurableFileCollection
 
     @get:Optional
     @get:InputFile
@@ -69,16 +58,6 @@ abstract class StageBundledManifestTask : PrepareDirectoryTask() {
             )
         } ?: emptyList()
 
-        val nativeEntries = nativeArchives.files
-            .sortedBy { it.name }
-            .map { file ->
-                linkedMapOf(
-                    "id" to file.name,
-                    "asset" to "natives/${file.name}",
-                    "sha256" to sha256Of(file),
-                )
-            }
-
         val vulkanEntries = vulkanDriver.orNull?.asFile?.let { file ->
             listOf(
                 linkedMapOf(
@@ -92,7 +71,6 @@ abstract class StageBundledManifestTask : PrepareDirectoryTask() {
 
         val manifest = linkedMapOf(
             "jre" to jreEntries,
-            "natives" to nativeEntries,
             "vulkan" to vulkanEntries,
         )
         destination.resolve("bundled-manifest.json").writeText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)))

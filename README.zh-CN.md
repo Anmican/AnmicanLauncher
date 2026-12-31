@@ -49,7 +49,7 @@ Turnip 默认单独分发。
 
 ### 安装包命名方式
 
-默认包叫做`Anmican.apk`，根据打包内容添加后缀，不内置 JRE/LWJGL 的会加上 `-noJRE/-noNatives`，
+默认包叫做`Anmican.apk`，根据打包内容添加后缀，不内置 JRE 的会加上 `-noJRE`，
 同理，打包 Turnip 的会加上`-withTurnip`。
 具体请参考 [分发包内容](build-logic/README.md#分发包内容)
 
@@ -69,17 +69,22 @@ Turnip 默认单独分发。
 ## 许可证
 
 项目采用MPL-2.0开源协议。
-内置及随包分发的第三方组件各自适用其原有许可证，对应声明随 APK 保留在 `assets/native-licenses/`、`assets/licenses/` 与运行时 `legal/` 目录中。
+内置及随包分发的第三方组件各自适用其原有许可证，对应声明随 APK 保留在 `assets/licenses/` 与运行时 `legal/` 目录中。
+
+## 使用的项目
+
+- [SDL3](https://github.com/libsdl-org/SDL) 提供窗口、输入和音频支持。
+- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7)：为兼容的 Adreno 设备提供候选开源 Vulkan 驱动。
+- [Material Symbols](https://github.com/google/material-design-icons) 提供启动器界面图标。
+- [AndroidJre-build](https://github.com/Anmican/AndroidJre-build) 提供 Android 版 Java 运行时。
+- [AndroidLWJGL-build](https://github.com/Anmican/AndroidLWJGL-build) 提供 LWJGL 所需的原生库。
+- [libadrenotools](https://github.com/Anmican/libadrenotools) 用于在无需 root 的情况下加载自定义 Vulkan 驱动。
+
+Gradle 依赖与具体版本配置见 [版本目录](gradle/libs.versions.toml) 及各模块的 `build.gradle.kts`。
 
 ## 致谢
 
-感谢以下开源项目与组件为本项目提供的设计参考或底层支持：
+感谢以下项目为启动器提供设计参考。
 
 - [PCL](https://github.com/Meloong-Git/PCL)：参考了 BMCLAPI 镜像规则及部分下载与启动流程设计。
 - [Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android)：参考了应用进程内启动 JVM 的思路。
-- [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2)：控制层兼容其 v12 布局格式，并参考了快捷栏手势交互设计。
-- [libadrenotools](https://github.com/Anmican/libadrenotools) 与 [liblinkernsbypass](https://github.com/bylaws/liblinkernsbypass)（BSD-2-Clause）：无 root 加载自定义 Vulkan 驱动。
-- [Mesa Turnip](https://github.com/The412Banner/Banners-Turnip/releases/tag/v26.3.0-20261015-r7)：为兼容的 Adreno 设备提供候选开源 Vulkan 驱动。
-- [AndroidLWJGL](https://github.com/yuyi2439/AndroidLWJGL)、[SDL3](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22)（zlib）与 [Material Symbols](https://github.com/google/material-design-icons)（Apache-2.0）：提供游戏运行所需的原生图形、窗口输入、音频、JNI 桥接及界面图标。
-
-Gradle 依赖与具体版本配置见 [版本目录](gradle/libs.versions.toml) 及各模块的 `build.gradle.kts`。

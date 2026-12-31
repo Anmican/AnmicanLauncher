@@ -11,7 +11,6 @@ import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.InvalidState
 import org.anmican.launcher.R
 import org.anmican.launcher.appString
-import org.anmican.launcher.components.natives.NativePackagesMissing
 import org.anmican.launcher.game.LauncherRunState
 import org.anmican.launcher.version.InstanceDirectorySnapshot
 import org.anmican.launcher.version.files.ResourceVerificationException
@@ -33,7 +32,6 @@ sealed interface LaunchError {
 
     companion object {
         internal fun from(instanceId: String, error: Exception): LaunchError = when (error) {
-            is NativePackagesMissing -> NativePackages(error.requirements)
             is ResourceVerificationException ->
                 ResourceVerification(instanceId, error.issues.summaryTitle(), error.issues)
             else -> General(appString(R.string.launch_preparation_failed), error.userMessage(R.string.launch_retry))
@@ -51,9 +49,6 @@ sealed interface LaunchError {
         val detail: String = summary,
     ) : LaunchError
 
-    data class NativePackages(val requirements: List<String>) : LaunchError {
-        override val summary get() = appString(R.string.missing_native_libraries_title)
-    }
 }
 
 data class LauncherUiState(

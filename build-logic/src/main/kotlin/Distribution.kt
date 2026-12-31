@@ -16,13 +16,11 @@ import org.gradle.kotlin.dsl.project
 class DistributionPlugin : Plugin<Project> {
     override fun apply(project: Project) = with(project) {
         val bundleJre = bundleJreEnabled()
-        val bundleNatives = bundleNativesEnabled()
         val bundleVulkan = bundleVulkanEnabled()
         val distDirectory = layout.projectDirectory.dir("dist")
         val launcherApk = buildString {
             append("Anmican")
             if (!bundleJre) append("-noJRE")
-            if (!bundleNatives) append("-noNatives")
             if (bundleVulkan) append("-withTurnip")
             append(".apk")
         }

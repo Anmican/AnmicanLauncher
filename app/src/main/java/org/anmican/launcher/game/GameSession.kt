@@ -13,8 +13,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import org.anmican.launcher.AnmicanApplication
 import org.anmican.launcher.R
-import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.runtimeNativePackages
 import org.anmican.launcher.game.launch.GameRequest
 import org.anmican.launcher.game.launch.JvmArguments
 import org.anmican.launcher.game.launch.JvmMemory
@@ -52,7 +50,6 @@ internal class GameSession(
     private lateinit var vulkanDriver: VulkanDriver
     private lateinit var nativeRuntime: GameNativeRuntime
     private var jnaDirectory: Path? = null
-    private lateinit var natives: RuntimeNativePackages.Selection
 
     fun installCrashHandler(token: String?) {
         if (sessionId.isEmpty()) return
@@ -85,20 +82,10 @@ internal class GameSession(
             instance = GameInstance(root, request.instanceId, root.resolve("versions").resolve(request.instanceId))
             versionFiles = instance.files()
             val components = request.components
-            val packages = context.runtimeNativePackages()
-            startupTrace(sessionId, "Native verification started")
-            try {
-                natives = packages.loadSelected(components.nativePackageIds)
-                natives.all.forEach(packages::verifyForLaunch)
-            } finally {
-                startupTrace(sessionId, "Native verification finished")
-            }
             jre = app.jreStorage.image(components.jreId)
             vulkanDriver = components.vulkanDriverPath?.let { VulkanDriver.Custom(it) } ?: VulkanDriver.System
             jnaDirectory = versionFiles.version.jnaVersion?.let { JnaDispatch.prepare(context, it) }
-            nativeRuntime = GameNativeRuntime.initialize(
-                context, jre.libraryDirectories + listOfNotNull(jnaDirectory) + natives.directories,
-            )
+            nativeRuntime = GameNativeRuntime.initialize(context, jre.libraryDirectories)
         } catch (error: Throwable) {
             recordOutcome(
                 GameExitKind.LAUNCH_ERROR,
@@ -168,10 +155,15 @@ internal class GameSession(
         val heap = JvmMemory.resolve(gameSettings.memory, DeviceMemory.readRam(context)) {
             DeviceMemory.readSwapFreeMb()
         }
-        val runtime = JvmArguments.forAndroid(context, natives, extractionDirectory, jnaDirectory)
-        val agent = screenProbe?.prepare(context, jre, nativeRuntime)
+        val runtime = JvmArguments.forAndroid(
+            context = context,
+            modules = versionFiles.version.apkModules,
+            extractionDirectory = extractionDirectory,
+            jnaDirectory = jnaDirectory,
+            agent = screenProbe?.prepare(context, jre, nativeRuntime),
+        )
         val plan = LaunchPlanBuilder(files)
-            .runtime(if (agent == null) runtime else runtime + agent)
+            .runtime(runtime)
             .build(windowSize, request, heap)
         plan.notes.filterIsInstance<LaunchNote.UnresolvedArgument>().forEach { Log.w(TAG, "[plan] ${it.toLogLine()}") }
         return plan

@@ -12,13 +12,14 @@ import org.anmican.launcher.appString
 internal const val JNA_ARTIFACT = "net.java.dev.jna:jna"
 private val linuxNativeClassifier = Regex("linux(?:[-_].*)?", RegexOption.IGNORE_CASE)
 
-/** Only libraries selected from installed native packages belong here. */
-internal data class NativeRequirements(val lwjgl: List<MavenLibrary>)
+internal enum class WindowBackend { SDL, GLFW }
 
 internal data class ResolvedLibraries(
+    val backend: WindowBackend,
     val classpath: List<VersionJson.Library>,
-    val natives: NativeRequirements,
+    val unsupportedNatives: List<MavenLibrary>,
     val jnaVersion: String?,
+    val apkModules: Map<String, String>,
 )
 
 /** Keep the declared classpath order. Desktop native classifiers never enter the game JVM. */
@@ -28,7 +29,10 @@ internal fun VersionJson.resolveLibraries(
 ): ResolvedLibraries {
     val classpath = mutableListOf<VersionJson.Library>()
     val lwjgl = linkedMapOf<String, MavenLibrary>()
+    val apkModules = linkedMapOf<String, String>()
     var jna: MavenLibrary? = null
+    var hasSdl = false
+    var hasGlfw = false
     for (library in libraries.orEmpty()) {
         val name = library.name ?: continue
         val rule = RuleEngine.applicability(library.rules, context) { pattern ->
@@ -38,9 +42,8 @@ internal fun VersionJson.resolveLibraries(
 
         val coordinate = MavenLibrary.parse(name)
         if (context.osName == "linux" && coordinate.isDesktopNative(rule)) {
-            // SDL comes from the APK and the system allocator replaces jemalloc.
             if (coordinate.group == "org.lwjgl" && coordinate.classifier.orEmpty().startsWith("natives-linux") &&
-                coordinate.artifact != "lwjgl-sdl" && coordinate.artifact != "lwjgl-jemalloc"
+                !LwjglLibraries.provided(coordinate)
             ) {
                 coordinate.checkVersion(lwjgl.put(coordinate.key, coordinate))
             }
@@ -50,9 +53,24 @@ internal fun VersionJson.resolveLibraries(
             coordinate.checkVersion(jna)
             jna = coordinate
         }
-        classpath += library
+        if (coordinate.classifier == null && coordinate.extension == "jar") {
+            when (coordinate.key) {
+                "org.lwjgl:lwjgl-sdl" -> hasSdl = true
+                "org.lwjgl:lwjgl-glfw" -> hasGlfw = true
+            }
+        }
+        val resolved = LwjglLibraries.resolve(coordinate)
+        classpath += if (resolved == coordinate) library else LwjglLibraries.replacement(library, resolved)
+        if (resolved.classifier == null && LwjglLibraries.inApk(resolved)) {
+            val nativeVersion = resolved.version.substringBefore('-')
+            val previous = apkModules.put(resolved.artifact, nativeVersion)
+            check(previous == null || previous == nativeVersion) {
+                appString(R.string.library_version_conflict, resolved.key, previous, nativeVersion)
+            }
+        }
     }
-    return ResolvedLibraries(classpath, NativeRequirements(lwjgl.values.toList()), jna?.version)
+    val backend = if (hasGlfw && !hasSdl) WindowBackend.GLFW else WindowBackend.SDL
+    return ResolvedLibraries(backend, classpath, lwjgl.values.toList(), jna?.version, apkModules)
 }
 
 private fun MavenLibrary.isDesktopNative(rule: RuleApplicability): Boolean {

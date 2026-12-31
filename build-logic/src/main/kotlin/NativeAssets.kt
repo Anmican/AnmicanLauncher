@@ -10,7 +10,7 @@ import java.io.File
 
 object NativeLayout {
     const val JNI_LIBRARIES = "jniLibs/arm64-v8a"
-    const val LICENSES_PATH = "native-licenses"
+    const val LICENSES_PATH = "licenses"
 }
 
 internal fun recordNativeSource(destination: File, component: String, archive: File, url: String) {

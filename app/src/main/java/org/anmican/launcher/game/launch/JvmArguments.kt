@@ -10,10 +10,12 @@ import android.content.Context
 import java.nio.file.Path
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.R
-import org.anmican.launcher.components.natives.RuntimeNativePackages
 import org.anmican.launcher.game.GameSettingsData
 import org.anmican.launcher.game.GarbageCollector
+import org.anmican.launcher.game.NativeBridge
+import org.anmican.launcher.game.ScreenProbe
 import org.anmican.launcher.game.utils.NativeLibraries
+import org.anmican.launcher.version.metadata.LwjglLibraries
 
 object JvmArguments {
 
@@ -91,7 +93,7 @@ object JvmArguments {
         notes: MutableList<LaunchNote>,
     ): List<String> = buildList {
         addAll(arguments)
-        if (arguments.none { it.substringBefore('=') == "-Djava.library.path" }) {
+        if (property(arguments, "java.library.path") == null) {
             add("-Djava.library.path=$nativesDir")
             notes += LaunchNote.LibraryPathFallback(nativesDir)
         }
@@ -113,32 +115,55 @@ object JvmArguments {
 
     internal fun forAndroid(
         context: Context,
-        selection: RuntimeNativePackages.Selection,
+        modules: Map<String, String>,
         extractionDirectory: Path,
         jnaDirectory: Path?,
+        agent: ScreenProbe.Agent?,
     ): List<String> = buildList {
         // ZGC enables NUMA ergonomically; Android blocks get_mempolicy with SIGSYS.
         add("-XX:-UseNUMA")
-        addAll(nativePackageArguments(selection, jnaDirectory))
-        add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
-        add("-Dorg.lwjgl.egl.libname=libEGL.so")
-        add("-Dorg.lwjgl.system.allocator=system")
-        val sdlPath = NativeLibraries.directPath(context, "libanmican_sdl.so")
-        add("-Dorg.lwjgl.sdl.libname=$sdlPath")
         add("-Dorg.lwjgl.system.SharedLibraryExtractPath=$extractionDirectory")
+        addJnaArguments(jnaDirectory)
+        addLwjglArguments(context, modules)
+        addSdlArguments(context)
+        if (agent != null) add("-javaagent:${agent.jar}=${agent.library}")
     }
 
-    internal fun nativePackageArguments(
-        selection: RuntimeNativePackages.Selection,
-        jnaDirectory: Path?,
-    ): List<String> = buildList {
+    private fun MutableList<String>.addJnaArguments(jnaDirectory: Path?) {
         // HotSpot identifies as Linux; never extract the glibc JNI binary from the game JAR.
         add("-Djna.nosys=true")
         add("-Djna.noclasspath=true")
         if (jnaDirectory != null) add("-Djna.boot.library.path=$jnaDirectory")
-        if (selection.lwjglDirectories.isNotEmpty()) {
-            add("-Dorg.lwjgl.librarypath=${selection.lwjglDirectories.joinToString(":")}")
+    }
+
+    private fun MutableList<String>.addLwjglArguments(context: Context, modules: Map<String, String>) {
+        val directories = linkedSetOf<String>()
+        for ((artifact, version) in modules) {
+            val shared = LwjglLibraries.shared[artifact]
+            if (shared != null) {
+                val (key, file) = shared
+                add("-Dorg.lwjgl.$key.libname=${NativeBridge.direct(context, file)}")
+            } else {
+                val name = "lib" + artifact.replace('-', '_') + ".so"
+                val series = version.substringBeforeLast('.')
+                directories += NativeBridge.marker(context, "lwjgl/$series/$name").parent.toString()
+            }
         }
+        val allocator = if ("lwjgl-jemalloc" in modules) "jemalloc" else "system"
+        add("-Dorg.lwjgl.system.allocator=$allocator")
+        if (directories.isNotEmpty()) add("-Dorg.lwjgl.librarypath=" + directories.joinToString(":"))
+    }
+
+    private fun MutableList<String>.addSdlArguments(context: Context) {
+        val sdl = NativeLibraries.directPath(context, "libanmican_sdl.so")
+        add("-Dorg.lwjgl.vulkan.libname=libvulkan.so")
+        add("-Dorg.lwjgl.egl.libname=libEGL.so")
+        add("-Dorg.lwjgl.sdl.libname=$sdl")
+    }
+
+    internal fun property(args: List<String>, name: String): String? {
+        val key = "-D$name"
+        return args.lastOrNull { it.substringBefore('=') == key }?.substringAfter('=', "")
     }
 
     /**

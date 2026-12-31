@@ -10,7 +10,6 @@ import android.content.Context
 import java.nio.file.Path
 import org.anmican.launcher.InvalidInput
 import org.anmican.launcher.R
-import org.anmican.launcher.utils.writeAtomically
 
 internal object JnaDispatch {
     // JNA 5.14 switched the native ABI from 6.1 to 7.0. JNA checks the minor version itself.
@@ -25,10 +24,6 @@ internal object JnaDispatch {
     }
 
     fun prepare(context: Context, version: String): Path {
-        // JNA checks File.exists() before System.load(), so it needs a real file outside the APK.
-        val asset = "jna/${major(version)}/libjnidispatch.so"
-        val file = context.codeCacheDir.toPath().resolve(asset)
-        file.writeAtomically(context.assets.open(asset).use { it.readBytes() })
-        return file.parent
+        return NativeBridge.marker(context, "jna/${major(version)}/libjnidispatch.so").parent
     }
 }

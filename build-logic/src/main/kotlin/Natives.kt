@@ -12,38 +12,50 @@ import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
-import org.gradle.api.tasks.TaskProvider
 import java.io.File
+import java.util.zip.ZipFile
 
 /** Configure the prebuilt LWJGL native archive. */
 fun Project.lwjglNatives(tag: String, assetName: String, sha256: String) =
     configureGitHubArtifact("lwjglNatives", tag, assetName, sha256)
 
-fun Project.bundleNativesEnabled(): Boolean =
-    providers.gradleProperty("bundleNatives").map(String::toBooleanStrict).getOrElse(true)
-
 internal fun Project.registerBundledNatives() {
-    githubComponent("lwjglNatives", "downloadLwjglNatives", "Anmican/AndroidLWJGL-build", "lwjgl")
-}
-
-internal fun Project.stageBundledNatives(variantName: String): TaskProvider<StageBundledNativesTask> {
-    val lwjgl = tasks.named("downloadLwjglNatives", DownloadGitHubTask::class.java)
-    val suffix = variantName.replaceFirstChar(Char::uppercaseChar)
-    return tasks.register("stage${suffix}BundledNatives", StageBundledNativesTask::class.java) {
-        lwjglArchive.set(lwjgl.flatMap { it.archive })
+    val download = githubComponent("lwjglNatives", "downloadLwjglNatives", "Anmican/AndroidLWJGL-build", "lwjgl")
+    tasks.register("stageLwjglNatives", StageLwjglTask::class.java) {
+        group = "natives"
+        archive.set(download.flatMap { it.archive })
+        outputDir.set(layout.buildDirectory.dir("generated/lwjgl"))
     }
 }
 
 @CacheableTask
-abstract class StageBundledNativesTask : PrepareDirectoryTask() {
+abstract class StageLwjglTask : PrepareDirectoryTask() {
     @get:InputFile
-    @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val lwjglArchive: RegularFileProperty
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val archive: RegularFileProperty
 
     override fun produce(destination: File) {
-        val archive = lwjglArchive.get().asFile
-        val target = destination.resolve("natives/${archive.name}")
-        target.parentFile.mkdirs()
-        archive.copyTo(target)
+        val assets = destination.toPath().resolve("assets")
+        val outputs = mutableSetOf<String>()
+        ZipFile(archive.get().asFile).use { zip ->
+            for (entry in zip.entries()) {
+                if (entry.isDirectory) continue
+                val path = entry.name
+                require(path.split('/').none { it.isEmpty() || it == "." || it == ".." || '\\' in it || ':' in it })
+                val target = when {
+                    path.startsWith("licenses/") -> "${NativeLayout.LICENSES_PATH}/lwjgl/${path.removePrefix("licenses/")}"
+                    path.endsWith(".so") -> "natives/$path"
+                    else -> continue
+                }
+                check(outputs.add(target)) { "Duplicate LWJGL output: $target" }
+                val file = assets.resolve(target).toFile()
+                file.parentFile.mkdirs()
+                zip.getInputStream(entry).use { input -> file.outputStream().use { input.copyTo(it) } }
+                if (target.startsWith("natives/")) checkArm64Elf(file)
+            }
+        }
+        for (series in listOf("3.3", "3.4")) {
+            check("natives/lwjgl/$series/liblwjgl.so" in outputs) { "Missing LWJGL Core $series" }
+        }
     }
 }

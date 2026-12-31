@@ -15,11 +15,11 @@ class AppTest {
     private fun Task.dependencies() = taskDependencies.getDependencies(this).map { it.name }.toSet()
 
     @Test
-    fun onlySdlIsStagedIntoTheApk() {
+    fun sdlAndLwjglAreStagedIntoTheApk() {
         val project = ProjectBuilder.builder().withProjectDir(temporary.newFolder()).build()
         project.pluginManager.apply(AppPlugin::class.java)
         val sdl = project.sdl(tag = "v1", assetName = "sdl.zip", sha256 = "a".repeat(64))
-        assertNull(project.tasks.findByName("stageLwjglNatives"))
+        assertEquals(setOf("downloadLwjglNatives"), project.tasks.getByName("stageLwjglNatives").dependencies())
         assertNull(project.tasks.findByName("stageJnaNatives"))
         assertEquals(
             "sdl.zip",

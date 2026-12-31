@@ -20,13 +20,6 @@ internal data class BundledJreAsset(
 )
 
 @Serializable
-internal data class BundledNativeAsset(
-    val id: String,
-    val asset: String,
-    val sha256: String,
-)
-
-@Serializable
 internal data class BundledVulkanAsset(
     val id: String,
     val name: String,
@@ -37,7 +30,6 @@ internal data class BundledVulkanAsset(
 @Serializable
 internal data class BundledManifest(
     val jre: List<BundledJreAsset> = emptyList(),
-    val natives: List<BundledNativeAsset> = emptyList(),
     val vulkan: List<BundledVulkanAsset> = emptyList(),
 ) {
     companion object {

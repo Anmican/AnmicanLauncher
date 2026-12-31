@@ -28,11 +28,9 @@ dist 系列任务将构建结果收集到`dist`。以下参数适用于三种构
 |-------------------------------------------|-------------------------------|------------------------------------|
 | 默认                                      | `Anmican.apk`                 | Turnip                             |
 | `-PbundleJre=false`                       | `Anmican-noJRE.apk`           | 独立 JRE、Turnip                   |
-| `-PbundleNatives=false`                   | `Anmican-noNatives.apk`       | Turnip                             |
-| `-PbundleJre=false -PbundleNatives=false` | `Anmican-noJRE-noNatives.apk` | 独立 JRE、Turnip                   |
 | `-PbundleVulkan=true`                     | `Anmican-withTurnip.apk`      | 无                                 |
 
-默认 APK 内置 JRE 和 LWJGL。`-PbundleNatives=false` 只关闭 LWJGL 打包。所有 APK 均内置 JNA Dispatch。后缀按 `noJRE`、`noNatives`、`withTurnip` 的顺序组合。
+默认 APK 内置 JRE。所有 APK 都内置 LWJGL 原生库和 JNA Dispatch。后缀按 `noJRE`、`withTurnip` 的顺序组合。
 
 `bundleVulkan` 控制启动器是否内置
 Turnip，默认关闭。重复构建同一类型时会覆盖同名文件，其他已有产物会保留。独立驱动文件名为
@@ -100,7 +98,7 @@ APK 位于对应模块的 `build/outputs/apk/debug/`，同一构建类型的不�
 | 组件           | 任务链                                                                            | 消费方                                                                                               |
 |----------------|-----------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
 | JRE            | `downloadJre`                                                                     | `:lib-jre` 提供 `jreArchive`，默认由 `AppPlugin` 打入 `assets/jre/`，关闭内置时分发到 `dist/common/` |
-| LWJGL | `downloadLwjglNatives` → `stage<Variant>BundledNatives` | 默认打包，可使用 `-PbundleNatives=false` 关闭 |
+| LWJGL | `downloadLwjglNatives` → `stageLwjglNatives` | 游戏原生库打入 `assets/natives/` |
 | JNA Dispatch | `stageJnaDispatch` | Gradle 从 Maven Central 解析 JNA 5.13.0 和 5.19.1 的 AAR，校验 SHA-256 后提取 arm64 库。首次解析后可离线构建。 |
 | SDL            | `downloadSdlNatives` → `stageSdlNatives`                                          | `:app` 的 SDL AAR、jniLibs 与许可 assets                                                             |
 | Turnip         | `downloadTurnip` → `stageTurnip`                                                  | `:lib-vulkan` 提供独立 `.so`，启动器按 `bundleVulkan` 内置或分发到 `dist/common/`                     |
@@ -108,12 +106,12 @@ APK 位于对应模块的 `build/outputs/apk/debug/`，同一构建类型的不�
 | linkernsbypass | `downloadLinkernsbypassArchive` → `stageLinkernsbypass` → AGP externalNativeBuild | `:lib-linkernsbypass` 通过 Prefab 向 `:lib-vulkan` 提供共享库和头文件                                |
 
 构建下载的组件在各自的处理任务中提取包内许可证。APK 使用
-`assets/native-licenses/<组件>/`，JRE 的许可文件随运行时留在 `legal/`。
+`assets/licenses/<组件>/`，JRE 的许可文件随运行时留在 `legal/`。
 `stageAdrenotoolsLicenses` 和 `stageLinkernsbypassLicense` 分别从各自的源码归档读取许可文件，
 随启动器打包。升级组件时，如果包内路径有变化，在相应组件的处理逻辑中更新提取路径。
 
 Android Studio 的 Android 视图中，可以从 Gradle Scripts 打开各模块的构建脚本查看下载配置。
-[:app](../app/build.gradle.kts) 声明 SDL，[:lib-jre](../lib-jre/build.gradle.kts)
+[:app](../app/build.gradle.kts) 声明 SDL 和 LWJGL，[:lib-jre](../lib-jre/build.gradle.kts)
 声明运行时，
 [:lib-vulkan](../lib-vulkan/build.gradle.kts) 声明 Turnip 和 adrenotools，
 [:lib-linkernsbypass](../lib-linkernsbypass/build.gradle.kts) 声明 linkernsbypass。
@@ -145,7 +143,7 @@ CMake 版本统一配置在 `gradle/libs.versions.toml`，安装与调用交给 
 ## 运行时分发
 
 [AppPlugin](src/main/kotlin/App.kt) 默认注册 `stage<Variant>BundledJre` 任务消费 `:lib-jre` 的 `jreArchive` 配置，将 `Anmican/AndroidJre-build` 发布的 `.tar.zst` 压缩包打入 `:app` APK 的 `assets/jre/<assetName>`（并通过 `androidResources.noCompress` 避免二次压缩），不影响 `:lib-jre` AAR。
-同时为每个变体注册 `stage<Variant>BundledManifest` 任务生成 `assets/bundled-manifest.json`，记录当前随包打入的 JRE、原生库与 Turnip 元数据；运行时由 `BundledSync` 按条目的 `id` 与 `sha256` 增量同步 JRE 与原生库到 `noBackupFilesDir/bundled/`（未变化且健康的条目直接跳过）。随包 Turnip（`assets/libvulkan_freedreno.so`）直接零拷贝从已签名 APK 加载。
+同时为每个变体注册 `stage<Variant>BundledManifest` 任务生成 `assets/bundled-manifest.json`，记录当前随包打入的 JRE 与 Turnip 元数据；运行时由 `BundledSync` 按条目的 `id` 与 `sha256` 增量同步 JRE到 `noBackupFilesDir/bundled/`（未变化且健康的条目直接跳过）。随包 Turnip（`assets/libvulkan_freedreno.so`）直接零拷贝从已签名 APK 加载。
 设置 `-PbundleJre=false` 后，`:distDebug` / `:distDev` / `:distRelease` 会直接把同一份 `.tar.zst` 分发到 `dist/common/`。
 设备可在设置中的 JRE 管理直接导入 `.tar.zst` 或 `.tar.xz` 包。
 
@@ -162,3 +160,25 @@ CMake 版本统一配置在 `gradle/libs.versions.toml`，安装与调用交给 
 
 缓存不齐时先联网准备依赖。测试入口位于 [src/test/kotlin/](src/test/kotlin/)，
 覆盖缓存校验、输出恢复、归档筛选与组件打包；APK 的原生运行行为仍需设备验证。
+
+
+## APK 目录结构
+
+| 位置 | 来源和用途 |
+|---|---|
+| `lib/arm64-v8a/` | 启动器 JNI 库、链接器转接库、SDL3 |
+| `assets/bridge/game-bridge.jar` | 游戏 JVM 使用的 Game Bridge |
+| `assets/default_control_layout/` | 默认触控布局与图标 |
+| `assets/jre/` | 默认内置 JRE 25 归档，可关闭 |
+| `assets/natives/jna/{6,7}/` | 由 JNA AAR 提取的 Dispatch |
+| `assets/natives/lwjgl/{3.3,3.4}/` | 按 Java 绑定系列选择的 JNI 库 |
+| `assets/natives/*.so` | 各系列共用的第三方原生库 |
+| `assets/licenses/` | 随包组件许可与归属信息 |
+| `assets/bundled-manifest.json` | JRE 与可选 Turnip 的组件清单 |
+| `assets/libvulkan_freedreno.so` | 启用内置 Turnip 时提供 |
+| `assets/PublicSuffixDatabase.list` | OkHttp Android 依赖提供的公共后缀表 |
+
+游戏原生库以未压缩、16 KiB 对齐的方式存储。JNA 和 LWJGL JNI 库在
+`code_cache/native-bridge/` 中按相对路径创建空文件，供 Java 检查和查找。
+游戏进程的加载钩子将该目录映射至 APK 内的 `assets/natives/`。
+通过 LWJGL 直接打开的第三方库使用 APK 路径，无需占位文件。

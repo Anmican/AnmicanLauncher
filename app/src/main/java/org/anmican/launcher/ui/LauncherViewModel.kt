@@ -96,9 +96,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val readinessInputs = combine(
         jre.state,
         vulkan.state,
-        anmican.nativeComponents.state,
         instanceRequirements,
-    ) { jreState, vulkanState, natives, requirements ->
+    ) { jreState, vulkanState, requirements ->
         val req = (requirements as? InstanceRequirementsState.Ready)?.requirements
         val jrePinnedMissing = jreState.loaded &&
             req?.preferredJreId != null &&
@@ -110,11 +109,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             instanceId = req?.instanceId ?: (requirements as? InstanceRequirementsState.Failed)?.instanceId,
             java = jreState.launchReadiness(req?.minJavaMajor, req?.preferredJreId),
             vulkan = vulkanState.launchReadiness(req?.minecraftVersion, req?.preferredVulkanId),
-            natives = natives.launchReadiness(
-                requirements = req?.nativeRequirements,
-                loadingRequirements = requirements is InstanceRequirementsState.Loading,
-                requirementsError = (requirements as? InstanceRequirementsState.Failed)?.message,
-            ),
+            requirementsError = (requirements as? InstanceRequirementsState.Failed)?.message,
             javaDestination = if (jrePinnedMissing) VersionRoute.LaunchSettings(req.instanceId) else SettingsRoute.Java,
             javaFixLabel = app.getString(
                 if (jrePinnedMissing) R.string.change_instance_settings else R.string.set_up_java
@@ -144,7 +139,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             accountOperation = accountOp,
             java = readiness.java,
             vulkan = readiness.vulkan,
-            natives = readiness.natives,
+            requirementsError = readiness.requirementsError,
             javaDestination = readiness.javaDestination,
             vulkanDestination = readiness.vulkanDestination,
             javaFixLabel = readiness.javaFixLabel,
@@ -239,11 +234,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (base, localSettings) = withContext(Dispatchers.IO) {
                     val version = instance.requireVersion()
+                    version.checkNativeSupport()
                     InstanceLaunchRequirements(
                         instanceId = instanceId,
                         minJavaMajor = version.javaVersion?.majorVersion ?: 25,
                         minecraftVersion = MinecraftVersion.parse(version.minecraftVersion),
-                        nativeRequirements = version.nativeRequirements,
                     ) to instance.settings
                 }
                 localSettings.data.map { it.jreId to it.vulkanId }.distinctUntilChanged().collect { (jreId, vulkanId) ->
@@ -507,7 +502,7 @@ private data class ReadinessInputs(
     val instanceId: String?,
     val java: ComponentReadiness,
     val vulkan: ComponentReadiness,
-    val natives: ComponentReadiness,
+    val requirementsError: String?,
     val javaDestination: Destination,
     val javaFixLabel: String,
     val vulkanDestination: Destination,

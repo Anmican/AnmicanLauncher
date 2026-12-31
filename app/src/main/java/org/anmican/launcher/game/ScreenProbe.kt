@@ -10,6 +10,7 @@ import android.content.Context
 import android.util.Log
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
 import org.anmican.launcher.BuildConfig
 import org.anmican.launcher.game.utils.NativeLibraries
 import org.anmican.launcher.jre.JreImage
@@ -17,6 +18,7 @@ import org.anmican.launcher.utils.writeAtomically
 
 /** Optional diagnostic inside the game process. Does not drive HUD or input. */
 internal class ScreenProbe {
+    data class Agent(val jar: Path, val library: Path)
     data class Layer(val name: String, val parents: List<String>)
     data class Screen(val type: Layer, val menuType: String? = null)
     data class State(val inWorld: Boolean, val guiScale: Int, val screen: Screen?, val overlay: Layer?)
@@ -24,7 +26,7 @@ internal class ScreenProbe {
     var current: State? = null
         private set
 
-    fun prepare(context: Context, jre: JreImage, runtime: GameNativeRuntime): String? {
+    fun prepare(context: Context, jre: JreImage, runtime: GameNativeRuntime): Agent? {
         if (jre.readRelease()?.modules?.contains("java.instrument") != true ||
             !Files.isRegularFile(jre.home.resolve("lib/libinstrument.so"))
         ) {
@@ -38,7 +40,7 @@ internal class ScreenProbe {
             library.writeAtomically(NativeLibraries.bridgeBytes(context))
             if (!library.toFile().setReadOnly()) throw IOException("Cannot protect Game Bridge library")
             GameNativeRuntime.loadBridge(runtime.linkerNamespace.handle, library.toString())
-            "-javaagent:$jar=$library"
+            Agent(jar, library)
         } catch (error: Exception) {
             Log.w(TAG, "[probe] Screen probe unavailable", error)
             null

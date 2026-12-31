@@ -58,7 +58,7 @@ internal class GameLaunchPreparation(
             resolvedSettings
         }
 
-        val natives = app.nativeComponents.prepareForLaunch(version.nativeRequirements)
+        version.checkNativeSupport()
         val jreId = jre.prepareForLaunch(version.javaVersion?.majorVersion ?: 25, instanceSettings.jreId)
         val [driverId, driver] = vulkan.prepareForLaunch(
             MinecraftVersion.parse(version.minecraftVersion) ?: throw InvalidState(R.string.unrecognized_version),
@@ -73,7 +73,7 @@ internal class GameLaunchPreparation(
             playerUuid = player.id,
             onlineSession = onlineSession?.let { OnlineGameSession(it.accessToken, it.xuid) },
             components = RuntimeComponents(
-                jreId, driverId, (driver as? VulkanDriver.Custom)?.path, natives.ids,
+                jreId, driverId, (driver as? VulkanDriver.Custom)?.path,
             ),
             gameSettings = gameSettings,
             customJvmArgs = customJvmArgs,

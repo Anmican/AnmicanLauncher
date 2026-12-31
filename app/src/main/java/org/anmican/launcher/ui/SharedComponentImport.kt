@@ -32,9 +32,6 @@ import kotlinx.coroutines.launch
 import org.anmican.launcher.R
 import org.anmican.launcher.components.ComponentImport
 import org.anmican.launcher.components.ComponentImportKind
-import org.anmican.launcher.components.natives.RuntimeNativePackages
-import org.anmican.launcher.components.natives.NativeComponentManager
-import org.anmican.launcher.ui.settings.NativeReplacementDialog
 import org.anmican.vulkan.KnownVulkanDrivers
 
 internal class SharedComponentImport(
@@ -48,7 +45,6 @@ internal class SharedComponentImport(
         data class Confirm(val candidate: ComponentImport.Candidate) : State
         data class Outcome(
             val message: String,
-            val replacements: List<RuntimeNativePackages.ReplacementSuggestion> = emptyList(),
         ) : State
     }
 
@@ -95,17 +91,7 @@ internal class SharedComponentImport(
             when (val result = importer.install(request.candidate, kind, name, approveDriver)) {
                 ComponentImport.Result.ReportedByManager -> null
                 is ComponentImport.Result.Layout -> State.Outcome(result.message ?: app.getString(R.string.layout_import_finished))
-                is ComponentImport.Result.Natives ->
-                    State.Outcome(app.getString(R.string.native_libraries_imported), result.imported.replacements)
             }
-        }
-    }
-
-    fun removeObsolete(outcome: State.Outcome) {
-        if (current.value !== outcome) return
-        work(app.getString(R.string.removing_older_libraries)) {
-            NativeComponentManager.get(app).remove(outcome.replacements.map { it.obsolete.id })
-            State.Outcome(app.getString(R.string.older_libraries_removed))
         }
     }
 
@@ -188,7 +174,6 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
                                 singleLine = true,
                             )
                             ComponentImportKind.VULKAN -> Text(stringResource(R.string.driver_import_hint))
-                            ComponentImportKind.NATIVES -> Text(stringResource(R.string.native_library_warning))
                             ComponentImportKind.LAYOUT -> Unit
                         }
                     }
@@ -203,19 +188,11 @@ internal fun SharedComponentImportDialog(share: SharedComponentImport) {
             )
         }
         is SharedComponentImport.State.Outcome -> {
-            if (request.replacements.isEmpty()) {
-                SceneAlertDialog(
-                    onDismissRequest = share::dismiss,
-                    text = { Text(request.message) },
-                    confirmButton = { TextButton(onClick = share::dismiss) { Text(stringResource(R.string.ok)) } },
-                )
-            } else {
-                NativeReplacementDialog(
-                    request.replacements,
-                    onDismiss = share::dismiss,
-                    onRemove = { share.removeObsolete(request) },
-                )
-            }
+            SceneAlertDialog(
+                onDismissRequest = share::dismiss,
+                text = { Text(request.message) },
+                confirmButton = { TextButton(onClick = share::dismiss) { Text(stringResource(R.string.ok)) } },
+            )
         }
     }
 }

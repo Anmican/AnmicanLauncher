@@ -76,7 +76,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("zst", "xz", "zip")
+        noCompress += listOf("zst", "xz", "zip", "so")
     }
 }
 
@@ -88,9 +88,9 @@ sdl(
     sha256 = "803fe14168ce74c638b16a1188d845e893cc52f934795af4cd934861907c3907",
 )
 lwjglNatives(
-    tag = "3.4.3-android.5",
-    assetName = "lwjgl-3.4.3-android-arm64.zip",
-    sha256 = "ecbba3653cec21218cca82ce4e9ff777af31ee20b8427f5cda6fcd6eeaca2313",
+    tag = "2026.12.30",
+    assetName = "lwjgl-android-arm64.zip",
+    sha256 = "6f56799dd3f48b9df07c9e48201c820027498f38a76bab55bd9fe04219b66e89",
 )
 
 dependencies {

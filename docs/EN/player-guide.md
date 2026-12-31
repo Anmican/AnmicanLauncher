@@ -10,7 +10,7 @@ This guide walks you through installing the APK and playing Minecraft. To build 
 | --- | --- |
 | `Anmican.apk` | **Start here.** It includes OpenJDK 25 and the LWJGL native libraries. |
 | `Anmican-withTurnip.apk` | Try this on Snapdragon devices with Adreno graphics if the system Vulkan driver causes startup failures or rendering problems. |
-| `-noJRE` or `-noNatives` | Choose these variants only if you plan to import your own Java 25 runtime or LWJGL ZIP, respectively. |
+| `-noJRE` | Choose this variant only if you plan to import your own Java 25 runtime. |
 
 ## 2. Launch your first game
 

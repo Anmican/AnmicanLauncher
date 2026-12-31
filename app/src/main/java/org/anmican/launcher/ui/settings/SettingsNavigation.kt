@@ -29,9 +29,6 @@ internal sealed interface SettingsRoute : Destination {
     data object Vulkan : SettingsRoute
 
     @Serializable
-    data object Natives : SettingsRoute
-
-    @Serializable
     data object GameDefaults : SettingsRoute
 
     @Serializable
@@ -43,7 +40,6 @@ internal val settingsRouteSerializers = SerializersModule {
         subclass(SettingsRoute.Overview::class)
         subclass(SettingsRoute.Java::class)
         subclass(SettingsRoute.Vulkan::class)
-        subclass(SettingsRoute.Natives::class)
         subclass(SettingsRoute.GameDefaults::class)
         subclass(SettingsRoute.Controls::class)
     }
@@ -70,13 +66,6 @@ internal fun EntryProviderScope<Destination>.settingsEntries(
     entry<SettingsRoute.Vulkan> {
         SettingsPage(
             SettingsCategory.Vulkan,
-            vm,
-            onCalibrateGamePadding
-        )
-    }
-    entry<SettingsRoute.Natives> {
-        SettingsPage(
-            SettingsCategory.Natives,
             vm,
             onCalibrateGamePadding
         )

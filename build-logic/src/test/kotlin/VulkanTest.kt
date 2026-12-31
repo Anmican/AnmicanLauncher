@@ -131,12 +131,10 @@ class VulkanTest {
     fun bundledManifestIncludesEnabledEntriesAndHandlesEmpty() {
         val project = ProjectBuilder.builder().withProjectDir(temporary.newFolder()).build()
         val jreFile = project.file("jre25-android-arm64.tar.zst").apply { writeText("jre") }
-        val nativeFile = project.file("lwjgl-3.4.3.zip").apply { writeText("lwjgl") }
         val driverFile = project.file("libvulkan_freedreno.so").apply { writeText("driver") }
 
         val full = project.tasks.register("stageFullManifest", StageBundledManifestTask::class.java).get()
         full.jreArchive.set(jreFile)
-        full.nativeArchives.from(nativeFile)
         full.vulkanDriver.set(driverFile)
         full.outputDir.set(project.layout.buildDirectory.dir("full-manifest"))
         full.prepare()
@@ -145,7 +143,6 @@ class VulkanTest {
             full.outputDir.get().asFile.resolve("bundled-manifest.json")
         ) as Map<*, *>
         val jreList = fullJson["jre"] as List<*>
-        val nativeList = fullJson["natives"] as List<*>
         val vulkanList = fullJson["vulkan"] as List<*>
         assertEquals(1, jreList.size)
         val jreEntry = jreList.single() as Map<*, *>
@@ -153,11 +150,6 @@ class VulkanTest {
         assertEquals("jre/jre25-android-arm64.tar.zst", jreEntry["asset"])
         assertEquals(sha256Of(jreFile), jreEntry["sha256"])
 
-        assertEquals(1, nativeList.size)
-        val nativeEntry = nativeList.single() as Map<*, *>
-        assertEquals("lwjgl-3.4.3.zip", nativeEntry["id"])
-        assertEquals("natives/lwjgl-3.4.3.zip", nativeEntry["asset"])
-        assertEquals(sha256Of(nativeFile), nativeEntry["sha256"])
 
         assertEquals(1, vulkanList.size)
         val vulkanEntry = vulkanList.single() as Map<*, *>
@@ -172,7 +164,6 @@ class VulkanTest {
             empty.outputDir.get().asFile.resolve("bundled-manifest.json")
         ) as Map<*, *>
         assertTrue((emptyJson["jre"] as List<*>).isEmpty())
-        assertTrue((emptyJson["natives"] as List<*>).isEmpty())
         assertTrue((emptyJson["vulkan"] as List<*>).isEmpty())
     }
 }

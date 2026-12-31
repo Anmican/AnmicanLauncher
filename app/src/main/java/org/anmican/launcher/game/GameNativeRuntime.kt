@@ -45,6 +45,7 @@ internal class GameNativeRuntime private constructor(
                 NativeLibraries.directPath(context, "libc++_shared.so"),
                 NativeLibraries.directPath(context, "libanmican_game_hooks.so")
             )
+            nativeSetBridge(hooksHandle, NativeBridge.root(context).toString() + "/", NativeBridge.apkRoot(context))
             nativeInitializeSdl(
                 namespace.handle,
                 NativeLibraries.directPath(context, "libSDL3.so")
@@ -58,6 +59,9 @@ internal class GameNativeRuntime private constructor(
             cxxPath: String,
             hooksPath: String
         ): Long
+
+        @JvmStatic
+        private external fun nativeSetBridge(hooks: Long, directory: String, apkDirectory: String)
 
         @JvmStatic
         private external fun nativeInitializeSdl(namespace: Long, path: String)

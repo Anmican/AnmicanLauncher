@@ -3,8 +3,13 @@
 #include "vulkan_dispatch.h"
 #include <atomic>
 #include <cstring>
+#include <string>
+#include <string_view>
 
 namespace {
+    // Populated once before creating the JVM, then read-only.
+    std::string bridge_root;
+    std::string apk_root;
     void *hooks_handle_;
     std::atomic<void *> vulkan_entry{nullptr};
     android_namespace_t *game_namespace_;
@@ -18,6 +23,13 @@ namespace {
         if (entry && name && std::strcmp(name, "libvulkan.so") == 0) {
             LOGI("[vulkan] loader request %s -> game Vulkan entry=%p", path, entry);
             return entry;
+        }
+        if (path && !bridge_root.empty() && std::string_view(path).find(bridge_root) == 0) {
+            const std::string_view relative(path + bridge_root.size());
+            if (relative.find("..") == std::string_view::npos && system_dlopen_ext_) {
+                const auto target = apk_root + std::string(relative);
+                return system_dlopen_ext_(target.c_str(), flags, info);
+            }
         }
         return system_dlopen_ext_ ? system_dlopen_ext_(path, flags, info) : nullptr;
     }
@@ -57,6 +69,11 @@ void anmican_initialize_game_hooks(void *hooks_handle, android_namespace_t *game
     game_namespace_ = game_namespace;
     system_dlopen_ext_ = system_dlopen_ext;
     system_dlclose_ = system_dlclose;
+}
+
+void anmican_set_native_bridge(const char *file, const char *apk_path) {
+    bridge_root = file;
+    apk_root = apk_path;
 }
 
 // 开启 vulkan 转发

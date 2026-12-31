@@ -229,32 +229,6 @@ internal fun GameRunResultDialog(
                     },
                 )
 
-                is LaunchError.NativePackages -> SceneAlertDialog(
-                    properties = DialogProperties(usePlatformDefaultWidth = false),
-                    modifier = Modifier
-                        .widthIn(max = 520.dp)
-                        .fillMaxWidth(.92f),
-                    onDismissRequest = onDismiss,
-                    title = { Text(error.summary) },
-                    text = {
-                        SelectionContainer {
-                            Text(
-                                text = stringResource(R.string.native_library_mismatch) +
-                                    error.requirements.joinToString("\n"),
-                                modifier = Modifier
-                                    .heightIn(max = 220.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                style = type.bodyMedium,
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.close))
-                        }
-                    },
-                )
-
                 is LaunchError.General -> SceneAlertDialog(
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                     modifier = Modifier

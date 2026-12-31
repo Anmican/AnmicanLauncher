@@ -18,13 +18,11 @@ import org.anmican.launcher.ui.settings.SettingsRoute
 import org.anmican.launcher.version.InstanceLock
 import org.anmican.launcher.version.activeLock
 import org.anmican.launcher.version.metadata.MinecraftVersion
-import org.anmican.launcher.version.metadata.NativeRequirements
 
 internal data class InstanceLaunchRequirements(
     val instanceId: String,
     val minJavaMajor: Int,
     val minecraftVersion: MinecraftVersion?,
-    val nativeRequirements: NativeRequirements,
     val preferredJreId: String? = null,
     val preferredVulkanId: String? = null,
 )
@@ -83,7 +81,7 @@ internal fun evaluateLaunchGate(
     accountOperation: AccountManager.Operation,
     java: ComponentReadiness,
     vulkan: ComponentReadiness,
-    natives: ComponentReadiness,
+    requirementsError: String? = null,
     javaDestination: Destination = SettingsRoute.Java,
     vulkanDestination: Destination = SettingsRoute.Vulkan,
     javaFixLabel: String = appString(R.string.set_up_java),
@@ -121,6 +119,11 @@ internal fun evaluateLaunchGate(
         ui.scanningInstalled -> items += LaunchCheckItem(
             title = appString(R.string.launch_check_instance),
             status = LaunchCheckStatus.Busy(appString(R.string.scanning_versions)),
+        )
+
+        targetId != null && requirementsError != null -> items += LaunchCheckItem(
+            title = appString(R.string.launch_check_instance),
+            status = LaunchCheckStatus.Blocked(requirementsError, isError = true),
         )
 
         targetId != null && !requirementsMatchSelection -> items += LaunchCheckItem(
@@ -198,11 +201,6 @@ internal fun evaluateLaunchGate(
         title = appString(R.string.vulkan_drivers),
         destination = vulkanDestination,
         fixLabel = vulkanFixLabel,
-    )
-    items += natives.toCheckItem(
-        title = appString(R.string.native_libraries),
-        destination = SettingsRoute.Natives,
-        fixLabel = appString(R.string.manage_libraries),
     )
 
     return LaunchGateState(

@@ -12,6 +12,7 @@ import org.anmican.launcher.version.files.VersionFileKind
 import org.anmican.launcher.version.files.VersionFileResolver
 import org.anmican.launcher.version.metadata.OsRule
 import org.anmican.launcher.version.metadata.Rule
+import org.anmican.launcher.version.metadata.WindowBackend
 import org.anmican.launcher.version.metadata.VersionJson
 import org.anmican.launcher.version.metadata.VersionRuleContext
 import org.anmican.launcher.version.metadata.resolveLibraries
@@ -28,17 +29,111 @@ class VersionFilesTest : StringResourceTest() {
         VersionJson.Library(name = name, downloads = VersionJson.LibraryDownloads(artifact = artifact(path)), rules = rules)
 
     @Test
+    fun legacyGlfwAndCoreUseTheSameJavaBindings() {
+        val modules = listOf("lwjgl", "lwjgl-glfw", "lwjgl-jemalloc", "lwjgl-openal", "lwjgl-opengl",
+            "lwjgl-stb", "lwjgl-tinyfd", "lwjgl-freetype")
+        val game = VersionJson(libraries = modules.map { lib("org.lwjgl:$it:3.3.1", "old.jar") } +
+            lib("org.lwjgl:lwjgl-glfw:3.3.1:natives-linux", "linux.jar"))
+        val resolved = game.resolveLibraries(profile)
+        assertEquals(modules.map { "org.lwjgl:$it:3.3.3" }, resolved.classpath.map { it.name })
+        assertEquals(WindowBackend.GLFW, resolved.backend)
+        assertEquals((modules - "lwjgl-glfw").associateWith { "3.3.3" }, resolved.apkModules)
+        assertEquals("old.jar", game.libraries!!.first().artifact().path)
+        for ((module, library) in modules.zip(resolved.classpath)) {
+            val artifact = library.artifact()
+            assertEquals("org/lwjgl/$module/3.3.3/$module-3.3.3.jar", artifact.path)
+            assertEquals("https://libraries.minecraft.net/${artifact.path}", artifact.url)
+            assertEquals(40, artifact.sha1?.length)
+        }
+        val glfw = resolved.classpath[1].artifact()
+        assertEquals(135546L, glfw.size)
+        assertEquals("efa1eb78c5ccd840e9f329717109b5e892d72f8e", glfw.sha1)
+        assertTrue(resolved.unsupportedNatives.isEmpty())
+    }
+
+    @Test
+    fun olderBindingsAndUnsafeCoreUseStandard343Jars() {
+        val modules = listOf("lwjgl", "lwjgl-tinyfd", "lwjgl-glfw", "lwjgl-stb", "lwjgl-freetype",
+            "lwjgl-jemalloc", "lwjgl-openal", "lwjgl-opengl", "lwjgl-sdl", "lwjgl-shaderc",
+            "lwjgl-spvc", "lwjgl-vma", "lwjgl-vulkan")
+        val game = VersionJson(libraries = modules.map {
+            val version = when (it) {
+                "lwjgl" -> "3.4.1:unsafe"
+                "lwjgl-freetype" -> "3.4.1-mojang-2.15.0.3"
+                else -> "3.4.1"
+            }
+            lib("org.lwjgl:$it:$version", "original.jar")
+        })
+        val result = game.resolveLibraries(profile)
+        assertEquals(modules.map { "org.lwjgl:$it:3.4.3" }, result.classpath.map { it.name })
+        assertEquals((modules - setOf("lwjgl-glfw", "lwjgl-sdl", "lwjgl-vulkan")).associateWith { "3.4.3" },
+            result.apkModules)
+        for ((module, library) in modules.zip(result.classpath)) {
+            val repo = if (module in setOf("lwjgl-glfw", "lwjgl-tinyfd")) {
+                "https://repo.maven.apache.org/maven2/"
+            } else "https://libraries.minecraft.net/"
+            val artifact = library.artifact()
+            assertEquals("${repo}org/lwjgl/$module/3.4.3/$module-3.4.3.jar", artifact.url)
+            assertEquals(40, artifact.sha1?.length)
+        }
+    }
+
+    @Test
+    fun standardAndMojang343KeepTheirDeclaredDownloadsAndShareNativeVersions() {
+        val libraries = listOf(
+            lib("org.lwjgl:lwjgl:3.4.3-mojang", "core.jar"),
+            lib("org.lwjgl:lwjgl-freetype:3.4.3-mojang-2.15.0", "freetype.jar"),
+            lib("org.lwjgl:lwjgl-stb:3.4.3", "stb.jar"),
+            lib("org.lwjgl:lwjgl-sdl:3.4.3-mojang", "sdl.jar"),
+        )
+        val result = VersionJson(libraries = libraries).resolveLibraries(profile)
+        assertEquals(libraries, result.classpath)
+        assertEquals(listOf("lwjgl", "lwjgl-freetype", "lwjgl-stb").associateWith { "3.4.3" }, result.apkModules)
+    }
+
+    @Test
+    fun additionalJavaBindingsDoNotImplyNativeSupport() {
+        val other = listOf("org.lwjgl:lwjgl:3.5.0", "org.lwjgl:lwjgl:3.3.1:sources",
+            "org.lwjgl:lwjgl:3.3.1@aar", "example:lwjgl:3.3.1").map { lib(it, "original.jar") }
+        val game = VersionJson(libraries = other + listOf(
+            lib("org.lwjgl:lwjgl-assimp:3.3.1", "assimp.jar"),
+            lib("org.lwjgl:lwjgl-assimp:3.3.1:natives-linux", "native.jar"),
+        ))
+        val result = game.resolveLibraries(profile)
+        assertEquals(other, result.classpath.dropLast(1))
+        assertEquals("org.lwjgl:lwjgl-assimp:3.3.3", result.classpath.last().name)
+        assertEquals("lwjgl-assimp", result.unsupportedNatives.single().artifact)
+        assertTrue(result.apkModules.isEmpty())
+    }
+
+    @Test
     fun vanillaNativesAreResolvedWithoutInstalledPackages() {
         val vanilla = VersionJson.parse(checkNotNull(javaClass.getResource("/version/26.3.json")).readText())
         val resolved = vanilla.resolveLibraries(profile)
-        val natives = resolved.natives
+        val natives = resolved.unsupportedNatives
         assertEquals("5.17.0", vanilla.jnaVersion)
-        assertEquals(8, natives.lwjgl.size)
-        assertTrue(natives.lwjgl.all { it.group == "org.lwjgl" && it.classifier == "natives-linux" })
-        assertTrue(natives.lwjgl.none { it.artifact in setOf("lwjgl-sdl", "lwjgl-jemalloc") })
+        assertTrue(natives.isEmpty())
+        assertEquals("3.4.3", resolved.apkModules["lwjgl"])
+        assertEquals("3.4.3", resolved.apkModules["lwjgl-jemalloc"])
+        assertTrue("lwjgl-openal" in resolved.apkModules)
         assertTrue(resolved.classpath.none { ":natives-" in it.name.orEmpty() })
         assertTrue(resolved.classpath.any { it.name == "net.java.dev.jna:jna:5.17.0" })
         assertTrue(resolved.classpath.any { it.name == "org.lwjgl:lwjgl-sdl:3.4.3" })
+    }
+
+    @Test
+    fun backendFollowsApplicableBindingsAndKeepsSdlPriority() {
+        val glfw = VersionJson.Library(name = "org.lwjgl:lwjgl-glfw:3.3.3")
+        val desktop = VersionJson.Library(name = "org.lwjgl:lwjgl-glfw:3.3.3:natives-linux")
+        val sdl = VersionJson.Library(name = "org.lwjgl:lwjgl-sdl:3.4.3")
+        val windows = Rule(action = "allow", os = OsRule(name = "windows"))
+        val legacy = VersionJson(libraries = listOf(glfw, desktop, sdl.copy(rules = listOf(windows))))
+        val resolved = legacy.resolveLibraries(profile)
+        assertEquals(WindowBackend.GLFW, resolved.backend)
+        assertEquals(listOf(glfw), resolved.classpath)
+        assertTrue(resolved.unsupportedNatives.isEmpty())
+        assertEquals(WindowBackend.SDL, VersionJson(libraries = listOf(glfw, sdl)).windowBackend)
+        assertEquals(WindowBackend.SDL, VersionJson(libraries = listOf(desktop)).windowBackend)
     }
 
     @Test
@@ -51,10 +146,19 @@ class VersionFilesTest : StringResourceTest() {
             VersionJson.Library(name = "net.java.dev.jna:jna:5.14.0"),
         ))
         assertEquals("5.14.0", version.jnaVersion)
-        assertTrue(version.nativeRequirements.lwjgl.isEmpty())
+        assertTrue(version.apkModules.isEmpty())
         val conflicting = version.copy(libraries = version.libraries.orEmpty() +
             VersionJson.Library(name = "net.java.dev.jna:jna:5.13.0"))
         assertFailsWith<IllegalStateException> { conflicting.jnaVersion }
+    }
+
+    @Test
+    fun unknownNativeDependencyIsReportedWithoutAnImportPrompt() {
+        val version = VersionJson(libraries = listOf(
+            VersionJson.Library(name = "org.lwjgl:lwjgl-new:1:natives-linux"),
+        ))
+        val error = assertFailsWith<IllegalArgumentException> { version.checkNativeSupport() }
+        assertTrue(error.message.orEmpty().contains("org.lwjgl:lwjgl-new:1"))
     }
 
     @Test
@@ -63,7 +167,7 @@ class VersionFilesTest : StringResourceTest() {
             VersionJson.Library(name = "org.lwjgl:lwjgl-new:1:natives-linux"),
             VersionJson.Library(name = "org.lwjgl:lwjgl-new:2:natives-linux"),
         ))
-        assertFailsWith<IllegalStateException> { version.nativeRequirements }
+        assertFailsWith<IllegalStateException> { version.checkNativeSupport() }
     }
 
     @Test
@@ -86,8 +190,8 @@ class VersionFilesTest : StringResourceTest() {
                 lib("test:linux-helper:1", "test/linux-helper.jar",
                     rules = listOf(Rule(action = "allow", os = OsRule(name = "linux")))),
                 lib(
-                    "org.lwjgl:lwjgl:3.4.3:natives-linux",
-                    "org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3-natives-linux.jar",
+                    "org.lwjgl:lwjgl-extra:3.4.3:natives-linux",
+                    "org/lwjgl/lwjgl-extra/3.4.3/lwjgl-extra-3.4.3-natives-linux.jar",
                     rules = listOf(Rule(action = "allow", os = OsRule(name = "linux"))),
                 ),
                 lib(
@@ -145,13 +249,13 @@ class VersionFilesTest : StringResourceTest() {
             id = "26.3",
             libraries = listOf(
                 lib(
-                    "org.lwjgl:lwjgl:3.4.3:natives-macos",
-                    "org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3-natives-macos.jar",
+                    "org.lwjgl:lwjgl-extra:3.4.3:natives-macos",
+                    "org/lwjgl/lwjgl-extra/3.4.3/lwjgl-extra-3.4.3-natives-macos.jar",
                     rules = listOf(Rule(action = "allow", os = OsRule(name = "osx"))),
                 ),
                 lib(
-                    "org.lwjgl:lwjgl:3.4.3:natives-linux",
-                    "org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3-natives-linux.jar",
+                    "org.lwjgl:lwjgl-extra:3.4.3:natives-linux",
+                    "org/lwjgl/lwjgl-extra/3.4.3/lwjgl-extra-3.4.3-natives-linux.jar",
                     rules = listOf(Rule(action = "allow", os = OsRule(name = "linux"))),
                 ),
             ),
@@ -162,7 +266,7 @@ class VersionFilesTest : StringResourceTest() {
 
         // linux 的那个会记录到原生依赖需求中，macos 的规则不命中直接排除，二者都不产生日志或下载目标
         val resolved = version.resolveLibraries(profile)
-        assertEquals(listOf("natives-linux"), resolved.natives.lwjgl.map { it.classifier })
+        assertEquals(listOf("natives-linux"), resolved.unsupportedNatives.map { it.classifier })
         assertTrue(logs.isEmpty())
         assertTrue(plan.targets.isEmpty())
     }

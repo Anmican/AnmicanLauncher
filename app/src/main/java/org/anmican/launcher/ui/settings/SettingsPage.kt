@@ -73,7 +73,6 @@ import org.anmican.launcher.LauncherUpdates
 import org.anmican.launcher.R
 import org.anmican.launcher.components.jre.JreComponentManager
 import org.anmican.launcher.components.layout.ControlLayoutManager
-import org.anmican.launcher.components.natives.NativeComponentManager
 import org.anmican.launcher.components.vulkan.VulkanComponentManager
 import org.anmican.launcher.settings.RuntimeGameSettings
 import org.anmican.launcher.settings.Settings
@@ -87,7 +86,6 @@ internal enum class SettingsCategory(@StringRes val titleRes: Int) {
     Controls(R.string.control_layouts),
     Java(R.string.java_runtime),
     Vulkan(R.string.vulkan_drivers),
-    Natives(R.string.native_libraries),
     Settings(R.string.launcher_settings),
     About(R.string.about),
 }
@@ -106,17 +104,13 @@ internal fun SettingsPage(
     val vulkanState by remember(app) { VulkanComponentManager.get(app) }.state.collectAsState()
     val layoutManager = remember(app) { ControlLayoutManager.get(app) }
     val layoutState by layoutManager.state.collectAsState()
-    val natives = remember(app) { NativeComponentManager.get(app) }
-    val nativeState by natives.state.collectAsState()
-    val importNative = rememberNativeImporter(natives)
     val importJre = rememberJreImporter(vm, jreState.busy)
     val importVulkan = rememberVulkanImporter(vm)
     val importControlLayout = rememberControlLayoutImporter(layoutManager)
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (category in listOf(SettingsCategory.Java, SettingsCategory.Vulkan, SettingsCategory.Controls, SettingsCategory.Natives)) {
+        if (category in listOf(SettingsCategory.Java, SettingsCategory.Vulkan, SettingsCategory.Controls)) {
             val busy = when (category) {
-                SettingsCategory.Natives -> nativeState.busy
                 SettingsCategory.Java -> jreState.busy
                 SettingsCategory.Vulkan -> vulkanState.busy
                 SettingsCategory.Controls -> layoutState.busy
@@ -129,7 +123,6 @@ internal fun SettingsPage(
                 else -> true
             }
             val onImport = when (category) {
-                SettingsCategory.Natives -> importNative
                 SettingsCategory.Java -> importJre
                 SettingsCategory.Vulkan -> importVulkan
                 SettingsCategory.Controls -> importControlLayout
@@ -220,7 +213,6 @@ internal fun SettingsPage(
                             category,
                             vm,
                             layoutManager,
-                            natives,
                             calibrate
                         )
                     }
@@ -251,7 +243,6 @@ internal fun SettingsPage(
                             category,
                             vm,
                             layoutManager,
-                            natives,
                             calibrate
                         )
                     }
@@ -267,7 +258,6 @@ private fun SettingsCategoryBody(
     category: SettingsCategory,
     vm: LauncherViewModel,
     layoutManager: ControlLayoutManager,
-    natives: NativeComponentManager,
     calibrate: () -> Unit,
 ) {
     state.SaveableStateProvider(category) {
@@ -276,7 +266,6 @@ private fun SettingsCategoryBody(
             SettingsCategory.Controls -> ControlLayoutManagementPage(layoutManager)
             SettingsCategory.Java -> JreManagementPage(vm)
             SettingsCategory.Vulkan -> VulkanManagementPage(vm)
-            SettingsCategory.Natives -> NativePackagesPage(natives)
             SettingsCategory.Settings -> LauncherSettingsSection()
             SettingsCategory.About -> AboutSettings()
         }
